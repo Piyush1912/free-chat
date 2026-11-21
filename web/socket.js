@@ -1,0 +1,125 @@
+// Drift: the WebSocket boundary. One socket per tab, reconnecting with
+// backoff while the CONN machine allows it. What each frame means is
+// frames.js's business; this module only moves frames in and out.
+
+import { api } from './api.js';
+import { toast } from './dom.js';
+import { conn, state } from './state.js';
+import { t } from './words.js';
+
+const RETRY_FIRST_MS = 500;
+const RETRY_MAX_MS = 15000;
+
+// A sheet waiting for the server's answer gives up after REPLY_WAIT_MS, so
+// it never hangs on a socket that died without closing.
+const REPLY_WAIT_MS = 10000;
+
+// handlers are the last connect's callbacks, so Try now can reconnect
+// without the caller; retryTimer is the backoff waiting to fire.
+let handlers = null;
+let retryTimer = 0;
+
+// replyWaits are commands whose sender waits for the server's answer. The
+// server answers each command in order, so the first later frame a wait
+// accepts is its answer.
+const replyWaits = [];
+
+// connect opens the socket and hands every frame to onFrame. If the server
+// refuses the session itself (expired, revoked, banned), onRefused gets
+// the server's reason instead of a reconnect.
+export function connect(onFrame, onRefused) {
+  if (!state.token || !conn.send('connect')) return;
+  handlers = { onFrame, onRefused };
+  clearTimeout(retryTimer);
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  const ws = new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(state.token)}`);
+  state.ws = ws;
+  let opened = false;
+
+  ws.onopen = () => { opened = true; state.retry = 0; };
+  // Frames that queued up for us arrive together, one per line.
+  ws.onmessage = (e) => {
+    for (const line of e.data.split('\n')) {
+      let frame;
+      try { frame = JSON.parse(line); } catch { continue; }
+      if (!isAnswerShown(frame)) onFrame(frame);
+    }
+  };
+  ws.onclose = async () => {
+    if (state.ws !== ws || conn.is('closed')) return;
+    state.ws = null;
+    stopWaitingForReplies();
+    conn.send('drop');
+    if (!opened) {
+      // The upgrade was refused: find out whether the session is still valid.
+      try { await api('GET', '/me'); } catch (ex) {
+        if (ex.status === 401 || ex.status === 403) { onRefused(ex.message); return; }
+      }
+    }
+    if (!conn.is('retrying', 'offline')) return; // left while the check ran
+    // Only the first drop gets a note; after that the offline bar says it.
+    if (conn.is('retrying')) toast(t('reconnecting'), false, 'reconnecting');
+    const delay = Math.min(RETRY_MAX_MS, RETRY_FIRST_MS * 2 ** state.retry++);
+    retryTimer = setTimeout(() => { if (conn.is('retrying', 'offline')) connect(onFrame, onRefused); }, delay);
+  };
+}
+
+// reconnectNow skips the rest of the backoff, for Try now on the offline bar.
+export function reconnectNow() {
+  if (handlers && conn.is('offline')) connect(handlers.onFrame, handlers.onRefused);
+}
+
+// send returns whether the frame went out, so a composer keeps its words
+// when it did not.
+export function send(frame) {
+  if (state.ws?.readyState !== WebSocket.OPEN) {
+    toast(t('reconnecting'), true);
+    return false;
+  }
+  if (frame.content) state.lastText = frame;
+  state.ws.send(JSON.stringify(frame));
+  return true;
+}
+
+// sendForReply sends frame and hands the server's answer to onReply: the
+// first later frame isReply accepts, or null when none came (no answer in
+// time, or the socket dropped). onReply returns true when it showed the
+// answer itself, so the frame skips its usual handler: an error shown in
+// a sheet need not also be a toast. It returns whether the frame went out.
+export function sendForReply(frame, isReply, onReply) {
+  if (!send(frame)) return false;
+  const wait = { isReply, onReply, timer: 0 };
+  wait.timer = setTimeout(() => {
+    replyWaits.splice(replyWaits.indexOf(wait), 1);
+    onReply(null);
+  }, REPLY_WAIT_MS);
+  replyWaits.push(wait);
+  return true;
+}
+
+// isAnswerShown gives frame to the oldest wait that accepts it, and says
+// whether that wait showed it.
+function isAnswerShown(frame) {
+  const i = replyWaits.findIndex((w) => w.isReply(frame));
+  if (i < 0) return false;
+  const [wait] = replyWaits.splice(i, 1);
+  clearTimeout(wait.timer);
+  return wait.onReply(frame) === true;
+}
+
+function stopWaitingForReplies() {
+  for (const wait of replyWaits.splice(0)) {
+    clearTimeout(wait.timer);
+    wait.onReply(null);
+  }
+}
+
+// closeSocket stops this tab's connection for good: ended keeps the close
+// handler from reconnecting.
+export function closeSocket() {
+  clearTimeout(retryTimer);
+  conn.send('end');
+  stopWaitingForReplies();
+  state.ws?.close();
+  state.ws = null;
+}

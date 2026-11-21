@@ -1,0 +1,56 @@
+Serving the web client: hashed bundle name and Brotli
+Measured 2026-11-20 on an Apple M1 laptop, server and browser on the same machine.
+"before" is the server built from the code before this change; "after" has
+the hashed bundle name (/app.<hash>.js, cached for a year) and Brotli.
+Both ran BUNDLE_WEB=true from the same web/ folder at the same time.
+Brotli is github.com/andybalholm/brotli v1.2.6.
+
+SIZES AS SERVED (bytes, from the real web/)
+                         raw     gzip -9   brotli   brotli quality
+bundle /app.<hash>.js    88,116   31,750   27,852   11
+style.css                48,894   11,088    9,566   11
+index.html                1,843      874      620   11
+source map (.js.map)    326,814   97,824   93,447   6
+
+TIME TO COMPRESS ONCE (one run each, M1)
+                         gzip -9   brotli 6   brotli 11
+bundle (88 KB)             2.0 ms     2.7 ms     114 ms
+style.css (48 KB)          1.4 ms     1.1 ms      57 ms
+index.html (2 KB)          0.2 ms     0.3 ms       6 ms
+source map (327 KB)       30 ms       9.9 ms     477 ms
+flags/es.svg (91 KB)       2.3 ms     2.0 ms     120 ms
+flags/rs.svg (184 KB)     14 ms       7.0 ms     324 ms
+face v3 SVG (9 KB)         0.24 ms    0.33 ms     13 ms   (gzip 2,197 B, br6 2,116 B, br11 1,889 B)
+
+Startup bundle build (esbuild + compression), from the server log:
+  before  41.6 ms (gzip only)
+  after  182.0 ms (gzip + brotli 11 for bundle and page, brotli 6 for the map)
+
+BROWSER LOAD, SLOW 4G
+Headless Chromium (playwright-core), docs/perf/bundle-load.mjs.
+150 ms round trip, 1.6 Mbit/s down, 750 kbit/s up. 10 loads each, median,
+servers run in turn. Requests and bytes count this server only (not
+Google Fonts). A 304 counts as a network request.
+
+Cold load (cache off, new browser context each time):
+         FCP ms   DCL ms   load ms   requests   bytes over network   JS bytes
+before    584.0    570.2    1323.0          6               47,126     34,674
+after     554.0    541.0    1293.5          6               41,506     30,410
+
+Repeat load (REPEAT=1: load once with the cache on, then measure a second load):
+         FCP ms   DCL ms   load ms   requests   bytes over network   JS bytes
+before    338.0    331.7     332.1          4                  565        300
+after     336.0    326.8     327.8          3                  398          0
+
+On a repeat visit the bundle now comes from the browser cache with no
+request. FCP barely moves because style.css is still checked with the
+server (304) in the same round trip the bundle check used to take.
+
+REQUEST COST (go test -bench ServeAppJS -count 3 ./internal/static, M1, middle run)
+BenchmarkServeAppJS/dev-8                    4880 ns/op   7308 B/op   34 allocs/op
+BenchmarkServeAppJS/bundled-8                2509 ns/op   6651 B/op   27 allocs/op
+BenchmarkServeAppJS/bundled-hashed-gzip-8    2583 ns/op   6731 B/op   27 allocs/op
+BenchmarkServeAppJS/bundled-hashed-br-8      2686 ns/op   6731 B/op   27 allocs/op
+
+Choosing the encoding (go test -bench EncodedFor ./internal/httpx):
+BenchmarkEncodedFor-8    137.5 ns/op   0 B/op   0 allocs/op

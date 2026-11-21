@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/v3danth/free-chat/internal/auth"
+	"github.com/v3danth/free-chat/internal/capacity"
 	"github.com/v3danth/free-chat/internal/id"
 	"github.com/v3danth/free-chat/internal/moderation"
 	"github.com/v3danth/free-chat/internal/user"
@@ -18,6 +19,7 @@ import (
 // Overview is everything the panel's first screen shows.
 type Overview struct {
 	Now       websocket.Snapshot `json:"now"`
+	Capacity  capacity.Status    `json:"capacity"`
 	People    People             `json:"people"`
 	Messages  Messages           `json:"messages"`
 	Safety    Safety             `json:"safety"`
@@ -85,16 +87,22 @@ type Service struct {
 	staff   Staff
 	creator Creator
 	audit   Audit
+	health  Health
 	now     func() time.Time
 }
 
-func NewService(db *sql.DB, live Live, staff Staff, creator Creator, audit Audit) *Service {
-	return &Service{db: db, live: live, staff: staff, creator: creator, audit: audit, now: time.Now}
+func NewService(db *sql.DB, live Live, staff Staff, creator Creator, audit Audit, health Health) *Service {
+	return &Service{db: db, live: live, staff: staff, creator: creator, audit: audit, health: health, now: time.Now}
+}
+
+// Health is the capacity monitor's latest view.
+type Health interface {
+	Status() capacity.Status
 }
 
 func (s *Service) Overview(ctx context.Context) (Overview, error) {
 	now := s.now().UTC()
-	o := Overview{Now: s.live.Snapshot(), At: now}
+	o := Overview{Now: s.live.Snapshot(), Capacity: s.health.Status(), At: now}
 	var err error
 	if o.People, err = s.people(ctx); err != nil {
 		return o, fmt.Errorf("people: %w", err)
@@ -200,6 +208,37 @@ func (s *Service) countries(ctx context.Context) ([]CountryCount, error) {
 			return nil, err
 		}
 		list = append(list, c)
+	}
+	return list, rows.Err()
+}
+
+// Mute is one person who cannot write right now.
+type Mute struct {
+	UserID uint64    `json:"user_id"`
+	Until  time.Time `json:"until"`
+}
+
+// maxMutes bounds the list; far more than are ever muted at once.
+const maxMutes = 1000
+
+// Mutes lists everyone muted now, for the desk's People page. It is a
+// staff-only list because a mute is not something the room should see on
+// a person's card.
+func (s *Service) Mutes(ctx context.Context) ([]Mute, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT id, muted_until FROM users WHERE muted_until > NOW()
+		ORDER BY muted_until LIMIT ?`, maxMutes)
+	if err != nil {
+		return nil, fmt.Errorf("list mutes: %w", err)
+	}
+	defer rows.Close()
+	list := []Mute{}
+	for rows.Next() {
+		var m Mute
+		if err := rows.Scan(&m.UserID, &m.Until); err != nil {
+			return nil, fmt.Errorf("scan mute: %w", err)
+		}
+		list = append(list, m)
 	}
 	return list, rows.Err()
 }

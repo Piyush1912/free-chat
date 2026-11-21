@@ -3,45 +3,40 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Find your mark - Drift</title>
-<meta name="description" content="Type any name and see the society mark it draws: an animal mask, a metal, a rank and a member number. Same name, same mark, every time.">
+<title>See your face - Drift</title>
+<meta name="description" content="Type a name and see the face it gets on Drift. The same name always gets the same face.">
 <meta name="theme-color" content="#0E0F13">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Instrument+Sans:wght@400;500;600&family=Cinzel:wght@500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/faces.css">
 </head>
 <body>
-<div class="faces-page">
+<div class="doc-page">
   <header class="topbar">
     <a class="brand" href="/">Drift<b>.</b></a>
-    <div class="right"><a class="btn sm primary" href="/">Enter the room</a></div>
+    <div class="right"><a class="btn sm primary" href="/">Start chatting</a></div>
   </header>
 
   <main class="faces">
     <section class="hero-faces">
       <div class="hero-copy">
-        <h1>Every name is a member of <em>the society.</em></h1>
-        <p class="lede">Type a name and it is sworn in: an animal mask, a metal, a mark on the brow, a rank and a member number. Same name, same mark, always.</p>
+        <h1>See <em>your face.</em></h1>
+        <p class="lede">Type a name. Pick who you are. You get a face. The same name always gets the same face.</p>
         <label class="field name-field" for="name">
           <span>Name</span>
           <input class="input" id="name" maxlength="32" autocomplete="off" spellcheck="false" value="night_owl">
         </label>
-        <dl class="specs" id="specs" aria-live="polite"></dl>
+        <div class="field">
+          <span id="gender-label">I am</span>
+          <div class="chips" id="gender" role="group" aria-labelledby="gender-label"></div>
+        </div>
       </div>
 
       <div class="big-card">
-        <div class="pair">
-          <figure><div class="frame" id="frame-poly"><img id="big-poly" alt="" width="288" height="288"></div><figcaption>Low-poly</figcaption></figure>
-          <figure><div class="frame" id="frame-pixel"><img id="big-pixel" alt="" width="288" height="288"></div><figcaption>Pixel</figcaption></figure>
-        </div>
-        <div class="mark-title" id="mark-title"></div>
-        <span class="mark-number" id="mark-number"></span>
-        <span class="tier" id="big-tier"></span>
+        <img class="big-face" id="big-face" alt="" width="320" height="320">
+        <p class="big-name who-name" id="big-name"></p>
         <div class="big-actions">
-          <a class="btn primary" id="enter-as" href="/">Enter as this name</a>
-          <a class="btn" id="save" href="#" download>Save pixel image</a>
+          <a class="btn primary" id="enter-as" href="/">Use this name</a>
+          <a class="btn" id="save" href="#" download>Save image</a>
           <button class="btn ghost" id="copy" type="button">Copy link</button>
         </div>
       </div>
@@ -50,32 +45,12 @@
     <section class="block">
       <div class="block-head">
         <div>
-          <h2>Members tonight</h2>
-          <p>Every mark is drawn from its name alone. Tap one to look closer.</p>
+          <h2>More faces</h2>
+          <p>Each name gets its own face. Tap one to see it big.</p>
         </div>
         <button class="btn outline" id="shuffle" type="button">New names</button>
       </div>
       <div class="wall" id="wall"></div>
-    </section>
-
-    <section class="block">
-      <div class="block-head">
-        <div>
-          <h2>Ranks</h2>
-          <p>Rank comes from the name too. Higher ranks wear more ornate frames; only Grandmasters wear gold.</p>
-        </div>
-      </div>
-      <div class="tiers" id="tiers"></div>
-    </section>
-
-    <section class="block">
-      <div class="block-head">
-        <div>
-          <h2>What a mark is made of</h2>
-          <p>Every part is picked from the name, inside limits that keep each animal recognisable.</p>
-        </div>
-      </div>
-      <div class="parts" id="parts"></div>
     </section>
   </main>
 </div>

@@ -1,0 +1,17 @@
+BenchmarkApply/hey_everyone-8                                   1297 ns/op        320 B/op      3 allocs
+BenchmarkApply/add_me_on_in-8                                   1344 ns/op        552 B/op      8 allocs
+BenchmarkApply/हाय_��-8                               4056 ns/op        384 B/op      3 allocs
+BenchmarkIsAnonymous-8                                         78.47 ns/op          0 B/op      0 allocs
+BenchmarkFaceSVG-8                                            104019 ns/op     136884 B/op    378 allocs
+BenchmarkServeMark//avatar/v2/night_owl-8                       2595 ns/op      16584 B/op     26 allocs
+BenchmarkServeMark//avatar/v2/night_owl?style=pixel-8           2046 ns/op       7364 B/op     28 allocs
+BenchmarkServeMarkParallel-8                                    1962 ns/op      12320 B/op     26 allocs
+BenchmarkRoomMessage/members=10-8                               3768 ns/op        424 B/op      6 allocs
+BenchmarkRoomMessage/members=100-8                              2708 ns/op        424 B/op      6 allocs
+BenchmarkRoomMessage/members=1000-8                            80246 ns/op        425 B/op      6 allocs
+BenchmarkArrival/online=10-8                                    6138 ns/op       4618 B/op     25 allocs
+BenchmarkArrival/online=100-8                                  26919 ns/op      29030 B/op     25 allocs
+BenchmarkArrival/online=1000-8                                192013 ns/op     247604 B/op     25 allocs
+BenchmarkProfileEdit/online=100-8                               3344 ns/op        352 B/op      2 allocs
+BenchmarkProfileEdit/online=1000-8                             88462 ns/op        352 B/op      2 allocs
+BenchmarkNewPayload-8                                          36223 ns/op       3170 B/op      3 allocs

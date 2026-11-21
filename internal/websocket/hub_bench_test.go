@@ -45,7 +45,7 @@ func benchClient(b *testing.B, h *Hub, uid uint64, stop <-chan struct{}) *Client
 	u := user.User{ID: uid, Kind: user.KindGuest, Role: user.RoleUser,
 		Profile:  user.Profile{Name: fmt.Sprintf("person %d", uid), Gender: user.GenderOther, Age: 30, Tags: []string{"just talk"}},
 		Settings: user.Settings{Aura: "ember", KnocksFrom: user.KnocksAnyone}}
-	c := newClient(u, map[uint64]struct{}{}, nil)
+	c := newClient(u, map[uint64]struct{}{}, nil, nil)
 	go func() {
 		for {
 			select {
@@ -80,13 +80,20 @@ func BenchmarkRoomMessage(b *testing.B) {
 			h, stop := benchHub(), make(chan struct{})
 			defer close(stop)
 			sender := fillRoom(b, h, n, stop)[0]
-			cmd := roomSendCmd{room: 1, content: "anyone else awake tonight?"}
+			// Distinct lines, as people send: one line repeated would be
+			// muted as spam.
+			cmds := make([]roomSendCmd, 64)
+			for i := range cmds {
+				cmds[i] = roomSendCmd{room: 1, content: fmt.Sprintf("anyone else awake tonight? (%d)", i)}
+			}
 			b.ReportAllocs()
 			b.ResetTimer()
+			i := 0
 			for b.Loop() {
-				if err := h.sendRoom(sender, cmd); err != nil {
+				if err := h.sendRoom(sender, cmds[i%len(cmds)]); err != nil {
 					b.Fatal(err)
 				}
+				i++
 			}
 		})
 	}

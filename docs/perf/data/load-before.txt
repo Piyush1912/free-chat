@@ -1,0 +1,9 @@
+
+Latency at http://localhost:53032 (16 clients per HTTP target, 8 chatting)
+target                               n errors    req/s      p50      p90      p95      p99      max
+GET / (page)                    406191      0  50772.4    0.2ms    0.6ms    0.7ms    1.3ms   11.8ms
+GET /app.js (gzip)               47979      0   5996.2    2.3ms    4.6ms    5.7ms    9.0ms   29.8ms
+GET /avatar (200 faces)         373310      0  46662.2    0.3ms    0.6ms    0.8ms    1.2ms    8.9ms
+GET /me (signed in)             100787      0  12597.1    1.0ms    2.1ms    2.9ms    6.7ms   58.5ms
+WS connect to hello                  8      0      0.0    1.4ms    2.6ms    2.6ms    2.6ms    2.6ms
+WS room message round trip          64      0      2.6    0.7ms    1.1ms    1.2ms    1.3ms    1.3ms

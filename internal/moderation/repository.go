@@ -75,6 +75,25 @@ func (r *MySQLRepository) IsIPBanned(ctx context.Context, ipHash []byte) (bool, 
 	return banned, err
 }
 
+// activeIPBans is every unexpired ban, keyed by IP hash.
+func (r *MySQLRepository) activeIPBans(ctx context.Context) (map[string]time.Time, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT ip_hash, expires_at FROM ip_bans WHERE expires_at > NOW()`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]time.Time{}
+	for rows.Next() {
+		var h []byte
+		var until time.Time
+		if err := rows.Scan(&h, &until); err != nil {
+			return nil, err
+		}
+		out[string(h)] = until
+	}
+	return out, rows.Err()
+}
+
 // --- reports ---
 
 const selectReport = `
@@ -86,7 +105,7 @@ func (r *MySQLRepository) CreateReport(ctx context.Context, rep Report) error {
 	_, err := r.db.ExecContext(ctx, `
 		INSERT INTO reports (reporter_id, target_type, target_id, target_user_id, reason, note, evidence)
 		VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		rep.ReporterID, rep.TargetType, rep.TargetID, rep.TargetUserID, rep.Reason, rep.Note, []byte(rep.Evidence))
+		rep.ReporterID, rep.TargetType, rep.TargetID, rep.TargetUserID, rep.Reason, rep.Note, string(rep.Evidence))
 	if database.IsDuplicateKey(err) {
 		return ErrAlreadyReported
 	}
@@ -97,6 +116,18 @@ func (r *MySQLRepository) CountOpen(ctx context.Context, t TargetType, targetID 
 	var n int
 	err := r.db.QueryRowContext(ctx,
 		`SELECT COUNT(*) FROM reports WHERE target_type = ? AND target_id = ? AND status = 'open'`, t, targetID).Scan(&n)
+	return n, err
+}
+
+// CountTrustedOpen leaves out reports from guests younger than minAge, so a
+// burst of throwaway guests cannot hide content (see trustedReporterAge).
+func (r *MySQLRepository) CountTrustedOpen(ctx context.Context, t TargetType, targetID uint64, minAge time.Duration) (int, error) {
+	var n int
+	err := r.db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM reports r JOIN users u ON u.id = r.reporter_id
+		WHERE r.target_type = ? AND r.target_id = ? AND r.status = 'open'
+		  AND (u.kind = 'member' OR u.created_at <= NOW() - INTERVAL ? SECOND)`,
+		t, targetID, int64(minAge/time.Second)).Scan(&n)
 	return n, err
 }
 
@@ -206,9 +237,10 @@ func (r *MySQLRepository) Log(ctx context.Context, a Action) error {
 
 func (r *MySQLRepository) ListActions(ctx context.Context, limit int) ([]Action, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT id, COALESCE(actor_id, 0), action, COALESCE(target_user_id, 0), target_name,
-		       COALESCE(target_id, 0), detail, created_at
-		FROM mod_actions ORDER BY id DESC LIMIT ?`, limit)
+		SELECT a.id, COALESCE(a.actor_id, 0), COALESCE(u.name, ''), a.action, COALESCE(a.target_user_id, 0),
+		       a.target_name, COALESCE(a.target_id, 0), a.detail, a.created_at
+		FROM mod_actions a LEFT JOIN users u ON u.id = a.actor_id
+		ORDER BY a.id DESC LIMIT ?`, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -216,7 +248,7 @@ func (r *MySQLRepository) ListActions(ctx context.Context, limit int) ([]Action,
 	var out []Action
 	for rows.Next() {
 		var a Action
-		if err := rows.Scan(&a.ID, &a.ActorID, &a.Action, &a.TargetUserID, &a.TargetName, &a.TargetID,
+		if err := rows.Scan(&a.ID, &a.ActorID, &a.ActorName, &a.Action, &a.TargetUserID, &a.TargetName, &a.TargetID,
 			&a.Detail, &a.CreatedAt); err != nil {
 			return nil, err
 		}

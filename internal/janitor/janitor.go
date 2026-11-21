@@ -23,6 +23,11 @@ type Store interface {
 	PurgeExpiredIPBans(ctx context.Context) (int64, error)
 	// PurgeLetters deletes letters written before cutoff, delivered or not.
 	PurgeLetters(ctx context.Context, cutoff uint64) (int64, error)
+	// PurgeViews forgets who opened view-once images in messages before cutoff.
+	PurgeViews(ctx context.Context, cutoff uint64) (int64, error)
+	// PurgeOriginals deletes unblurred originals made before cutoff, with
+	// their blurred copies, and returns every file key the delete removed.
+	PurgeOriginals(ctx context.Context, cutoff time.Time) ([]string, error)
 }
 
 type Files interface {
@@ -91,8 +96,20 @@ func Sweep(ctx context.Context, store Store, files Files, online Live, retention
 	if _, err := store.PurgeLetters(ctx, id.Floor(cutoff)); err != nil {
 		log.Printf("janitor: purge letters: %v", err)
 	}
-	if purged > 0 || len(keys) > 0 {
-		log.Printf("janitor: purged %d messages, %d guest images", purged, len(keys))
+	if _, err := store.PurgeViews(ctx, id.Floor(cutoff)); err != nil {
+		log.Printf("janitor: purge views: %v", err)
+	}
+	// Originals behind blurred photos are the most sensitive files on disk
+	// (they are stored unencrypted), so they never outlive the retention.
+	originals, err := store.PurgeOriginals(ctx, cutoff)
+	if err != nil {
+		log.Printf("janitor: purge originals: %v", err)
+	}
+	for _, k := range originals {
+		files.DeleteFiles(k)
+	}
+	if purged > 0 || len(keys) > 0 || len(originals) > 0 {
+		log.Printf("janitor: purged %d messages, %d guest images, %d blurred-photo files", purged, len(keys), len(originals))
 	}
 }
 
@@ -149,6 +166,44 @@ func (s *MySQLStore) PurgeLetters(ctx context.Context, cutoff uint64) (int64, er
 		return 0, err
 	}
 	return res.RowsAffected()
+}
+
+func (s *MySQLStore) PurgeViews(ctx context.Context, cutoff uint64) (int64, error) {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM message_views WHERE message_id < ?`, cutoff)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
+// PurgeOriginals reads the keys and deletes under row locks in one
+// transaction, so no key is lost to the cascade onto blurred copies. An
+// original someone still uses as their profile photo is kept.
+func (s *MySQLStore) PurgeOriginals(ctx context.Context, cutoff time.Time) ([]string, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+
+	originals, err := database.Collect[uint64](ctx, tx, `
+		SELECT DISTINCT o.id FROM media o
+		JOIN media b ON b.source_id = o.id
+		WHERE o.created_at < ? AND NOT EXISTS (SELECT 1 FROM users u WHERE u.photo_media_id = o.id)
+		LIMIT 1000 FOR UPDATE`, cutoff)
+	if err != nil || len(originals) == 0 {
+		return nil, err
+	}
+	in, ids := database.In(originals)
+	keys, err := database.Collect[string](ctx, tx,
+		`SELECT file_key FROM media WHERE id IN `+in+` OR source_id IN `+in+` FOR UPDATE`, append(ids, ids...)...)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM media WHERE id IN `+in, ids...); err != nil {
+		return nil, err
+	}
+	return keys, tx.Commit()
 }
 
 func (s *MySQLStore) PurgeExpiredIPBans(ctx context.Context) (int64, error) {

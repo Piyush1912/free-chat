@@ -1,0 +1,12 @@
+
+Signed-in API under rising concurrency (each GET /me is auth plus a user read)
+target                               n errors    req/s      p50      p90      p95      p99      max
+GET /me x8                       47047      0  23520.8    0.3ms    0.5ms    0.6ms    0.8ms    5.5ms
+time=2026-11-19T02:21:24.377+05:30 level=INFO msg="crowd signed up" people=1000
+time=2026-11-19T02:21:37.703+05:30 level=WARN msg="first dropped connection" err="websocket: close 1005 (no status)"
+time=2026-11-19T02:21:37.715+05:30 level=INFO msg="room run" people=1000 connected=1000 dropped_by_server=71 frames_delivered_per_s=48801
+
+A room where 100 talk and the rest listen (one line per talker per 2.5s; every line reaches everyone)
+target                               n errors    req/s      p50      p90      p95      p99      max
+1000 people: connect              1000      0      0.0   14.0ms   41.7ms   50.5ms   69.8ms  102.6ms
+1000 people: message trip          164     71     12.6   19.2ms   41.9ms   43.7ms   45.9ms   48.9ms

@@ -82,15 +82,15 @@ db-drop: ## Drop the app and test databases (deletes all data)
 	@$(MYSQL) -e "DROP DATABASE IF EXISTS $(MYSQL_DATABASE); DROP DATABASE IF EXISTS $(DB_TEST);"
 	$(call done,Databases dropped)
 
-db-reset: db-drop db-create migrate migrate-test ## Drop, create and migrate both databases
+db-reset: db-drop db-create migrate migrate-test ## Drop both databases and make them again from schema.sql
 
-migrate: ## Apply migrations/*.sql to the app database
-	@for f in migrations/*.sql; do echo "  $$f"; $(MYSQL) $(MYSQL_DATABASE) < $$f || exit 1; done
-	$(call done,Migrations applied)
+migrate: ## Load schema.sql into the app database (an empty one)
+	@$(MYSQL) $(MYSQL_DATABASE) < schema.sql
+	$(call done,Tables made)
 
-migrate-test: ## Apply migrations/*.sql to the test database
-	@for f in migrations/*.sql; do echo "  $$f"; $(MYSQL) $(DB_TEST) < $$f || exit 1; done
-	$(call done,Test migrations applied)
+migrate-test: ## Load schema.sql into the test database (an empty one)
+	@$(MYSQL) $(DB_TEST) < schema.sql
+	$(call done,Test tables made)
 
 # -----------------------------------------------------------------------------
 # Other

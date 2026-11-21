@@ -20,7 +20,8 @@ const (
 
 var (
 	errBadID       = apperr.New(apperr.Invalid, "invalid id")
-	errBadDuration = apperr.New(apperr.Invalid, "minutes must be between 1 and 525600 (0 = permanent, bans only)")
+	errBadDuration = apperr.New(apperr.Invalid, "minutes must be between 1 and 525600")
+	errBanLength   = apperr.New(apperr.Invalid, `send "minutes" (1 to 525600) or "permanent": true, not both`)
 	errBadRole     = apperr.New(apperr.Invalid, "role must be user, moderator or admin")
 	errBadStatus   = apperr.New(apperr.Invalid, "status must be open, actioned or dismissed")
 )
@@ -40,6 +41,7 @@ func Routes(mux *http.ServeMux, svc *Service, authSvc *auth.Service, ipOf httpx.
 	mux.Handle("GET /admin/users/{id}/messages", mod(h.userMessages))
 	mux.Handle("POST /admin/users/{id}/kick", mod(h.byID(svc.Kick)))
 	mux.Handle("POST /admin/users/{id}/mute", mod(h.mute))
+	mux.Handle("POST /admin/users/{id}/unmute", mod(h.byID(svc.Unmute)))
 	mux.Handle("POST /admin/users/{id}/ban", mod(h.ban))
 	mux.Handle("POST /admin/users/{id}/unban", mod(h.byID(svc.Unban)))
 	mux.Handle("PUT /admin/users/{id}/role", admin(h.setRole))
@@ -102,8 +104,8 @@ func (h handler) userMessages(w http.ResponseWriter, r *http.Request, _ auth.Ide
 }
 
 func (h handler) mute(w http.ResponseWriter, r *http.Request, actor auth.Identity) {
-	id, d, _, err := durationRequest(w, r)
-	if err == nil && d == 0 {
+	id, d, req, err := durationRequest(w, r)
+	if err == nil && (d == 0 || req.Permanent) {
 		err = errBadDuration
 	}
 	if err == nil {
@@ -112,8 +114,13 @@ func (h handler) mute(w http.ResponseWriter, r *http.Request, actor auth.Identit
 	respond(w, err)
 }
 
+// ban needs its length spelled out: a body that left "minutes" out used to
+// read as 0, which meant forever.
 func (h handler) ban(w http.ResponseWriter, r *http.Request, actor auth.Identity) {
 	id, d, req, err := durationRequest(w, r)
+	if err == nil && (d > 0) == req.Permanent { // both, or neither
+		err = errBanLength
+	}
 	if err == nil {
 		err = h.svc.Ban(r.Context(), actor, id, d, req.IP, req.Reason)
 	}
@@ -161,10 +168,13 @@ func (h handler) audit(w http.ResponseWriter, r *http.Request, _ auth.Identity) 
 
 // --- boundary helpers ---
 
+// sanction is a mute or ban request. A ban is either for Minutes or
+// Permanent, never both and never neither; a mute is always for Minutes.
 type sanction struct {
-	Minutes int    `json:"minutes"` // 0 = permanent (bans only)
-	IP      bool   `json:"ip"`
-	Reason  string `json:"reason"`
+	Minutes   int    `json:"minutes"`
+	Permanent bool   `json:"permanent"`
+	IP        bool   `json:"ip"`
+	Reason    string `json:"reason"`
 }
 
 func durationRequest(w http.ResponseWriter, r *http.Request) (uint64, time.Duration, sanction, error) {

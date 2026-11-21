@@ -1,0 +1,19 @@
+
+Signed-in API under rising concurrency (each GET /me is auth plus a user read)
+target                               n errors    req/s      p50      p90      p95      p99      max
+GET /me x8                       45995      0  22994.8    0.3ms    0.5ms    0.6ms    0.8ms   16.0ms
+time=2026-11-19T02:28:09.986+05:30 level=INFO msg="crowd signed up" people=10000
+time=2026-11-19T02:28:34.319+05:30 level=INFO msg="room run" people=2000 connected=2000 dropped_by_server=0 frames_delivered_per_s=156778
+time=2026-11-19T02:29:09.728+05:30 level=INFO msg="room run" people=5000 connected=5000 dropped_by_server=0 frames_delivered_per_s=718780
+time=2026-11-19T02:30:15.596+05:30 level=WARN msg="first failed connect" err="unexpected EOF"
+time=2026-11-19T02:31:11.557+05:30 level=WARN msg="first dropped connection" err="websocket: close 1005 (no status)"
+time=2026-11-19T02:31:11.664+05:30 level=INFO msg="room run" people=10000 connected=9993 dropped_by_server=7126 frames_delivered_per_s=1638424
+
+A room where 100 talk and the rest listen (one line per talker per 2.5s; every line reaches everyone)
+target                               n errors    req/s      p50      p90      p95      p99      max
+2000 people: connect              2000      0      0.0   32.7ms   79.4ms  103.5ms  167.0ms  235.2ms
+2000 people: message trip          800      0     34.8   24.8ms   42.3ms   44.9ms   48.2ms   50.2ms
+5000 people: connect              5000      0      0.0  110.1ms  352.6ms  400.1ms  576.9ms  949.0ms
+5000 people: message trip          800      0     34.8   25.5ms   41.6ms   44.2ms   49.9ms   56.8ms
+10000 people: connect             9993      7      0.0  155.1ms  673.7ms 2347.6ms 8846.2ms 55907.1ms
+10000 people: message trip           0   7126      0.0    0.0ms    0.0ms    0.0ms    0.0ms    0.0ms

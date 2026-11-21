@@ -38,6 +38,12 @@ func main() {
 	levels := flag.String("levels", "16,64,256,1024", "hammer: API concurrency steps")
 	rooms := flag.String("rooms", "100,500,1000", "hammer: room sizes")
 	talkers := flag.Int("talkers", 0, "hammer: how many in the room talk, the rest listen (0: everyone)")
+	soakMode := flag.Bool("soak", false, "find the largest crowd the server holds for -hold with under 1% of requests failing (needs BEHIND_PROXY=true)")
+	from := flag.Int("from", 1000, "soak: first crowd size")
+	to := flag.Int("to", 16000, "soak: largest crowd size")
+	step := flag.Int("step", 100, "soak: precision of the answer")
+	rate := flag.Float64("rate", 50, "soak: people joining per second")
+	hold := flag.Duration("hold", 5*time.Minute, "soak: how long the full crowd stays")
 	flag.Parse()
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, nil)))
 
@@ -48,6 +54,11 @@ func main() {
 		os.Exit(1)
 	}
 
+	if *soakMode {
+		findCapacity(ctx, *server, soakConfig{from: *from, to: *to, step: *step, rate: *rate, hold: *hold,
+			talkers: max(*talkers, 100), maxFail: 0.01, settle: 15 * time.Second})
+		return
+	}
 	if *hammerMode {
 		hammer(ctx, *server, token, ints(*levels), ints(*rooms), *talkers, *each, *chatFor)
 		return
@@ -56,7 +67,7 @@ func main() {
 	targets := []target{
 		{name: "GET / (page)", path: func(int) string { return "/" }},
 		{name: "GET /app.js (gzip)", path: func(int) string { return "/app.js" }},
-		{name: "GET /avatar (200 faces)", path: func(i int) string { return "/avatar/v2/load-" + strconv.Itoa(i%200) }},
+		{name: "GET /avatar (200 faces)", path: func(i int) string { return "/avatar/v3/other/load-" + strconv.Itoa(i%200) }},
 		{name: "GET /me (signed in)", path: func(int) string { return "/me" }, token: token},
 	}
 	rows := make([]summary, 0, len(targets)+2)

@@ -16,6 +16,9 @@ const (
 	TooLarge
 	Unsupported
 	RateLimited
+	// Gone is something that existed and never will again, such as a
+	// view-once image already opened.
+	Gone
 )
 
 type Error struct {

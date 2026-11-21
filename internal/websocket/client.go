@@ -22,12 +22,29 @@ const (
 	compressFrom = 2 << 10
 	// maxBatch caps one coalesced message (see batchQueued).
 	maxBatch = 64 << 10
+	// minWindow, windowPerPerson and maxWindow set the shortest gap between
+	// two writes to one connection (see coalesceWindow and holdBack). In a
+	// room of 1,000 with 100 talking, one write per frame was 87% of the
+	// server's CPU.
+	minWindow       = 40 * time.Millisecond
+	windowPerPerson = 20 * time.Microsecond
+	maxWindow       = 100 * time.Millisecond
+	// hurryAt is how deep the queue may get before a held-back write goes
+	// out at once: a join or leave storm (1,000 presence frames in a few
+	// milliseconds) would otherwise fill it during the wait and the
+	// listener would be dropped as too slow.
+	hurryAt = sendBuffer / 2
 )
 
 type Client struct {
 	uid  uint64
 	conn *websocket.Conn
 	send chan []byte
+	// hurry wakes a held-back writer once the queue reaches hurryAt.
+	hurry chan struct{}
+	// stats is the hub's: drops are counted there, and the number online
+	// sets the write window. Nil in tests that need neither.
+	stats *hubStats
 
 	mu     sync.Mutex // guards closed and the close of send
 	closed bool
@@ -40,13 +57,16 @@ type Client struct {
 	card    json.RawMessage
 	rooms   map[uint64]struct{}
 	blocked map[uint64]struct{}
+	repeats repeatRun
 }
 
-func newClient(u user.User, blocked map[uint64]struct{}, conn *websocket.Conn) *Client {
+func newClient(u user.User, blocked map[uint64]struct{}, conn *websocket.Conn, stats *hubStats) *Client {
 	c := &Client{
 		uid:     u.ID,
+		stats:   stats,
 		conn:    conn,
 		send:    make(chan []byte, sendBuffer),
+		hurry:   make(chan struct{}, 1),
 		user:    u,
 		since:   time.Now(),
 		rooms:   make(map[uint64]struct{}),
@@ -75,7 +95,16 @@ func (c *Client) deliver(frame []byte) {
 	}
 	select {
 	case c.send <- frame:
+		if len(c.send) >= hurryAt {
+			select {
+			case c.hurry <- struct{}{}:
+			default: // already woken
+			}
+		}
 	default:
+		if c.stats != nil {
+			c.stats.slowDrops.Add(1)
+		}
 		c.closeLocked()
 	}
 }
@@ -128,18 +157,27 @@ func (c *Client) writePump() {
 	ticker := time.NewTicker(pingPeriod)
 	defer func() {
 		ticker.Stop()
+		// Nothing drains the queue from here on, so stop filling it: a
+		// connection that died is not a listener falling behind, and must
+		// not count as one in the capacity monitor.
+		c.close()
 		_ = c.conn.Close()
 	}()
 
 	var scratch []byte
+	var lastWrite time.Time
 	for {
 		select {
 		case frame, ok := <-c.send:
-			if err := c.conn.SetWriteDeadline(time.Now().Add(writeWait)); err != nil {
+			if !ok {
+				_ = c.conn.SetWriteDeadline(time.Now().Add(writeWait))
+				_ = c.conn.WriteMessage(websocket.CloseMessage, nil)
 				return
 			}
-			if !ok {
-				_ = c.conn.WriteMessage(websocket.CloseMessage, nil)
+			if wait := holdBack(lastWrite, time.Now(), c.window()); wait > 0 && len(c.send) < hurryAt {
+				c.waitOrHurry(wait) // frames queue up behind this one meanwhile
+			}
+			if err := c.conn.SetWriteDeadline(time.Now().Add(writeWait)); err != nil {
 				return
 			}
 			msg, buf, closed := batchQueued(scratch, frame, c.send)
@@ -148,6 +186,7 @@ func (c *Client) writePump() {
 			if err := c.conn.WriteMessage(websocket.TextMessage, msg); err != nil {
 				return
 			}
+			lastWrite = time.Now()
 			if closed {
 				_ = c.conn.WriteMessage(websocket.CloseMessage, nil)
 				return
@@ -161,6 +200,51 @@ func (c *Client) writePump() {
 			}
 		}
 	}
+}
+
+// window is the current gap between writes to this connection.
+func (c *Client) window() time.Duration {
+	if c.stats == nil {
+		return minWindow
+	}
+	return coalesceWindow(c.stats.online.Load())
+}
+
+// coalesceWindow grows with the number online, because the server's cost
+// is one write per listener per window: with a fixed window, CPU grows with
+// the crowd until the one core saturates (4,900 people at 40 ms). Up to
+// 2,000 online the window stays at 40 ms; past that it grows in step with
+// the crowd, so writes a second stay level, up to 100 ms at 5,000. It
+// delays only frames that follow a write closely, so a quiet chat still
+// sends at once.
+func coalesceWindow(online int64) time.Duration {
+	return min(maxWindow, max(minWindow, time.Duration(online)*windowPerPerson))
+}
+
+// waitOrHurry waits d, or less if the queue fills to hurryAt meanwhile.
+func (c *Client) waitOrHurry(d time.Duration) {
+	select {
+	case <-c.hurry: // a stale wake-up only ends one wait early
+	default:
+	}
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+	case <-c.hurry:
+	}
+}
+
+// holdBack is how long to wait before writing, so a connection is written
+// at most once per window. It is a hybrid of sending at once and
+// batching on a timer: a frame after a quiet spell goes out immediately (a
+// one-to-one chat feels instant), while frames that follow a write closely
+// wait out the rest of the window and leave together with everything that
+// arrived meanwhile. The added delay is bounded by the window, and a busy
+// room costs each listener a fixed number of writes a second however many
+// people talk.
+func holdBack(lastWrite, now time.Time, window time.Duration) time.Duration {
+	return max(0, window-now.Sub(lastWrite))
 }
 
 // batchQueued joins first with the frames already waiting behind it, one

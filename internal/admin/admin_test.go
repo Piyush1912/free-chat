@@ -9,6 +9,7 @@ import (
 
 	"github.com/v3danth/free-chat/internal/admin"
 	"github.com/v3danth/free-chat/internal/auth"
+	"github.com/v3danth/free-chat/internal/capacity"
 	"github.com/v3danth/free-chat/internal/database"
 	"github.com/v3danth/free-chat/internal/id"
 	"github.com/v3danth/free-chat/internal/moderation"
@@ -36,7 +37,7 @@ func (a *auditStub) Log(_ context.Context, act moderation.Action) error {
 
 func TestCreateStaffIsAudited(t *testing.T) {
 	creator, audit := &creatorStub{}, &auditStub{}
-	svc := admin.NewService(nil, liveStub{}, nil, creator, audit)
+	svc := admin.NewService(nil, liveStub{}, nil, creator, audit, capacity.New(0, nil))
 	reg := auth.Registration{Profile: user.Profile{Name: "mod_alex", Gender: user.GenderOther, Age: 30}, Email: "alex@example.com"}
 
 	m, err := svc.CreateStaff(context.Background(), auth.Identity{UserID: 1}, admin.NewStaff{Registration: reg, Role: user.RoleModerator})
@@ -89,7 +90,7 @@ func TestOverviewQueries(t *testing.T) {
 	exec(`INSERT INTO messages (id, recipient_id, sender_id, sender_name, body) VALUES (?, ?, ?, 'g1', 'psst')`, ids.Next(), member, guest)
 	exec(`INSERT INTO reports (reporter_id, target_type, target_id, target_user_id, reason, evidence) VALUES (?, 'message', ?, ?, 'spam', '{}')`, member, roomMsg, guest)
 
-	o, err := admin.NewService(db, liveStub{}, nil, nil, nil).Overview(ctx)
+	o, err := admin.NewService(db, liveStub{}, nil, nil, nil, capacity.New(0, nil)).Overview(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}

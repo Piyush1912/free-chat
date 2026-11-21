@@ -28,7 +28,7 @@ func NewRepository(db *sql.DB) *MySQLRepository {
 }
 
 const selectMessage = `
-	SELECT id, COALESCE(room_id, 0), COALESCE(recipient_id, 0), sender_id, sender_name, body, COALESCE(media_id, 0)
+	SELECT id, COALESCE(room_id, 0), COALESCE(recipient_id, 0), sender_id, sender_name, body, COALESCE(media_id, 0), view_once
 	FROM messages `
 
 // InsertBatch writes every message in one statement: one round trip and
@@ -38,14 +38,14 @@ func (r *MySQLRepository) InsertBatch(ctx context.Context, msgs []Message) error
 		return nil
 	}
 	var b strings.Builder
-	b.WriteString(`INSERT INTO messages (id, room_id, recipient_id, sender_id, sender_name, body, media_id) VALUES `)
-	args := make([]any, 0, len(msgs)*7)
+	b.WriteString(`INSERT INTO messages (id, room_id, recipient_id, sender_id, sender_name, body, media_id, view_once) VALUES `)
+	args := make([]any, 0, len(msgs)*8)
 	for i, m := range msgs {
 		if i > 0 {
 			b.WriteString(", ")
 		}
-		b.WriteString("(?, NULLIF(?, 0), NULLIF(?, 0), ?, ?, ?, NULLIF(?, 0))")
-		args = append(args, m.ID, m.RoomID, m.RecipientID, m.SenderID, m.SenderName, m.Body, m.MediaID)
+		b.WriteString("(?, NULLIF(?, 0), NULLIF(?, 0), ?, ?, ?, NULLIF(?, 0), ?)")
+		args = append(args, m.ID, m.RoomID, m.RecipientID, m.SenderID, m.SenderName, m.Body, m.MediaID, m.ViewOnce)
 	}
 	_, err := r.db.ExecContext(ctx, b.String(), args...)
 	return err
@@ -53,7 +53,7 @@ func (r *MySQLRepository) InsertBatch(ctx context.Context, msgs []Message) error
 
 func (r *MySQLRepository) Recent(ctx context.Context, roomID uint64, limit int) ([]Entry, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT m.id, m.room_id, m.sender_id, m.sender_name, m.body, COALESCE(m.media_id, 0), COALESCE(md.file_key, '')
+		SELECT m.id, m.room_id, m.sender_id, m.sender_name, m.body, COALESCE(m.media_id, 0), m.view_once, COALESCE(md.file_key, '')
 		FROM messages m
 		LEFT JOIN media md ON md.id = m.media_id AND md.removed_at IS NULL
 		WHERE m.room_id = ? AND m.hidden_at IS NULL
@@ -67,7 +67,7 @@ func (r *MySQLRepository) Recent(ctx context.Context, roomID uint64, limit int) 
 	var out []Entry
 	for rows.Next() {
 		var e Entry
-		if err := rows.Scan(&e.ID, &e.RoomID, &e.SenderID, &e.SenderName, &e.Body, &e.MediaID, &e.MediaKey); err != nil {
+		if err := rows.Scan(&e.ID, &e.RoomID, &e.SenderID, &e.SenderName, &e.Body, &e.MediaID, &e.ViewOnce, &e.MediaKey); err != nil {
 			return nil, err
 		}
 		out = append(out, e)
@@ -165,7 +165,7 @@ func (r *MySQLRepository) list(ctx context.Context, query string, args ...any) (
 	var out []Message
 	for rows.Next() {
 		var m Message
-		if err := rows.Scan(&m.ID, &m.RoomID, &m.RecipientID, &m.SenderID, &m.SenderName, &m.Body, &m.MediaID); err != nil {
+		if err := rows.Scan(&m.ID, &m.RoomID, &m.RecipientID, &m.SenderID, &m.SenderName, &m.Body, &m.MediaID, &m.ViewOnce); err != nil {
 			return nil, err
 		}
 		out = append(out, m)

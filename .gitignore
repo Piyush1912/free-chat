@@ -6,4 +6,9 @@ uploads-hidden
 bin
 .DS_Store
 
-data
+/data
+
+# Binaries from "go build ./cmd/<name>" without -o
+/server
+/simulate
+/loadtest

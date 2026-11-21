@@ -1,69 +1,123 @@
 # Drift: HTTP and WebSocket API
 
-All bodies are JSON. Every error is `{"error": "<message>"}` with a meaningful
-status; internal failures return `500` with a generic message.
+All request and response bodies are JSON. Every error looks like
+`{"error": "<message>"}`, with a status code that matches the problem. If
+something breaks inside the server, it returns `500` with a general message.
 
-Authenticated HTTP calls send `Authorization: Bearer <token>`. Tokens last 24
-hours and are revoked instantly by a ban, or for a guest when someone else
-claims their name (see 1). A revoked guest token answers `401` with "someone
-took your name while you were away, pick another"; any other revocation
-answers "session ended, please join again".
+Calls that need a login send `Authorization: Bearer <token>`. A token lasts
+24 hours. The server cancels (revokes) a token at once in three cases: when
+the person is banned, when they press Leave (`POST /auth/logout`), or, for
+a guest, when someone else takes their name (see 1). A request with a revoked guest token gets `401` with the message
+"someone took your name while you were away, pick another". Any other
+revoked token gets "session ended, please join again".
 
-The web client keeps the token, the card and past private chats in
-`localStorage`, so a closed tab comes back logged in within the 24 hours, and
-"Continue as <name>" afterwards. Leave wipes all three from the device.
+The web client saves three things in `localStorage`: the token, the card
+and past private chats. So if you close the tab and come back within 24
+hours, you are still logged in. After that, the page offers "Continue as
+<name>". Leave deletes all three from the device and calls
+`POST /auth/logout`. Leave does not wait for that call; if it fails, the
+token still runs out within 24 hours.
+
+Every answer to a signed-in call, and every sign-in answer, has
+`Cache-Control: no-store`, so no cache keeps a token or an email.
 
 ---
 
 ## 1. Joining
 
+The server refuses some networks with `403`: VPNs, proxies, Tor exits and
+hosting providers. This applies to every way in (guest, register, login) and
+to every later request with a token. `BLOCK_ANONYMIZERS` turns this on. The
+lists are in `internal/anonymizer` and are updated daily. iCloud Private
+Relay is allowed. The server never checks local and private addresses.
+
+### GET /auth/challenge → 200
+`{ "challenge": "...", "difficulty": 18, "expires": 1800000600 }`
+
+This is a small puzzle (a signed proof of work) for one sign-up. It makes
+mass sign-ups slow for bots. The browser must find a decimal `nonce` so that
+SHA-256(`challenge + ":" + nonce`) starts with `difficulty` zero bits. The
+browser solves it in `web/pow-worker.js` while the person fills in the form.
+The server accepts each challenge once, for 10 minutes. With
+`POW_DIFFICULTY=0` the challenge is empty and no proof is needed.
+
 ### POST /auth/guest → 201
-A one-visit profile card. No email, no password.
+Creates a profile card for one visit. No email, no password.
 
 ```json
 { "name": "rahul", "gender": "male", "age": 24, "tags": ["night owl", "cricket"],
-  "about": "cannot sleep, can talk", "location": "Delhi" }
+  "about": "cannot sleep, can talk", "location": "Delhi",
+  "accept_terms": true, "proof": { "challenge": "...", "nonce": "143218" }, "website": "" }
 ```
+
+- `accept_terms` must be true. The server stores which terms version the
+  user agreed to, and when (see `user.TermsVersion`).
+- `proof` must solve a new, unused challenge.
+- `website` is a hidden field that people never see. Only bots fill it in.
+  If it has any text, the sign-up is refused.
+
+Each failure returns `400` with a message to show to the user.
 
 | Field | Rule |
 |---|---|
-| name | 2–32 letters/digits/underscore in any script, single inner spaces; staff words (admin, moderator, ...) reserved; a name someone online uses (ignoring case) is refused with `409`; a guest name frees once its owner leaves, and the next guest or member to claim it revokes the old owner's token |
+| name | 2–32 letters, digits or underscores, in any script. Single spaces between words are allowed. Staff words (admin, moderator, ...) are reserved. If someone online already uses the name (ignoring case), the server returns `409`. A guest name becomes free once its owner leaves. The next guest or member who takes it revokes the old owner's token |
 | gender | male, female, non-binary, femboy, other, couple |
 | age | 18–99 |
-| tags | "Here to": up to 3 free-form tags, 1-20 letters, numbers, spaces, `_` or `-` each, any script; duplicates ignoring case are dropped; optional |
+| tags | "Here to": up to 3 tags of your own choice. Each is 1-20 letters, numbers, spaces, `_` or `-`, in any script. Duplicates (ignoring case) are removed. Optional |
 | about | up to 140 characters |
 | location | optional, up to 40 characters ("Mumbai", "St. John's, NL") |
 
-Text passes the live word filter: a name or tag that trips it is rejected; about and
-location are masked, or rejected on a blocked word.
+All text goes through the live word filter. If a name or tag matches it,
+the server rejects it. In about and location, the server hides the word
+with stars (masks it). If the word is a blocked word, the server rejects it.
 
 Response: `{ "token": "...", "user": Self }`
 
 ### POST /auth/register → 201
-Same fields plus `email` and `password` (8–72 bytes). Member names are unique.
-Returns `Self`. Members then log in. Shares guest sign-up's limit: 30 new
-profiles per network per 10 minutes, then `429`.
+Takes the same fields as guest sign-up (including `accept_terms`, `proof`,
+`website`), plus `email` and `password` (8–72 bytes). Member names are
+unique. Returns `Self`. After this, the member logs in.
+
+Register and guest sign-up share one limit: 30 new profiles per network per
+10 minutes. After that, the server returns `429`.
+
+If the email already has an account, register says so ("email already
+registered"). This tells a stranger that the email has an account. We accept
+this risk: there is no email check, so a vague message would confuse real
+people, and the limit above keeps anyone from testing many emails.
 
 ### POST /auth/login → 200
-`{ "email": "...", "password": "..." }` → `{ "token": "...", "user": Self }`
+`{ "email": "...", "password": "...", "accept_terms": true }` → `{ "token": "...", "user": Self }`
 
-At most 8 attempts per email and 20 per network in 10 minutes, then `429`
-(even with the right password, until the window ends).
+`accept_terms` is required. So a member who joined before the current terms
+must agree to them the next time they sign in.
+
+The limit is 8 attempts per email and 20 per network in 10 minutes. After
+that, the server returns `429`. This happens even with the right password,
+until the 10 minutes end.
+
+### POST /auth/logout → 204
+Needs a login. Cancels every token the account has, on every device, and
+closes its live connection. A second call with the same token gets `401`.
 
 ### GET /me → 200, PATCH /me → 200
-PATCH changes only `tags`, `about`, `location`, `photo_id` (an image you
-uploaded; `null` clears it) and the settings below. Fields you leave out
-keep their value. Name, age and gender are fixed for the visit. Only members
-can set a photo; guests get `403` and are always shown as their face.
-Everyone online receives a `presence` update.
+PATCH can change only these fields: `tags`, `about`, `location`, `photo_id`
+and the settings below. `photo_id` is an image you uploaded; `null` removes
+it. Fields you do not send keep their value. Name, age and gender cannot
+change during the visit. Only members can set a photo. Guests get `403`, and
+others always see their face instead. Everyone online receives a `presence`
+update.
 
 | Setting | Values | Effect |
 |---|---|---|
-| aura | ember, rose, lantern, peach, dusk, sea, or `""` | A glow around the face; anyone may pick any aura |
-| knocks_from | anyone (default), members, nobody | Who may start a private chat with you |
-| hide_gender | true, false | Strangers' Cards leave out `gender`; people you talk to still see it |
+| aura | ember, rose, lantern, peach, dusk, sea, or `""` | A glow around the face. Anyone can pick any aura |
+| knocks_from | anyone (default), members, nobody | Who can start a private chat with you |
+| hide_gender | true, false | Cards that strangers see do not include `gender`. People you talk to still see it |
 
 ### Card and Self
+A Card is what other people see about you. Self is what you see about
+yourself.
+
 ```json
 {
   "id": 7, "kind": "guest", "role": "user",
@@ -72,77 +126,163 @@ Everyone online receives a `presence` update.
   "country": "IN",
   "has_photo": true,
   "online_since": 1791490000,
-  "avatar_url": "/avatar/v2/<name>",
+  "avatar_url": "/avatar/v3/male/rahul",
   "avatar_tier": "adept",
   "aura": "rose"
 }
 ```
-- `avatar_url` is everyone's society mark, drawn from their name, and
-  `avatar_tier` its rank (section 2c).
-- `country` is ISO 3166-1 alpha-2 from the visitor's IP at sign-up (empty
-  when unknown). Render it as an SVG flag, not an emoji.
-- `gender` is absent when the person hides it from strangers; it arrives
-  in the `door` event once a chat opens. Clients colour names by gender
-  only inside an open chat, so nobody can scan the room for women.
-- `aura` is absent when unset.
-- A Card never carries a photo: everyone is shown as their face.
-  `has_photo` says a member has one. `photo_url` appears in `Self` and in a
-  `closer` event once both people choose to get closer.
-- `Self` also carries `knocks_from` and `hide_gender`.
+- `avatar_url` is the person's face (V3, section 2c). The server makes it
+  from their name and gender. `avatar_tier` is the rank of their old V2
+  society mark (section 2c).
+- `country` is a two-letter code (ISO 3166-1 alpha-2). The server finds it
+  from the visitor's IP at sign-up. It is empty when unknown. Show it as an
+  SVG flag, not an emoji.
+- `gender` is missing when the person hides it from strangers. It comes in
+  the `door` event once a chat opens. Clients colour names by gender only
+  inside an open chat. This way nobody can search the room for women.
+- `aura` is missing when it is not set.
+- `knocks_from` is `members` or `nobody` when the person limits who can
+  knock. It is missing when anyone can. Clients turn off Knock and say why
+  ("Not taking knocks", "Takes knocks from members"), so nobody writes a
+  knock that will be turned away.
+- `role` is `user`, `moderator` or `admin`. Clients show a moderator's or
+  admin's name in the staff colour (lime, `--staff`) everywhere, with a
+  shield and the word "Moderator" or "Admin" next to it. The staff colour
+  replaces the gender colour.
+- A Card never includes a photo. Everyone is shown as their face.
+  `has_photo` says that a member has a photo. `photo_url` appears in `Self`,
+  and in a `closer` event once both people choose to get closer. With it
+  comes `photo_id`, the photo's image id, so the viewer can report the
+  photo (`target_type: media`).
+- `Self` also includes `knocks_from` (always, `anyone` too) and `hide_gender`.
 
 ---
 
 ## 2. Images
 
 ### POST /media/upload → 201
-`multipart/form-data` with one field `image` (JPEG, PNG, GIF or WebP, up to
-10 MB, at most 40 megapixels). The server re-encodes it, which strips EXIF
-and GPS data.
+Send `multipart/form-data` with one field, `image`. It must be JPEG, PNG,
+GIF or WebP, up to 10 MB, and at most 40 megapixels. The server re-encodes
+the image (saves it again as a new file). This removes EXIF and GPS data.
+If a phone photo's EXIF says to turn it, the server turns it first, so it
+shows the right way up.
 
 ```json
-{ "id": 12, "url": "/media/full/<key>.jpg", "thumb_url": "/media/thumb/<key>.jpg",
+{ "id": 12, "url": "/media/own/12/full", "thumb_url": "/media/own/12/thumb",
   "width": 1280, "height": 960 }
 ```
 Errors: 413 too large, 415 not an image, 403 a banned image, 429 more than
-20 uploads in 10 minutes.
+20 uploads in 10 minutes. A 415 for a HEIC photo says "HEIC photos are not
+supported yet. Choose a JPEG or PNG." A 415 for a moving (animated) WebP
+says "Moving WebP images are not supported. Send it as a GIF."
 
-An animated GIF (two or more frames) stays animated: it is re-encoded as a
-GIF (frames, palettes and timing only; comments and trailing bytes are
-dropped), the response adds `"animated": true`, and both URLs end in `.gif`.
-Animated GIFs over 1280 px a side, 600 frames or 64 megapixels summed over
-frames become a still JPEG of the first frame. Sending an image you
-uploaded earlier again (by `media_id`) is allowed.
+"Too large" also covers images that would take too much memory to open,
+even when the file is small. A progressive JPEG counts about 4 bytes more
+per pixel for each colour channel, so a colour progressive JPEG can be at
+most about 10 megapixels (about 17 for a normal phone photo's colour
+layout).
 
-### GET /media/{full|thumb}/{key}.jpg and {key}.gif
-Static, immutable (cached for a year). A removed image's files are deleted.
-Keys starting with `0` are animated GIFs.
+An animated GIF (two or more frames) stays animated. The server re-encodes
+it as a GIF. It keeps only the frames, colour palettes and timing; it drops
+comments and extra bytes at the end. The response adds `"animated": true`.
+Some animated GIFs become a still JPEG of the first frame: those over 1280
+px on a side, over 600 frames, or over 64 megapixels when you add up all
+frames. You can send an image you uploaded before again (by `media_id`).
+
+**No image has a public URL.** Every image request needs
+`Authorization: Bearer`. Every response has
+`Cache-Control: no-store, private`. To show an image, fetch it and draw the
+bytes. An `<img src>` cannot send the token. If the viewer is not the owner,
+the server adds a faint mark across the image (a watermark). The mark
+repeats the viewer's name, account id and the time. Animated GIFs do not
+get the mark. We cannot block screenshots, but the mark shows who leaked an
+image.
+
+### POST /media/{id}/blur → 201
+`{ "whole": false }`
+
+Makes a copy of one of your photos with every face it finds blurred out
+completely. With `whole: true`, it blurs the whole photo. A separate face
+service (the sidecar at `BLUR_URL`) does the work. It counts as one upload.
+If you blur a blurred copy, the server starts again from the original.
+
+The response is the same as an upload response, plus `faces` (how many
+faces it found) and `original_url`. Show the result before sending, because
+the service can miss small faces or faces turned to the side. Send the copy
+by its `id`.
+
+The original stays on the server. Only its owner and staff can see it. The
+data retention job (`DATA_RETENTION`) deletes it later, with its copies.
+
+Errors: 403 not yours or removed, 415 a GIF, or `can't blur photos right
+now` when the face service is off or fails. The server never sends the
+unblurred photo instead.
+
+### GET /media/own/{id}/{full|thumb|original} → 200
+Your own image, without a mark. `original` is the photo behind a blurred
+copy. Staff can open any image, including hidden ones. Their copy has their
+name on it. The server writes each such open to the moderation log as
+`view_media`. Anyone else gets `404`.
+
+### GET /media/t/{ticket}/{full|thumb} → 200
+An image someone shared. Message events and revealed profile photos include
+these URLs. The ticket is signed. It names who can open it:
+
+- a room image: everyone who is signed in;
+- a private chat image: the two people in the chat;
+- a profile photo: the one viewer.
+
+A message's ticket lasts as long as the message (`DATA_RETENTION`). A
+profile photo's ticket lasts 24 hours, and the client gets a new one at
+every reconnect. If someone forwards the URL, it opens nothing for anyone
+else.
+
+When a moderator removes the message (or reports hide it), its image no
+longer opens through the message's ticket, for anyone, the sender included:
+`410` ("this message was removed"). The sender can still open it at
+`/media/own/{id}`. If the reports are dismissed, it opens again.
+
+A **view-once** image (`image.once`) has no thumbnail. Each viewer can open
+its `full` one time. The sender can always open their own. The first open
+sends `viewed` to the sender. Any later open returns `410` ("already
+opened"). An open counts once it starts, even if the download stops.
+
+### POST /media/t/{ticket}/captured → 204
+The viewer's browser saw a screenshot shortcut, PrintScreen or a print
+while a private photo was on screen. This works only for private-chat
+tickets, and only from the other person in that chat (otherwise `404`). The
+sender gets a `captured` event
+(`{ "type": "captured", "id": message id, "by": viewer }`).
 
 ### GET /gifs?q=&next= → 200
-GIF library search (trending when `q` is empty), only when the server sets
-`GIF_PROVIDER` (giphy, rating r; or tenor, contentfilter off) and
-`GIF_API_KEY`; otherwise `404`. 60 searches a minute per person.
+Searches a GIF library. When `q` is empty, it returns trending GIFs. It
+works only when the server sets `GIF_PROVIDER` (giphy, rating r; or tenor,
+contentfilter off) and `GIF_API_KEY`. Otherwise it returns `404`. Each
+person can search 60 times a minute.
 ```json
 { "results": [{ "id": "abc", "title": "...", "preview_url": "https://media.giphy.com/...", "width": 200, "height": 150 }],
   "next": "24", "provider": "giphy" }
 ```
-Show the provider's attribution in the picker.
+Show the provider's name and logo (attribution) in the picker.
 
 ### POST /gifs/import → 201
-`{ "id": "abc" }`: the server fetches that GIF from the library's own media
-hosts and stores it as your upload (same limits, rate and answer as
-`POST /media/upload`). Send it with its `media_id` like any image.
+`{ "id": "abc" }`
+
+The server downloads that GIF from the library's own media servers. It
+stores it as your upload, with the same limits, rate and response as
+`POST /media/upload`. Send it with its `media_id` like any image.
 
 ---
 
 ## 2b. Faces
 
-Every name has a pixel-art animal face. The same name (ignoring case,
-spacing and look-alike characters) always gives the same face, so nothing
-is stored. Responses are cached for a year.
+Every name has a pixel-art animal face. The same name always gives the same
+face. Case, spacing and characters that look alike do not matter. Because
+of this, the server stores nothing. Responses are cached for a year.
 
 ### GET /avatar/v1/{name}?scale=1..16&blink=1 → 200 image/png
-24 x 24 pixels per scale step (default 1). `blink=1` draws the eyes closed,
-for an idle animation. Show it with `image-rendering: pixelated`.
+24 x 24 pixels for each scale step (default 1). `blink=1` draws the eyes
+closed, for an idle animation. Show it with `image-rendering: pixelated`.
 
 ### GET /avatar/v1/{name}/info → 200
 ```json
@@ -155,24 +295,43 @@ for an idle animation. Show it with `image-rendering: pixelated`.
 `tier` is common (75%), rare (17%), epic (6%) or legendary (2%).
 
 ### GET /avatar/rules → 200
-The limits every animal follows (face size, ears, eye shapes and sizes,
-mouths, colours), its chance of being drawn, and an `example` name that
-draws it. (On this branch `/faces` uses the V2 routes in section 2c.)
+Returns the limits every animal follows (face size, ears, eye shapes and
+sizes, mouths, colours), the chance of getting each animal, and an
+`example` name that draws it.
 
 ---
 
 ## 2c. Society marks (faces V2)
 
-On this branch everyone's face is a society mark: an animal mask, a metal,
-a mark on the brow, a rank and a member number, drawn from the name alone.
-Cards point `avatar_url` at V2 and carry the rank as `avatar_tier`
-(initiate 75%, adept 17%, keeper 6%, grandmaster 2%).
+Cards now point `avatar_url` at V3 (`GET /avatar/v3/{gender}/{name}`, a
+bust with a mask; `unset` for a hidden gender). The server still serves V2
+below, for old links. The `/faces` page uses V3 too: you type a name, pick a
+gender, and see the face.
+
+Some V3 faces are rare. The name decides it, like everything else about the
+face. A rare face keeps its animal, shape and colours, and gets a finish on
+top:
+
+| Finish | How often | Look |
+|---|---|---|
+| Gilded | 1 in 10 | gold edge and gold inlays |
+| Pearl | 1 in 25 | a pale, shiny mask with a white-gold edge |
+| Obsidian | 1 in 100 | a dark mask with a glowing edge in the gender colour |
+
+Nothing else shows the rarity: no badge, no label. You see it in the face.
+
+Before V3, everyone's face was a society mark. A mark has an animal mask, a
+metal, a mark on the forehead, a rank and a member number. The server makes
+all of it from the name alone. In V2, Cards point `avatar_url` at V2 and
+include the rank as `avatar_tier` (initiate 75%, adept 17%, keeper 6%,
+grandmaster 2%).
 
 ### GET /avatar/v2/{name}?style=poly|pixel&scale=1..16&anim=1
-`poly` is a low-poly SVG; `pixel` is a 32 x 32 PNG (`scale` multiplies it).
-`anim=1` adds the Grandmaster sheen to a poly mark (hidden under reduced motion).
-Without `style` the server's `AVATAR_STYLE` config decides, and the
-response is cached for a day; with `style` it is cached for a year.
+`poly` is a low-poly SVG. `pixel` is a 32 x 32 PNG (`scale` multiplies it).
+`anim=1` adds the Grandmaster shine (sheen) to a poly mark. It is hidden
+when the user asks for reduced motion. Without `style`, the server's
+`AVATAR_STYLE` config decides, and the response is cached for a day. With
+`style`, it is cached for a year.
 
 ### GET /avatar/v2/{name}/info → 200
 ```json
@@ -182,35 +341,53 @@ response is cached for a day; with `style` it is cached for a year.
 ```
 
 ### GET /avatar/parts → 200
-Everything a mark can be made of (animals, metals, eyes, glows, marks,
-frames) and the chance of each rank. The page at `/faces` uses these routes.
+Returns every part a mark can have (animals, metals, eyes, glows, marks,
+frames) and the chance of each rank.
 
 ---
 
 ## 3. WebSocket: GET /ws?token=...
 
-Each frame is one JSON object. When several frames are waiting for a
-client, the server sends them as one websocket message with one frame per
-line (`\n`-separated), so a busy room costs one write instead of hundreds.
-Clients split every message on newlines before parsing.
+Each frame is one JSON object. Sometimes several frames wait for the same
+client. Then the server sends them as one WebSocket message, with one frame
+per line (separated by `\n`). This way a busy room costs one write, not
+hundreds. Clients must split every message on newlines before parsing.
+
+The server writes to each connection at most once per time window. After a
+quiet time, the first frame goes out at once. If more frames come soon
+after, the server waits until the window ends and sends them together. The
+window is 40 ms when up to 2,000 people are online. After that it grows by
+20 µs for each extra person, up to 100 ms at 5,000 people. This keeps the
+number of writes per second the same as more people join.
+
+The server sends `presence` frames in a batch once a second. A batch has
+each person's latest change in that second, for everyone, in one message.
+For example, a card edit right after a join is still sent as a `join`. A
+join and then a leave is sent as just the `leave`. A `leave` can name
+someone the client never saw join; ignore it. The batch also goes to the
+people it is about, so you may see your own `join` or `update`; treat it
+like any other card update. Your own card edits also come back to you at
+once. If someone knocks before their `join` was sent, the server
+sends that `join` first.
 
 ### Server → client
 
 | type | When | Payload |
 |---|---|---|
-| `hello` | on connect | `you` (Self), `online` (Cards), `rooms` (`[{id, name}]`), `rate_limit` (`{remaining, reset_in_seconds}`: seconds left in the current window), `doors` (`[{with, open, knocked_by_me?, knock?{id, from, content, ts}, asked_by_me?, asked_by_them?, close?, peer?}]`: your private chats that are still open or knocking, the waiting knock, and how far up the reveal ladder, with `peer` (Card plus `photo_url`) once close; rebuild chat state from this after a reconnect) |
-| `presence` | someone joins, edits, leaves | `event`: `join` (also a reconnect), `update`, `leave`; `user_id`; `user` (Card, not on leave) |
+| `hello` | on connect | `you` (Self), `online` (Cards), `rooms` (`[{id, name}]`), `rate_limit` (`{remaining, reset_in_seconds}`: seconds left in the current window), `doors` (`[{with, open, knocked_by_me?, knock?{id, from, content, ts}, asked_by_me?, asked_by_them?, close?, peer?, away?, card?}]`). `doors` lists your private chats that are still open or knocking, the waiting knock, and how far you are on the reveal ladder. Once close, `peer` is the other's Card plus `photo_url` and `photo_id`. `away` means they dropped off and the chat is waiting for them; `card` is their Card, since they are not in `online`. After a reconnect, rebuild the chat state from this |
+| `presence` | someone joins, edits, leaves (sent in a batch each second) | `event`: `join` (also a reconnect), `update`, `leave`; `user_id`; `user` (Card, not on leave) |
 | `history` | after `join` | `room_id`, `messages`: up to 20 chat events, **newest first** |
-| `chat` | a room message | `id, room_id, sender_id, name, content, image?{url, thumb_url}, ts, filtered?` |
-| `dm` | a private message (also echoed to the sender) | `id, from, to, content, image?, ts, knock?, filtered?` |
-| `door` | a knock was answered | `with`: the other person's Card, gender included |
-| `door_closed` | a knock was declined | `with`, `reason` (`declined`), `by_me?` (true for the person who declined) |
-| `closer` | either side asks to get closer | `with`, `asked_by_me?`, `asked_by_them?`, `close?`; once `close`, `peer` is the other's Card plus `photo_url` |
-| `tomorrow` | the other side wants to pick the chat up again | `from` |
-| `letter` | a letter's time has come and you are online | `id, from, name, content, sent_at` |
-| `letter_sent` | your letter is stored | `to`, `deliver_at` |
+| `chat` | a room message | `id, room_id, sender_id, name, content, image?{media_id, url, thumb_url?, once?, animated?}, ts, filtered?` |
+| `dm` | a private message (the sender gets a copy too) | `id, from, to, content, image?, ts, knock?, filtered?` (`image` as in `chat`) |
+| `door` | someone answered a knock | `with`: the other person's Card, gender included |
+| `door_closed` | someone declined a knock, or a chat ended because they did not come back | `with`, `reason` (`declined` or `left`), `by_me?` (true for the person who declined) |
+| `closer` | either side asks to get closer | `with`, `asked_by_me?`, `asked_by_them?`, `close?`; once `close`, `peer` is the other's Card plus `photo_url` and `photo_id` |
+| `tomorrow` | the other side wants to continue the chat later | `from` |
+| `letter` | it is time to deliver a letter, and you are online | `id, from, name, content, sent_at` |
+| `letter_sent` | the server saved your letter | `to`, `deliver_at` |
+| `viewed` | someone opened your view-once image (the viewer's own tabs get it too) | `id` (the message), `by` |
 | `removed` | a moderator removed a message | `message_id` |
-| `notice` | muted, kicked, banned, a report you filed was acted on | `code` (`muted`, `kicked`, `banned`, `report_actioned`), `text, until?` |
+| `notice` | you were muted, kicked or banned, or staff acted on a report you sent | `code` (`muted`, `kicked`, `banned`, `report_actioned`), `text, until?` |
 | `error` | a command failed | `error`, `code`: INVALID, FORBIDDEN, NOT_FOUND, RATE_LIMITED, CONFLICT, RECONSIDER, ... |
 
 ### Client → server
@@ -218,53 +395,104 @@ Clients split every message on newlines before parsing.
 | type | Fields | Notes |
 |---|---|---|
 | `join` / `leave` | `room_id` | Room 1 is the main room |
-| `chat` | `room_id`, `content` and/or `media_id`, `confirm?` | Must have joined the room |
-| `dm` | `to`, `content` and/or `media_id`, `confirm?` | See knocking |
-| `closer` | `user_id` | Ask to climb the reveal ladder; needs an open chat |
-| `tomorrow` | `user_id` | Tell them you would like to pick it up again; needs an open chat |
-| `decline` | `user_id` | Turn down a knock from them; only the person knocked, only before the door opens (`NOT_FOUND`) |
-| `letter` | `to`, `content`, `confirm?` | Members only, in an open chat; arrives `LETTER_DELAY` later (default 6 hours); one pending letter per person (`CONFLICT`) |
-| `block` / `unblock` | `user_id` | Mutual and silent |
+| `chat` | `room_id`, `content` and/or `media_id`, `view_once?`, `confirm?` | You must join the room first. `view_once` needs `media_id` |
+| `dm` | `to`, `content` and/or `media_id`, `view_once?`, `confirm?` | See Knocking |
+| `closer` | `user_id` | Ask to go one step up the reveal ladder. Needs an open chat |
+| `tomorrow` | `user_id` | Tell them you want to continue the chat later. Needs an open chat |
+| `decline` | `user_id` | Say no to their knock. Only the person who was knocked on can do this, and only before the door opens (`NOT_FOUND`) |
+| `letter` | `to`, `content`, `confirm?` | Members only, in an open chat. It arrives `LETTER_DELAY` later (default 6 hours). One waiting letter per person (`CONFLICT`) |
+| `block` / `unblock` | `user_id` | Works both ways. The other person is not told |
 
-A message with a masked word is refused once with `RECONSIDER`, so the sender
-can rephrase; sending it again with `confirm: true` delivers it masked.
-Words that block are refused outright, as before.
+If a message has a masked word, the server refuses it once with
+`RECONSIDER`. This gives the sender a chance to change it. If they send it
+again with `confirm: true`, the server delivers it with the word masked.
+The server still refuses blocked words outright.
 
 ### Knocking (private chat)
 1. Your first message to someone is a **knock**. It must be text. A knock
-   respects their `knocks_from` (`FORBIDDEN`), and each person may start at
-   most `KNOCK_RATE_LIMIT` chats per `KNOCK_RATE_WINDOW` (default 6 per 10
-   minutes, then `RATE_LIMITED`).
-2. Until they reply you cannot send a second message (`FORBIDDEN`).
+   follows their `knocks_from` setting (`FORBIDDEN`). Each person can start
+   at most `KNOCK_RATE_LIMIT` chats per `KNOCK_RATE_WINDOW` (default 6 per
+   10 minutes, then `RATE_LIMITED`).
+2. Until they reply, you cannot send a second message (`FORBIDDEN`).
 3. When they reply, both sides receive `door` with the other's Card. If
-   they `decline` instead, both receive `door_closed`, and the knocker may
-   not knock on them again until one of them leaves (`FORBIDDEN`).
-4. **Reveal ladder:** face, then talk, then photos. Either side sends
-   `closer`; when both have, both receive `closer` with `close` and the
-   other's `photo_url`, and photos may be sent in the chat. Before that, an
-   image in the chat is `FORBIDDEN`.
-5. The door closes when either person leaves. Messaging someone offline, or
-   someone on either side of a block, returns the same `NOT_FOUND`.
+   they `decline` instead, both receive `door_closed`. Then the knocker
+   cannot knock on them again until one of them leaves and does not come
+   back within `REJOIN_GRACE` (`FORBIDDEN`).
+4. **Reveal ladder:** first the face, then talk, then photos. Either side
+   can send `closer`. When both have sent it, both receive `closer` with
+   `close` and the other's `photo_url`. After that, photos can be sent in
+   the chat. Before that, an image in the chat is `FORBIDDEN`.
+5. **A short absence does not end a chat.** When someone's connection
+   closes (a reload, a phone changing networks), everyone gets their
+   `presence` `leave` at once. But their chats, waiting knocks, declines
+   and repeat-spam count wait for them for `REJOIN_GRACE` (default 45
+   seconds):
+   - If they come back in time, their `hello` has the same `doors`, and
+     both sides carry on.
+   - While they are away, anything you send them in the chat (a message,
+     `closer`, `tomorrow`, a letter) is refused with `FORBIDDEN` "they
+     stepped away for a moment". Nothing is held for later.
+   - If they do not come back in time, each person they were talking to
+     gets `door_closed` with `reason: "left"`, and the chat has ended.
+
+   You get `NOT_FOUND` when you message someone who is offline with no
+   chat waiting, or someone on either side of a block. Blocking ends the
+   chat at once: the blocked person gets `door_closed` (`left`), then a
+   `leave`, the same as if the blocker had gone.
 
 ---
 
 ## 4. Safety
+
+### Automatic filtering (internal/filter)
+Every message, card and letter goes through the word filter:
+
+| Rule | Effect |
+|---|---|
+| Moderators' words (`banned_words`) | `mask` replaces the word with stars and asks the sender to confirm. `block` refuses the message |
+| Built-in slurs | Refuse the message |
+| Built-in insults (bitch, slut, ...) | Replaced with a silly word ("biscuit", "sweet pea"), with the same upper or lower case. No confirmation is asked |
+| Other apps' names (Instagram, Snapchat, Discord, Telegram, WhatsApp, ...) | Replaced with `[hidden]`. This includes look-alike spellings (`sn@p`, `1nsta`, `s n a p`). Allowed only in a private chat where both people chose to get closer |
+
+If a moderator adds a rule for a word, it replaces the built-in rule.
+
+### Repeat spam
+Sending the same line (ignoring case and punctuation) to the same room or
+person more than 3 times, each within 2 minutes of the last, counts as
+spam. The server does not send it. The sender gets a `muted` notice and is
+muted for 10 minutes. The server saves the mute, so reconnecting does not
+remove it. The count of repeats also survives a reconnect within
+`REJOIN_GRACE`.
 
 ### POST /reports → 204
 ```json
 { "target_type": "message", "target_id": 123, "reason": "harassment", "note": "optional" }
 ```
 `target_type`: message, media, user. `reason`: spam, harassment, nudity,
-violence, hate, underage, scam, other. You can only report what you could
-see: a private message only from inside that conversation; an image only if
-it was posted in a room, sent in one of your private chats, or is the profile
-photo of someone you have both chosen to get closer to (otherwise `403`). A snapshot of
-the evidence is kept with the report.
+violence, hate, underage, scam, other.
 
-At 3 open reports (configurable) a message or image is hidden, not deleted,
-until a moderator reviews it: removing it makes it permanent, dismissing
-every report brings it back. Staff content is never hidden automatically.
-When a moderator acts on a target, everyone online who reported it gets a
+You can only report what you could see:
+
+- a private message: only from inside that conversation;
+- an image: only if it was posted in a room, sent in one of your private
+  chats, or is the profile photo of someone you both chose to get closer to.
+
+Every image a client sees names its id: `media_id` in a chat or dm image,
+`photo_id` on a closer card. The id alone opens nothing; only the ticket in
+the URL does.
+
+Otherwise the server returns `404`, the same answer as for a message that
+does not exist, so nobody can learn that a private message exists. The
+server keeps a copy (snapshot) of the evidence with the report.
+
+When a message or image has 3 open reports (you can change this number)
+from trusted people, the server hides it until a moderator reviews it. A
+trusted person is a member, or a guest whose account is at least 30 minutes
+old. This stops a few new guests from hiding anything they like. Reports
+from new guests still go to the moderators. It is not deleted. If the
+moderator removes it, it stays removed. If the moderator dismisses every
+report, it comes back. Staff content is never hidden automatically. When a
+moderator acts on a target, everyone online who reported it gets a
 `report_actioned` notice.
 
 ---
@@ -273,24 +501,25 @@ When a moderator acts on a target, everyone online who reported it gets a
 
 | Method and path | Body | Effect |
 |---|---|---|
-| GET /admin/reports?status=open | | Report queue, oldest first |
+| GET /admin/reports?status=open | | Report list, oldest first |
 | POST /admin/reports/{id}/dismiss | | |
-| POST /admin/messages/{id}/remove | | Hidden everywhere, live |
-| POST /admin/media/{id}/remove | | Files deleted, hash banned forever |
+| POST /admin/messages/{id}/remove | | Hidden everywhere, right away. Its image stops opening by ticket too |
+| POST /admin/media/{id}/remove | | Files deleted, the image's hash banned forever |
 | GET /admin/users/{id}/messages | | Their recent messages |
-| POST /admin/users/{id}/kick | | Disconnect now |
-| POST /admin/users/{id}/mute | `{"minutes": 30}` | |
-| POST /admin/users/{id}/ban | `{"minutes": 0, "ip": true, "reason": "..."}` | 0 = permanent; IP bans last at most 7 days |
+| POST /admin/users/{id}/kick | | Disconnect them now |
+| POST /admin/users/{id}/mute | `{"minutes": 30}` | `minutes` (1 to 525600) is required |
+| POST /admin/users/{id}/unmute | | Ends a mute now, also for someone online. Written to the audit log |
+| POST /admin/users/{id}/ban | `{"minutes": 1440, "ip": true, "reason": "..."}` | Send `minutes` (1 to 525600) or `"permanent": true`, never both and never neither: an empty body is `400`. IP bans last at most 7 days |
 | POST /admin/users/{id}/unban | | |
-| PUT /admin/users/{id}/role | `{"role": "moderator"}` | **Admin only**; members only |
+| PUT /admin/users/{id}/role | `{"role": "moderator"}` | **Admin only**. Works on members only |
 | GET /admin/words | | Banned words |
-| POST /admin/words | `{"word": "...", "action": "mask"}` | `mask` or `block`; phrases block only; live at once |
+| POST /admin/words | `{"word": "...", "action": "mask"}` | `mask` or `block`. Phrases can only use block. Works at once |
 | DELETE /admin/words/{id} | | |
-| GET /admin/audit | | Every moderation action, newest first |
+| GET /admin/audit | | Every moderation action, newest first. `actor_name` is the staff member's name |
 
-Nobody can act on themselves or on someone of equal or higher role; that
-includes removing their messages and images. `GET /admin/reports` lists the
-open queue oldest first and closed reports newest first.
+Nobody can act on themselves, or on someone with the same or a higher role.
+This includes removing their messages and images. `GET /admin/reports`
+lists open reports oldest first, and closed reports newest first.
 
 ---
 
@@ -299,9 +528,124 @@ open queue oldest first and closed reports newest first.
 | Method and path | Who | Returns |
 |---|---|---|
 | GET /admin/overview | moderator, admin | Live counts (online, guests, members, staff, open chats, knocks waiting, by country and top tags), sign-ups for 24h and 7 days, messages per hour for 24h, open reports, report reasons for 7 days, bans, mutes, device bans |
+| GET /admin/mutes | moderator, admin | Everyone muted now: `[{"user_id": 7, "until": "..."}]`. Only staff see mutes; Cards never show them |
 | GET /admin/staff | admin | Every moderator and admin, with email |
-| POST /admin/staff | admin | Creates a staff account. Body: the member sign-up fields plus `"role": "moderator"` or `"admin"`. Logged in the audit log |
+| POST /admin/staff | admin | Creates a staff account. Body: the member sign-up fields plus `"role": "moderator"` or `"admin"`. Written to the audit log |
 
-Staff cannot sign themselves up: `/auth/register` always makes a plain
+Staff cannot sign themselves up: `/auth/register` always creates a normal
 member. To remove someone from staff, set their role to `user` with
 `PUT /admin/users/{id}/role`.
+
+### Capacity monitoring (internal/capacity)
+
+`CAPACITY_USERS` is the largest number of people the server held in a test
+for 5 minutes, with under 1% of requests failing. Run the test like this:
+
+    go run ./cmd/loadtest -url http://localhost:8080 -soak   # server with BEHIND_PROXY=true
+
+A request is a connection attempt or a room line (message). A request fails
+when:
+
+- the server refuses a proper connection from Drift's own page. A refused
+  connection from another website, or a plain request that is not a
+  WebSocket, is the caller's fault and does not count;
+- the server drops a listener because it is too slow to keep up;
+- a line is lost or takes over 5 s.
+
+The server also counts these things itself: failed upgrades, slow-consumer
+drops, and lines the database writer dropped. Every 10 s it compares these
+counts, and the number of people in the room, with the limit:
+
+| Level | When | Log |
+|---|---|---|
+| ok | under 80% of capacity and under 0.5% failing over the last minute | `capacity back to normal` (Info) |
+| warning | 80% of capacity or more, or 0.5% failing | `capacity warning` (Warn) |
+| critical | at capacity, or 1% failing | `capacity critical` (Error) |
+
+The failure rate raises the level only when the last minute had at least
+200 requests. In a quiet room one failure is not a real problem.
+
+The server logs only when the level changes. `/admin/overview` includes the
+same data as `capacity` (online, peak, capacity, utilization, failure_rate,
+level). The control panel shows it as the Capacity tile. If `METRICS_ADDR`
+is set (loopback only), the server also serves Prometheus metrics at
+`/metrics`: `drift_online`, `drift_online_peak`, `drift_capacity`,
+`drift_utilization`, `drift_failure_ratio`, `drift_capacity_level` (0 ok, 1
+warning, 2 critical), `drift_requests_total`, `drift_failures_total`. Set an
+alert on `drift_capacity_level >= 1`.
+
+---
+
+## 7. Public pages (internal/site)
+
+The server builds these pages as HTML, for people and for search engines.
+It never makes a new page for each search query.
+
+| Route | What |
+|---|---|
+| `/chat-with-strangers`, `/anonymous-chat`, `/talk-to-strangers`, `/random-chat` | Landing pages with real content for those searches. Each has a title, description, canonical link, link-preview tags and schema.org data |
+| `/terms`, `/privacy` | Terms of use and privacy policy. `SITE_OPERATOR`, `SITE_CONTACT`, `SITE_JURISDICTION` fill in who runs Drift (if empty, the page shows "[to be added]") |
+| `/robots.txt` | Allows the pages. Keeps search engine crawlers away from `/auth/`, `/media/`, `/avatar/`, `/admin`, `/me`, `/ws` |
+| `/sitemap.xml` | Home, every page above, and `/faces`, as full URLs from `PUBLIC_URL`. Without `PUBLIC_URL` there is no sitemap (`404`), and `robots.txt` does not name one |
+
+The server never uses the request's `Host` header in a page: anyone can
+send any host. With `PUBLIC_URL` set, canonical links are full URLs. Without
+it, they are just the path (`/terms`).
+
+### Security headers
+Every response has these headers:
+
+| Header | Value |
+|---|---|
+| `Content-Security-Policy` | `default-src 'self'`; images also from `blob:`, `data:` and the GIF hosts (`*.giphy.com`, `*.tenor.com`); `font-src 'self'`; `connect-src 'self'` plus the `wss://` address of `PUBLIC_URL`; `frame-ancestors 'none'`; `object-src 'none'`; `base-uri 'none'`; `form-action 'self'` |
+| `X-Frame-Options` | `DENY` |
+| `Referrer-Policy` | `same-origin` |
+| `X-Content-Type-Options` | `nosniff` |
+
+No inline script or style attribute is allowed. The schema.org blocks
+(`<script type="application/ld+json">`) are data, not code, so the policy
+does not block them.
+
+## 8. The app files (internal/static)
+
+The server sends the files in `web/` from memory, with an ETag. It
+reads a file again when the file changes on disk.
+
+Text files are packed smaller before they are sent. The server packs each
+file once, in two ways: Brotli and gzip. Each browser gets the smallest one
+it can read (Brotli for all modern browsers). Each way has its own ETag, so
+a cache never mixes them up. Files up to 128 KB use Brotli's best setting;
+bigger files use a faster one, so the first request for them is not slow.
+Faces and the pages in `internal/site` are made while someone waits, so
+they use gzip only.
+
+`BUNDLE_WEB` decides how the app's JavaScript is sent. It is on by
+default when `PUBLIC_URL` is set.
+
+| Mode | `/app.js` | `/` (index.html) |
+|---|---|---|
+| Off | `web/app.js` as written. The browser then loads each module it imports | As written, with its `modulepreload` links |
+| On | One small file: `app.js` and every module it imports, made at startup. It is also sent as `/app.<hash>.js` (see below). `/app.js.map` maps it back to the source files | The same page with the `modulepreload` links taken out, loading `/app.<hash>.js` |
+
+When bundling is on:
+
+- If the code has an error, the server does not start.
+- The server checks the files at most once a second. If one changed, it
+  builds the file again. If the new build fails, it keeps sending the last
+  good one and logs the error.
+- `web/pow-worker.js` and `web/faces.js` are not in the bundle. They are
+  sent as written.
+- The bundle's name holds a hash of its contents, like
+  `/app.3fcc0d6b60.js`. The name changes only when the contents change, so
+  browsers keep it for a year and do not ask again. `index.html` is always
+  checked with the server, so after a change the browser sees the new name.
+- `index.html` must have exactly one
+  `<script src="/app.js" type="module"></script>` tag. If it does not, the
+  build fails, so the page can never point at the wrong file.
+- The server also keeps the build before the newest one. A page that got
+  the old `index.html` just before a rebuild can still load its bundle.
+  Older builds return 404. A restart forgets old builds, but the same code
+  gives the same name, so a restart without code changes breaks nothing.
+- `/app.js` still works for pages opened before this change. It is
+  checked with the server on every load.
+- The source map for `/app.<hash>.js` is `/app.<hash>.js.map`.

@@ -1,0 +1,29 @@
+BenchmarkApply/hey_everyone-8         	  345337	      3402 ns/op	    2112 B/op	      40 allocs/op
+BenchmarkApply/add_me_on_in-8         	  331629	      3636 ns/op	    2264 B/op	      49 allocs/op
+BenchmarkApply/हाय_��-8               	  170344	      7205 ns/op	    2600 B/op	      48 allocs/op
+ok  	github.com/v3danth/free-chat/internal/filter	3.978s
+BenchmarkIsAnonymous-8   	13310784	        78.15 ns/op	       0 B/op	       0 allocs/op
+ok  	github.com/v3danth/free-chat/internal/anonymizer	1.512s
+BenchmarkFaceSVG-8             	    6128	    191244 ns/op	  143224 B/op	    2926 allocs/op
+BenchmarkServeMark//avatar/v2/night_owl-8         	  438524	      2592 ns/op	   16584 B/op	      26 allocs/op
+BenchmarkServeMark//avatar/v2/night_owl?style=pixel-8         	  550557	      2037 ns/op	    7364 B/op	      28 allocs/op
+BenchmarkServeMarkParallel-8                                  	  652196	      1842 ns/op	   12320 B/op	      26 allocs/op
+ok  	github.com/v3danth/free-chat/internal/avatar	5.359s
+--- FAIL: BenchmarkRoomMessage/members=10
+--- FAIL: BenchmarkRoomMessage/members=100
+--- FAIL: BenchmarkRoomMessage/members=1000
+--- FAIL: BenchmarkRoomMessage
+BenchmarkArrival/online=10-8              	  196453	      6107 ns/op	    4618 B/op	      25 allocs/op
+BenchmarkArrival/online=100-8             	   33926	     35625 ns/op	   29042 B/op	      25 allocs/op
+BenchmarkArrival/online=1000-8            	    5292	    224122 ns/op	  247601 B/op	      25 allocs/op
+BenchmarkProfileEdit/online=100-8         	  345536	      3351 ns/op	     352 B/op	       2 allocs/op
+BenchmarkProfileEdit/online=1000-8        	   15955	     75320 ns/op	     352 B/op	       2 allocs/op
+FAIL
+FAIL	github.com/v3danth/free-chat/internal/websocket	6.832s
+BenchmarkSign-8    	 2814562	       405.4 ns/op	     736 B/op	       9 allocs/op
+BenchmarkParse-8   	 3256916	       367.8 ns/op	     576 B/op	       7 allocs/op
+ok  	github.com/v3danth/free-chat/internal/mediaticket	2.705s
+FAIL
+BenchmarkRoomMessage/members=10-8         	  276294	      4293 ns/op	     976 B/op	      18 allocs/op
+BenchmarkRoomMessage/members=100-8        	  165164	      7373 ns/op	     977 B/op	      18 allocs/op
+BenchmarkRoomMessage/members=1000-8       	   15898	     75694 ns/op	     977 B/op	      18 allocs/op

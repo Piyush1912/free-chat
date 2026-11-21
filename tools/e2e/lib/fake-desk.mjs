@@ -1,0 +1,156 @@
+// A fake staff session for the desk. There is no staff account to test
+// with, and the suite may not make one, so /me and the socket's hello say
+// the person is staff, and every /admin/* request is answered here, in the
+// shapes the Go handlers send (user.Card, moderation.Report, moderation.Word,
+// moderation.Action, admin.Overview). The page's files still come from the
+// real server.
+
+const NOW = Math.floor(Date.now() / 1000);
+const iso = (s) => new Date(s * 1000).toISOString();
+
+function card(id, name, gender, extra = {}) {
+  return {
+    id, kind: 'guest', role: 'user', name, gender, age: 20 + (id % 30), tags: ['just talk'],
+    online_since: NOW - id * 60, avatar_url: `/avatar/v3/${gender}/${name}`, avatar_tier: 'common', ...extra,
+  };
+}
+
+export function freshDesk(role) {
+  const me = {
+    id: 1, kind: 'member', role, name: 'staffer', gender: 'female', age: 30, tags: [], online_since: NOW - 7200,
+    avatar_url: '/avatar/v3/female/staffer', avatar_tier: 'common', email: 'staff@example.test', knocks_from: 'anyone', hide_gender: false,
+  };
+  return {
+    me,
+    online: [card(10, 'maya', 'female'), card(11, 'rahul', 'male'), card(12, 'kit', 'non-binary')],
+    reports: [
+      { id: 1, reporter_id: 11, target_type: 'message', target_id: 77, target_user_id: 10, reason: 'spam', note: 'posts links', evidence: { message: { id: 77, room_id: 1, sender_id: 10, sender_name: 'maya', body: 'buy now' } }, status: 'open', created_at: iso(NOW - 3000) },
+      { id: 3, reporter_id: 13, target_type: 'user', target_id: 12, target_user_id: 12, reason: 'harassment', note: '', evidence: { user: { id: 12, kind: 'guest', name: 'kit', age: 22, about: 'hey', location: 'Oslo', country: 'NO' } }, status: 'open', created_at: iso(NOW - 1500) },
+    ],
+    words: [{ id: 1, word: 'badword', action: 'mask', created_at: iso(NOW - 90000) }],
+    staff: [{ ...me }, { id: 90, kind: 'member', role: 'moderator', name: 'mod_dana', gender: 'non-binary', age: 41, tags: [], email: 'dana@example.test', avatar_url: '', avatar_tier: 'common' }],
+    audit: [{ id: 3, actor_id: 1, action: 'ban', target_user_id: 30, target_name: 'troll', detail: 'until tomorrow; spam', created_at: iso(NOW - 4000) }],
+    mutes: [], // { user_id, until }
+    nextId: 1000,
+    fail: {}, // path prefix -> 500 | 'empty'
+    requests: [],
+  };
+}
+
+function overview(d) {
+  return {
+    now: { online: d.online.length + 1, guests: 3, members: 1, staff: 1, countries: { PT: 2, unknown: 2 }, tags: { 'just talk': 3 }, knocks_waiting: 1, open_chats: 2 },
+    capacity: { online: d.online.length + 1, peak: 12, capacity: 2000, utilization: 0.002, failure_rate: 0, level: 'ok' },
+    people: { members_total: 50, guests_24h: 30, members_24h: 2, guests_7d: 180, members_7d: 7 },
+    messages: { room_24h: 400, private_24h: 120, per_hour: Array.from({ length: 24 }, (_, i) => ({ hour: (Math.floor(NOW / 3600) - 23 + i) * 3600, room: i * 3, private: i })) },
+    safety: { open_reports: d.reports.length, report_reasons_7d: { spam: 3, harassment: 1 }, banned_users: 1, muted_users: 0, ip_bans: 0 },
+    signup_countries_7d: [{ country: 'PT', signups: 3 }],
+    generated_at: iso(NOW),
+  };
+}
+
+const json = (route, status, body) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+const done = (route) => route.fulfill({ status: 204, body: '' });
+
+// answerAdmin is the fake /admin/* API.
+function answerAdmin(d, route, method, path, body, deliver) {
+  d.requests.push(`${method} ${path}`);
+  for (const [prefix, how] of Object.entries(d.fail)) {
+    if (!path.startsWith(prefix)) continue;
+    if (how === 500) return json(route, 500, { error: 'internal server error' });
+    if (how === 'empty' && method === 'GET') return json(route, 200, []);
+  }
+  const key = `${method} ${path}`;
+  let m;
+  if (key === 'GET /admin/overview') return json(route, 200, overview(d));
+  if (key === 'GET /admin/reports') return json(route, 200, d.reports);
+  if (key === 'GET /admin/words') return json(route, 200, d.words);
+  if (key === 'GET /admin/audit') return json(route, 200, d.audit);
+  if (key === 'GET /admin/mutes') return json(route, 200, d.mutes);
+  if (key === 'GET /admin/staff') return d.me.role === 'admin' ? json(route, 200, d.staff) : json(route, 403, { error: 'you do not have permission to do that' });
+  if (key === 'POST /admin/words') {
+    if (d.words.some((w) => w.word === body.word.toLowerCase())) return json(route, 409, { error: 'that word is already on the list' });
+    d.words.unshift({ id: d.nextId++, word: body.word.toLowerCase(), action: body.action, created_at: iso(NOW) });
+    return done(route);
+  }
+  if ((m = /^\/admin\/words\/(\d+)$/.exec(path)) && method === 'DELETE') {
+    d.words = d.words.filter((w) => w.id !== Number(m[1]));
+    return done(route);
+  }
+  if ((m = /^\/admin\/users\/(\d+)\/(kick|mute|unmute|ban|unban|role)$/.exec(path))) {
+    const id = Number(m[1]);
+    if (m[2] === 'mute') d.mutes.push({ user_id: id, until: iso(NOW + body.minutes * 60) });
+    if (m[2] === 'unmute') d.mutes = d.mutes.filter((x) => x.user_id !== id);
+    if (m[2] === 'kick' || m[2] === 'ban') {
+      d.online = d.online.filter((p) => p.id !== id);
+      d.reports = d.reports.filter((r) => r.target_user_id !== id);
+      deliver({ type: 'presence', event: 'leave', user_id: id });
+    }
+    if (m[2] === 'unban') d.audit.unshift({ id: d.nextId++, actor_id: 1, action: 'unban', target_user_id: id, target_name: 'troll', created_at: iso(NOW) });
+    if (m[2] === 'role') {
+      const s = d.staff.find((x) => x.id === id);
+      if (s) s.role = body.role;
+      if (body.role === 'user') d.staff = d.staff.filter((x) => x.id !== id);
+    }
+    return done(route);
+  }
+  if ((m = /^\/admin\/reports\/(\d+)\/dismiss$/.exec(path))) {
+    d.reports = d.reports.filter((r) => r.id !== Number(m[1]));
+    return done(route);
+  }
+  if ((m = /^\/admin\/(messages|media)\/(\d+)\/remove$/.exec(path))) {
+    d.reports = d.reports.filter((r) => r.target_id !== Number(m[2]));
+    return done(route);
+  }
+  return json(route, 404, { error: `no fake for ${key}` });
+}
+
+// fakeSocket stands in for the hub: it says hello as staff, and lets the
+// test hand the page frames (window.__desk.deliver).
+function fakeSocket({ me, online }) {
+  let live = null;
+  class FakeSocket {
+    static OPEN = 1;
+    constructor() {
+      this.readyState = 0;
+      live = this;
+      setTimeout(() => {
+        this.readyState = 1;
+        this.onopen?.(new Event('open'));
+        // Like a real socket, a closed one gets no more frames.
+        setTimeout(() => this.readyState === 1 && this.onmessage?.(new MessageEvent('message', { data: JSON.stringify({
+          type: 'hello', you: me, online: [me, ...online], rooms: [{ id: 1, name: 'The Room' }],
+          rate_limit: { remaining: 20, reset_in_seconds: 10 }, doors: [],
+        }) })), 100);
+      }, 0);
+    }
+    send() {}
+    close() { this.readyState = 3; }
+  }
+  window.WebSocket = FakeSocket;
+  window.__desk = { deliver: (text) => live?.readyState === 1 && live.onmessage?.(new MessageEvent('message', { data: text })) };
+}
+
+// installFakeDesk makes person p staff (role 'admin' or 'moderator') for
+// every tab of their context, and returns the fake's data to steer it.
+export async function installFakeDesk(p, role) {
+  const d = freshDesk(role);
+  const deliver = (frame) => {
+    for (const page of p.ctx.pages()) page.evaluate((f) => window.__desk?.deliver(f), JSON.stringify(frame)).catch(() => {});
+  };
+  await p.ctx.route('**/*', (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (url.pathname === '/me') return json(route, 200, d.me);
+    if (url.pathname === '/auth/logout') return done(route); // the session is fake too
+    if (!url.pathname.startsWith('/admin/')) return route.continue();
+    let body = {};
+    try { body = req.postData() ? JSON.parse(req.postData()) : {}; } catch { /* no body */ }
+    return answerAdmin(d, route, req.method(), url.pathname, body, deliver);
+  });
+  await p.ctx.addInitScript(fakeSocket, { me: d.me, online: d.online });
+  await p.ctx.addInitScript(() => {
+    try { localStorage.setItem('drift.token', 'fake-staff-session'); } catch { /* about:blank has no storage */ }
+  });
+  return d;
+}

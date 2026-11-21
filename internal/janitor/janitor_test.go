@@ -15,6 +15,7 @@ type fakeStore struct {
 	online    []uint64
 	keys      []string
 	guests    []uint64
+	originals []string
 }
 
 func (f *fakeStore) PurgeMessages(_ context.Context, cutoff uint64, batch int) (int64, error) {
@@ -31,6 +32,10 @@ func (f *fakeStore) ExpireGuests(_ context.Context, _ time.Time, online []uint64
 
 func (f *fakeStore) PurgeExpiredIPBans(context.Context) (int64, error)   { return 0, nil }
 func (f *fakeStore) PurgeLetters(context.Context, uint64) (int64, error) { return 0, nil }
+func (f *fakeStore) PurgeViews(context.Context, uint64) (int64, error)   { return 0, nil }
+func (f *fakeStore) PurgeOriginals(context.Context, time.Time) ([]string, error) {
+	return f.originals, nil
+}
 
 type fakeFiles struct{ deleted []string }
 
@@ -48,7 +53,7 @@ func (f *fakeLive) Forget(before uint64, senders []uint64) {
 }
 
 func TestSweep(t *testing.T) {
-	store := &fakeStore{remaining: 12_000, keys: []string{"a", "b"}, guests: []uint64{40, 41}}
+	store := &fakeStore{remaining: 12_000, keys: []string{"a", "b"}, guests: []uint64{40, 41}, originals: []string{"o", "blurred"}}
 	files := &fakeFiles{}
 	live := &fakeLive{online: []uint64{7}}
 	now := time.Date(2026, 10, 9, 12, 0, 0, 0, time.UTC)
@@ -64,7 +69,7 @@ func TestSweep(t *testing.T) {
 	if !slices.Equal(store.online, []uint64{7}) {
 		t.Fatal("online users must be excluded from expiry")
 	}
-	if !slices.Equal(files.deleted, []string{"a", "b"}) {
+	if !slices.Equal(files.deleted, []string{"a", "b", "o", "blurred"}) {
 		t.Fatalf("deleted files = %v", files.deleted)
 	}
 	if live.forgotBefore != store.cutoffs[0] || !slices.Equal(live.forgotSenders, []uint64{40, 41}) {

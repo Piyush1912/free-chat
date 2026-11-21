@@ -1,0 +1,4 @@
+time=2026-11-19T15:32:32.672+05:30 level=INFO msg="crowd signed up" people=4000
+pass   4000 people  ramp 1m20s   connects 4000 (+0 failed)  dropped 0  lines 4755 lost 0 slow 0  failed 0.00%  trip p50 23.7ms p99 68.5ms  frames/s 168911
+
+Capacity: 4000 people held for 40s with under 1.0% of requests failing

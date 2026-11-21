@@ -1,0 +1,49 @@
+Drift UI benchmark, 2026-11-19T21:01:37.309Z
+Chromium 156.0.8078.4 headless, viewport 1280x900, 5 runs each, fresh page per run.
+Web folder: /Users/vedanths/Projects/free-chat/web
+Phone = Emulation.setCPUThrottlingRate 4. No server: files from the web folder, fake WebSocket in the page.
+
+Test                                    Metric                                         Unit   Laptop med  Laptop worst  Phone med  Phone worst
+--------------------------------------  ---------------------------------------------  -----  ----------  ------------  ---------  -----------
+1 cold load                             First Contentful Paint                         ms           68.0          84.0          -            -
+1 cold load                             Largest Contentful Paint                       ms            108           140          -            -
+1 cold load                             DOMContentLoaded                               ms           34.3          52.8          -            -
+1 cold load                             JS bytes                                       KB            188           188          -            -
+1 cold load                             JS bytes gzip -9                               KB           74.1          74.1          -            -
+1 cold load                             CSS bytes                                      KB           48.7          48.7          -            -
+1 cold load                             CSS bytes gzip -9                              KB           11.2          11.2          -            -
+2 enter, 100 online                     hello to painted frame                         ms           19.4          34.3       45.0         46.7
+2 enter, 100 online                     hello handler (script only)                    ms            4.9           5.1       14.8         16.5
+2 enter, 100 online                     main thread busy                               ms           30.1          31.3        105          112
+2 enter, 100 online                     DOM nodes after                                count        1638          1638       1638         1638
+2 enter, 100 online                     JS heap after (GC)                             MB            1.6           1.6        1.6          1.6
+2 enter, 1000 online                    hello to painted frame                         ms           40.3          47.2       49.7         51.2
+2 enter, 1000 online                    hello handler (script only)                    ms            4.8           5.6       19.2         20.5
+2 enter, 1000 online                    main thread busy                               ms           51.7          52.2        116          124
+2 enter, 1000 online                    DOM nodes after                                count       13573         13573      13573        13573
+2 enter, 1000 online                    JS heap after (GC)                             MB            2.3           2.3        2.3          2.3
+2 enter, 5000 online                    hello to painted frame                         ms           43.8          45.5       65.6         72.0
+2 enter, 5000 online                    hello handler (script only)                    ms            8.8           9.6       35.5         37.4
+2 enter, 5000 online                    main thread busy                               ms           59.9          60.8        144          161
+2 enter, 5000 online                    DOM nodes after                                count       67059         67059      20092        22432
+2 enter, 5000 online                    JS heap after (GC)                             MB            4.9           4.9        4.4          4.4
+3 churn, 30x50 presence, 1000 online    main thread per batch (avg)                    ms           23.4          23.5       95.0         97.0
+3 churn, 30x50 presence, 1000 online    main thread per batch (max)                    ms           34.2          34.3        160          223
+3 churn, 30x50 presence, 1000 online    batch to painted frame (avg)                   ms           21.1          21.4       43.3         43.8
+3 churn, 30x50 presence, 1000 online    batch to painted frame (max)                   ms           31.3          33.0       87.3          116
+4 busy room, 40/s for 10s, 1000 online  long tasks > 50 ms                             count         0.0           0.0        0.0          1.0
+4 busy room, 40/s for 10s, 1000 online  longest task                                   ms            0.0           0.0        0.0          112
+4 busy room, 40/s for 10s, 1000 online  frames slower than 20 ms                       count         0.0           0.0        2.0          4.0
+4 busy room, 40/s for 10s, 1000 online  main thread busy                               %            26.2          26.4       45.0         47.4
+4 busy room, 40/s for 10s, 1000 online  LayoutCount delta                              count         250           250        250          250
+4 busy room, 40/s for 10s, 1000 online  RecalcStyleCount delta                         count         250           250        250          250
+4 busy room, 40/s for 10s, 1000 online  JS heap before (GC)                            MB            2.3           2.3        2.3          2.3
+4 busy room, 40/s for 10s, 1000 online  JS heap after (GC)                             MB            2.4           2.4        2.4          2.4
+5 DM chat, 1000 online                  200 DMs in one message to painted frame        ms           36.6          42.4          -            -
+5 DM chat, 1000 online                  200 DMs one by one, handler per message (avg)  ms            3.7           3.8          -            -
+5 DM chat, 1000 online                  200 DMs one by one, handler per message (max)  ms            6.0           6.3          -            -
+5 DM chat, 1000 online                  bubbles drawn                                  count         400           400          -            -
+6 faces, 1000 online                    face images requested                          count        48.0          48.0          -            -
+6 faces, 5000 online                    face images requested                          count        49.0          49.0          -            -
+
+No unexpected requests or page errors.

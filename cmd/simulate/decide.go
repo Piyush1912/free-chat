@@ -4,6 +4,8 @@ import (
 	"maps"
 	"slices"
 	"time"
+
+	"github.com/v3danth/free-chat/internal/botclient"
 )
 
 // This file is the bots' minds, kept pure: each function takes a bot's view
@@ -18,22 +20,30 @@ type chat struct {
 	Heard   int    // messages it received
 	Asked   bool   // it asked to get closer
 	Invited bool   // the other side asked
+	Close   bool   // both asked: photos may be sent
 }
 
 type world struct {
 	Me     uint64
 	Online map[uint64]string // id -> name
 	Chats  map[uint64]chat
+	// Seen is the latest room line from someone else: the thing a bot can
+	// report, as a person can only report what they saw.
+	Seen roomLine
 }
 
+type roomLine struct{ ID, Sender uint64 }
+
 // move is one thing a bot does, after Delay. Frame goes to the server;
-// Reload and Leave act on the connection itself.
+// Picture is uploaded first; Reload and Leave act on the connection itself.
 type move struct {
-	Delay  time.Duration
-	Frame  map[string]any
-	Reload bool
-	Leave  bool
-	Tally  string
+	Delay   time.Duration
+	Frame   map[string]any
+	Picture *picture
+	Report  *botclient.Report
+	Reload  bool
+	Leave   bool
+	Tally   string
 }
 
 // frame is an inbound server frame, decoded loosely: bots only read the
@@ -73,7 +83,7 @@ func fromHello(f frame) world {
 		case d.flag("knocked_by_me"):
 			phase = "outgoing"
 		}
-		w.Chats[d.id("with")] = chat{Phase: phase, Asked: d.flag("asked_by_me"), Invited: d.flag("asked_by_them")}
+		w.Chats[d.id("with")] = chat{Phase: phase, Asked: d.flag("asked_by_me"), Invited: d.flag("asked_by_them"), Close: d.flag("close")}
 	}
 	return w
 }
@@ -96,6 +106,11 @@ func react(w world, f frame, roll int) (world, []move) {
 		return fromHello(f), []move{{Frame: map[string]any{"type": "join", "room_id": 1}}}
 	case "presence":
 		return onPresence(w, f), nil
+	case "chat":
+		if sender := f.id("sender_id"); sender != w.Me {
+			w.Seen = roomLine{ID: f.id("id"), Sender: sender}
+		}
+		return w, nil
 	case "dm":
 		return onDM(w, f, roll)
 	case "door":
@@ -145,7 +160,11 @@ func onDM(w world, f frame, roll int) (world, []move) {
 	if c.Said >= maxRepliesInChat {
 		return w, nil
 	}
-	moves := []move{say(peer, replies[roll%len(replies)], thinkingTime(roll))}
+	reply := say(peer, replies[roll%len(replies)], thinkingTime(roll))
+	if c.Close && roll%dmPictureEvery == 0 {
+		reply = show(pictureOf(peer, roll), thinkingTime(roll))
+	}
+	moves := []move{reply}
 	if !c.Asked && c.Said >= askCloserAfter && c.Heard >= askCloserAfter {
 		moves = append(moves, askCloser(peer, thinkingTime(roll)+2*time.Second))
 	}
@@ -170,7 +189,7 @@ func onCloser(w world, f frame, roll int) (world, []move) {
 	if !ok {
 		return w, nil
 	}
-	c.Asked, c.Invited = f.flag("asked_by_me"), f.flag("asked_by_them")
+	c.Asked, c.Invited, c.Close = f.flag("asked_by_me"), f.flag("asked_by_them"), f.flag("close")
 	w = withChat(w, peer, c)
 	if c.Invited && !c.Asked && roll < acceptCloserPct {
 		return w, []move{askCloser(peer, thinkingTime(roll))}
@@ -188,6 +207,12 @@ func initiative(w world, target string, roll int) []move {
 	case roll < reloadPct+leavePct:
 		return []move{{Leave: true, Tally: "leave and return"}}
 	}
+	if r, ok := reportable(w, roll); ok {
+		return []move{{Report: &r, Tally: "report " + r.TargetType}}
+	}
+	if roll >= roomPictureFrom && roll < 100-reportPct {
+		return []move{show(pictureOf(0, roll), 0)}
+	}
 	if peer, ok := knockable(w, target); ok && roll < 35 {
 		return []move{{Frame: map[string]any{"type": "dm", "to": peer, "content": knocks[roll%len(knocks)]}, Tally: "knock"}}
 	}
@@ -196,6 +221,20 @@ func initiative(w world, target string, roll int) []move {
 		return []move{{Frame: map[string]any{"type": "chat", "room_id": 1, "content": "@" + target + " " + line}, Tally: "mention"}}
 	}
 	return []move{{Frame: map[string]any{"type": "chat", "room_id": 1, "content": line}, Tally: "room line"}}
+}
+
+// reportable is the report a bot files on the last room line it saw, now
+// and then, so the moderators' queue fills with real reports. Mostly the
+// line itself; the top roll reports its sender instead.
+func reportable(w world, roll int) (botclient.Report, bool) {
+	if w.Seen.ID == 0 || roll < 100-reportPct {
+		return botclient.Report{}, false
+	}
+	reason := reportReasons[roll%len(reportReasons)]
+	if roll == 99 {
+		return botclient.Report{TargetType: "user", TargetID: w.Seen.Sender, Reason: reason, Note: "keeps bothering people"}, true
+	}
+	return botclient.Report{TargetType: "message", TargetID: w.Seen.ID, Reason: reason}, true
 }
 
 // knockable picks someone to knock: the person testing first, then anyone
@@ -222,6 +261,56 @@ func say(peer uint64, text string, delay time.Duration) move {
 
 func askCloser(peer uint64, delay time.Duration) move {
 	return move{Delay: delay, Frame: map[string]any{"type": "closer", "user_id": peer}, Tally: "closer"}
+}
+
+// picture is an image a bot posts instead of words. A bad one is a file
+// the server must refuse, sent now and then to check that it does.
+type picture struct {
+	To   uint64 // zero: the room
+	Once bool
+	Bad  bool
+}
+
+// pictureOf mixes view-once and bad files into a bot's pictures using
+// different digits of the roll, so each kind turns up on its own.
+func pictureOf(to uint64, roll int) picture {
+	return picture{To: to, Once: roll%onceEvery == 1, Bad: roll%badEvery == 3}
+}
+
+func show(p picture, delay time.Duration) move {
+	where := "room"
+	if p.To != 0 {
+		where = "dm"
+	}
+	kind := " image"
+	switch {
+	case p.Bad:
+		kind = " bad image"
+	case p.Once:
+		kind = " view-once image"
+	}
+	return move{Delay: delay, Picture: &p, Tally: where + kind}
+}
+
+// pictureFrame is the message that sends an uploaded image where p says.
+func pictureFrame(p picture, mediaID uint64) map[string]any {
+	if p.To == 0 {
+		return map[string]any{"type": "chat", "room_id": 1, "media_id": mediaID, "view_once": p.Once}
+	}
+	return map[string]any{"type": "dm", "to": p.To, "media_id": mediaID, "view_once": p.Once}
+}
+
+// reconnectDelay is how long a bot waits before its next try to reconnect,
+// as the web client does: doubling from half a second up to 15 seconds,
+// with jitter so bots dropped together do not all return in the same
+// instant. attempt counts from zero; roll is 0-99.
+func reconnectDelay(attempt, roll int) time.Duration {
+	const first, ceiling = 500 * time.Millisecond, 15 * time.Second
+	d := ceiling
+	if attempt < 5 { // 0.5 s << 5 is past the ceiling
+		d = min(ceiling, first<<attempt)
+	}
+	return d/2 + d*time.Duration(roll)/200
 }
 
 // thinkingTime is how long a reply takes: people type, bots should too.

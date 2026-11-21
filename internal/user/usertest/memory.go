@@ -6,7 +6,6 @@ import (
 	"cmp"
 	"context"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -28,7 +27,7 @@ func (m *Memory) Create(_ context.Context, u user.User) (user.User, error) {
 	defer m.mu.Unlock()
 	for _, existing := range m.byID {
 		if u.Kind == user.KindMember && existing.Kind == user.KindMember &&
-			strings.EqualFold(u.Profile.Name, existing.Profile.Name) {
+			user.NameKey(u.Profile.Name) == user.NameKey(existing.Profile.Name) {
 			return user.User{}, user.ErrNameTaken
 		}
 		if u.Email != nil && existing.Email != nil && *u.Email == *existing.Email {
@@ -78,6 +77,15 @@ func (m *Memory) Touch(_ context.Context, id uint64) error {
 	return m.update(id, func(u *user.User) { u.LastSeenAt = time.Now() })
 }
 
+func (m *Memory) TouchMany(ctx context.Context, ids []uint64) error {
+	for _, id := range ids {
+		if err := m.Touch(ctx, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (m *Memory) SetRole(_ context.Context, id uint64, role user.Role) error {
 	return m.update(id, func(u *user.User) { u.Role = role })
 }
@@ -114,16 +122,24 @@ func (m *Memory) IsGuestNameClaimedSince(_ context.Context, name string, id uint
 	return false, nil
 }
 
-// isGuestNamed matches the users table collation, which ignores case.
+func (m *Memory) AcceptTerms(_ context.Context, id uint64, version string) error {
+	return m.update(id, func(u *user.User) { u.TermsVersion = version })
+}
+
+// isGuestNamed matches the users table collation, which ignores case and
+// accents.
 func isGuestNamed(u user.User, name string) bool {
-	return u.Kind == user.KindGuest && strings.EqualFold(u.Profile.Name, name)
+	return u.Kind == user.KindGuest && user.NameKey(u.Profile.Name) == user.NameKey(name)
 }
 
 func (m *Memory) SetMute(_ context.Context, id uint64, until *time.Time) error {
 	return m.update(id, func(u *user.User) { u.MutedUntil = until })
 }
 
-// Delete simulates retention removing an account.
+func (m *Memory) RevokeTokens(_ context.Context, id uint64) error {
+	return m.update(id, func(u *user.User) { u.TokenVersion++ })
+}
+
 func (m *Memory) ListStaff(context.Context) ([]user.User, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -145,6 +161,7 @@ func (m *Memory) ListStaff(context.Context) ([]user.User, error) {
 	return staff, nil
 }
 
+// Delete simulates retention removing an account.
 func (m *Memory) Delete(id uint64) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

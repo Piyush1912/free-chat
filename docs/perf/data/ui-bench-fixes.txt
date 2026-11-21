@@ -1,0 +1,47 @@
+Drift UI benchmark, 2026-11-19T20:20:12.006Z
+Chromium 156.0.8078.4 headless, viewport 1280x900, 5 runs each, fresh page per run.
+Web folder: /Users/vedanths/Projects/free-chat/web
+Phone = Emulation.setCPUThrottlingRate 4. No server: files from the web folder, fake WebSocket in the page.
+
+Test                                    Metric                                         Unit   Laptop med  Laptop worst  Phone med  Phone worst
+--------------------------------------  ---------------------------------------------  -----  ----------  ------------  ---------  -----------
+1 cold load                             First Contentful Paint                         ms           80.0          84.0          -            -
+1 cold load                             Largest Contentful Paint                       ms            112           136          -            -
+1 cold load                             DOMContentLoaded                               ms           33.9          45.5          -            -
+1 cold load                             JS bytes                                       KB            188           188          -            -
+1 cold load                             JS bytes gzip -9                               KB           74.1          74.1          -            -
+1 cold load                             CSS bytes                                      KB           46.9          46.9          -            -
+1 cold load                             CSS bytes gzip -9                              KB           10.6          10.6          -            -
+2 enter, 100 online                     hello to painted frame                         ms           29.4          31.9       53.6         59.2
+2 enter, 100 online                     hello handler (script only)                    ms            4.0           4.3       15.1         18.3
+2 enter, 100 online                     main thread busy                               ms           32.1          33.2        110          128
+2 enter, 100 online                     DOM nodes after                                count        1641          1641       1641         1641
+2 enter, 100 online                     JS heap after (GC)                             MB            1.6           1.6        1.6          1.6
+2 enter, 1000 online                    hello to painted frame                         ms           42.2          47.5       57.2         58.1
+2 enter, 1000 online                    hello handler (script only)                    ms            4.7           4.9       19.5         20.3
+2 enter, 1000 online                    main thread busy                               ms           52.5          52.7        120          131
+2 enter, 1000 online                    DOM nodes after                                count       13576         13576      13576        13576
+2 enter, 1000 online                    JS heap after (GC)                             MB            2.3           2.3        2.3          2.3
+2 enter, 5000 online                    hello to painted frame                         ms           45.7          47.7       85.2         97.9
+2 enter, 5000 online                    hello handler (script only)                    ms            8.7           9.5       40.4         48.7
+2 enter, 5000 online                    main thread busy                               ms           61.2          63.8        184          263
+2 enter, 5000 online                    DOM nodes after                                count       67062         67062      18587        19635
+2 enter, 5000 online                    JS heap after (GC)                             MB            4.9           4.9        4.5          4.6
+3 churn, 30x50 presence, 1000 online    main thread per batch (avg)                    ms           24.4          28.0      100.0          101
+3 churn, 30x50 presence, 1000 online    main thread per batch (max)                    ms           36.1          47.4        188          229
+3 churn, 30x50 presence, 1000 online    batch to painted frame (avg)                   ms           21.6          22.7       44.2         46.1
+3 churn, 30x50 presence, 1000 online    batch to painted frame (max)                   ms           32.2          33.7        106          114
+4 busy room, 40/s for 10s, 1000 online  long tasks > 50 ms                             count         0.0           0.0        0.0          0.0
+4 busy room, 40/s for 10s, 1000 online  longest task                                   ms            0.0           0.0        0.0          0.0
+4 busy room, 40/s for 10s, 1000 online  frames slower than 20 ms                       count         0.0           0.0        1.0          2.0
+4 busy room, 40/s for 10s, 1000 online  main thread busy                               %            21.8          21.9       53.8         60.4
+4 busy room, 40/s for 10s, 1000 online  LayoutCount delta                              count         250           250        250          250
+4 busy room, 40/s for 10s, 1000 online  RecalcStyleCount delta                         count         250           250        250          250
+4 busy room, 40/s for 10s, 1000 online  JS heap before (GC)                            MB            2.3           2.3        2.3          2.3
+4 busy room, 40/s for 10s, 1000 online  JS heap after (GC)                             MB            2.4           2.4        2.4          2.4
+5 DM chat, 1000 online                  200 DMs in one message to painted frame        ms           27.8          28.8          -            -
+5 DM chat, 1000 online                  200 DMs one by one, handler per message (avg)  ms            3.3           3.5          -            -
+5 DM chat, 1000 online                  200 DMs one by one, handler per message (max)  ms            6.2           7.2          -            -
+5 DM chat, 1000 online                  bubbles drawn                                  count         400           400          -            -
+
+No unexpected requests or page errors.

@@ -187,6 +187,9 @@ type talkResult struct {
 	trips   []time.Duration
 	dropped bool
 	err     error
+	// sent counts the member's own lines; lost is how many of them never
+	// came back before stop.
+	sent, lost int
 }
 
 // listen starts reading conn at once and keeps reading until stop.
@@ -245,6 +248,7 @@ func (m *member) speak(i, n int, deadline time.Time) {
 		key := strconv.Itoa(seq)
 		m.mu.Lock()
 		m.sent[key] = time.Now()
+		m.res.sent++
 		m.mu.Unlock()
 		if err := m.conn.WriteJSON(map[string]any{"type": "chat", "room_id": 1, "content": "lt " + string(m.marker[len(`"content":"lt `):]) + key}); err != nil {
 			return
@@ -267,5 +271,6 @@ func (m *member) stop() talkResult {
 	<-m.done
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.res.lost = len(m.sent)
 	return m.res
 }

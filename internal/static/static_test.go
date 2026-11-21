@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/andybalholm/brotli"
 )
 
 func newSite(t *testing.T) (string, *Server) {
@@ -45,7 +47,7 @@ func get(s *Server, target string, header map[string]string) *httptest.ResponseR
 
 func TestServesGzipToClientsThatAcceptIt(t *testing.T) {
 	_, s := newSite(t)
-	rec := get(s, "/app.js", map[string]string{"Accept-Encoding": "gzip, br"})
+	rec := get(s, "/app.js", map[string]string{"Accept-Encoding": "gzip"})
 	if rec.Header().Get("Content-Encoding") != "gzip" || rec.Header().Get("Vary") != "Accept-Encoding" {
 		t.Fatalf("headers: %v", rec.Header())
 	}
@@ -59,6 +61,18 @@ func TestServesGzipToClientsThatAcceptIt(t *testing.T) {
 	}
 	if rec := get(s, "/app.js", nil); rec.Header().Get("Content-Encoding") != "" {
 		t.Fatal("no Accept-Encoding must get plain text")
+	}
+}
+
+func TestServesBrotliOverGzip(t *testing.T) {
+	_, s := newSite(t)
+	rec := get(s, "/app.js", map[string]string{"Accept-Encoding": "gzip, deflate, br"})
+	if rec.Header().Get("Content-Encoding") != "br" || rec.Header().Get("Vary") != "Accept-Encoding" {
+		t.Fatalf("headers: %v", rec.Header())
+	}
+	plain, err := io.ReadAll(brotli.NewReader(rec.Body))
+	if err != nil || string(plain) != strings.Repeat("console.log('drift');\n", 200) {
+		t.Fatalf("brotli body: %v %q", err, plain)
 	}
 }
 

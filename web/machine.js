@@ -21,12 +21,15 @@ export function refuse(machine, state, event) {
 }
 
 // createMachine holds one current state. send applies a move from the
-// table and returns whether it was allowed; onMove sees every allowed move.
-export function createMachine(name, table, initial, onMove = null) {
+// table and returns whether it was allowed. watch lets a view that sits
+// above the modules sending events (the offline bar) follow every move.
+export function createMachine(name, table, initial) {
   let state = initial;
+  const watchers = [];
   return {
     get state() { return state; },
     is: (...states) => states.includes(state),
+    watch(fn) { watchers.push(fn); },
     send(event) {
       const next = nextState(table, state, event);
       if (next == null) {
@@ -35,7 +38,7 @@ export function createMachine(name, table, initial, onMove = null) {
       }
       const prev = state;
       state = next;
-      onMove?.(next, prev, event);
+      for (const fn of watchers) fn(next, prev);
       return true;
     },
   };

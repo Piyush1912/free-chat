@@ -12,6 +12,7 @@ import (
 // Routes:
 //
 //	GET  /admin/overview  moderators and admins
+//	GET  /admin/mutes     moderators and admins; who is muted, and until when
 //	GET  /admin/staff     admin only
 //	POST /admin/staff     admin only; creates a moderator or admin account
 func Routes(mux *http.ServeMux, svc *Service, authSvc *auth.Service, ipOf httpx.IPResolver) {
@@ -25,6 +26,15 @@ func Routes(mux *http.ServeMux, svc *Service, authSvc *auth.Service, ipOf httpx.
 			return
 		}
 		httpx.JSON(w, http.StatusOK, o)
+	}))
+
+	mux.Handle("GET /admin/mutes", mod(func(w http.ResponseWriter, r *http.Request, _ auth.Identity) {
+		mutes, err := svc.Mutes(r.Context())
+		if err != nil {
+			httpx.Error(w, err)
+			return
+		}
+		httpx.JSON(w, http.StatusOK, mutes)
 	}))
 
 	mux.Handle("GET /admin/staff", admin(func(w http.ResponseWriter, r *http.Request, _ auth.Identity) {

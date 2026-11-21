@@ -46,14 +46,41 @@ func TestHiddenGenderShowsOnlyOnceKnown(t *testing.T) {
 	if card.Gender != "" {
 		t.Fatalf("stranger sees gender %q", card.Gender)
 	}
-	if card.Aura != "rose" || !strings.HasPrefix(card.Avatar, "/avatar/v2/") {
+	// The face is coloured by gender, so a hidden gender must not leak
+	// through the face's URL either.
+	if card.Aura != "rose" || !strings.HasPrefix(card.Avatar, "/avatar/v3/unset/") {
 		t.Fatalf("card = %+v", card)
 	}
-	if known := ToKnown(u, time.Time{}); known.Gender != GenderFemale {
-		t.Fatalf("an open chat sees gender, got %q", known.Gender)
+	if known := ToKnown(u, time.Time{}); known.Gender != GenderFemale || !strings.HasPrefix(known.Avatar, "/avatar/v3/female/") {
+		t.Fatalf("an open chat sees gender, got %q %q", known.Gender, known.Avatar)
 	}
 	u.Settings.HideGender = false
 	if ToCard(u, time.Time{}).Gender != GenderFemale {
 		t.Fatal("gender shows by default")
+	}
+}
+
+func TestCardShowsKnockPolicyOnlyWhenLimited(t *testing.T) {
+	u := User{ID: 1, Profile: Profile{Name: "asha", Age: 25}, Settings: Settings{KnocksFrom: KnocksAnyone}}
+	if got := ToCard(u, time.Time{}).KnocksFrom; got != "" {
+		t.Errorf("anyone is left off the card, got %q", got)
+	}
+	for _, p := range []KnockPolicy{KnocksMembers, KnocksNobody} {
+		u.Settings.KnocksFrom = p
+		if got := ToCard(u, time.Time{}).KnocksFrom; got != p {
+			t.Errorf("card knocks_from = %q, want %q", got, p)
+		}
+	}
+}
+
+func TestRevealedNamesThePhoto(t *testing.T) {
+	photo, key := uint64(42), "abc.jpg"
+	u := User{ID: 1, Profile: Profile{Name: "asha", Age: 25}, PhotoID: &photo, PhotoKey: &key}
+	if r := ToRevealed(u, time.Time{}, "/media/t/x/full"); r.PhotoID != photo || r.Photo == "" {
+		t.Fatalf("revealed = %+v", r)
+	}
+	u.PhotoKey = nil // a moderator removed it
+	if r := ToRevealed(u, time.Time{}, "/media/t/x/full"); r.PhotoID != 0 || r.Photo != "" {
+		t.Fatalf("a removed photo must not be named: %+v", r)
 	}
 }

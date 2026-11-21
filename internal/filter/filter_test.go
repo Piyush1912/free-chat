@@ -3,6 +3,8 @@ package filter
 import (
 	"slices"
 	"testing"
+	"unicode"
+	"unicode/utf8"
 )
 
 func TestApply(t *testing.T) {
@@ -56,5 +58,15 @@ func TestLiveSwap(t *testing.T) {
 	live.Store(New(100, []Rule{{Word: "darn", Action: Mask}}))
 	if got := live.Load().Apply("darn").Content; got != "d***" {
 		t.Fatalf("after swap: %q", got)
+	}
+}
+
+// The ASCII table must agree with the Unicode rule it short-cuts.
+func TestNotWordASCIITable(t *testing.T) {
+	for r := range rune(utf8.RuneSelf) {
+		want := !unicode.IsLetter(r) && !unicode.IsMark(r) && !unicode.IsNumber(r) && !unicode.Is(unicode.Cf, r)
+		if notWord(r) != want {
+			t.Errorf("notWord(%q) = %v, want %v", r, !want, want)
+		}
 	}
 }

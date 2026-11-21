@@ -1,0 +1,47 @@
+Drift UI benchmark, 2026-11-19T18:57:11.066Z
+Chromium 156.0.8078.4 headless, viewport 1280x900, 5 runs each, fresh page per run.
+Web folder: /private/tmp/claude-501/-Users-vedanths-Projects-free-chat/4ee8cab4-9ef3-43f8-a22c-a6bba1e70395/scratchpad/web-before
+Phone = Emulation.setCPUThrottlingRate 4. No server: files from the web folder, fake WebSocket in the page.
+
+Test                                    Metric                                         Unit   Laptop med  Laptop worst  Phone med  Phone worst
+--------------------------------------  ---------------------------------------------  -----  ----------  ------------  ---------  -----------
+1 cold load                             First Contentful Paint                         ms           52.0          68.0          -            -
+1 cold load                             Largest Contentful Paint                       ms            100           120          -            -
+1 cold load                             DOMContentLoaded                               ms           22.2          31.9          -            -
+1 cold load                             JS bytes                                       KB            162           162          -            -
+1 cold load                             JS bytes gzip -9                               KB           51.5          51.5          -            -
+1 cold load                             CSS bytes                                      KB           46.6          46.6          -            -
+1 cold load                             CSS bytes gzip -9                              KB           10.5          10.5          -            -
+2 enter, 100 online                     hello to painted frame                         ms           24.5          33.7       55.6         56.5
+2 enter, 100 online                     hello handler (script only)                    ms            4.4           4.6       16.4         17.6
+2 enter, 100 online                     main thread busy                               ms           28.9          30.1        109          112
+2 enter, 100 online                     DOM nodes after                                count        1603          1603       1603         1603
+2 enter, 100 online                     JS heap after (GC)                             MB            1.5           1.5        1.5          1.5
+2 enter, 1000 online                    hello to painted frame                         ms           40.6          41.8        221          223
+2 enter, 1000 online                    hello handler (script only)                    ms           21.5          22.8       87.6         90.6
+2 enter, 1000 online                    main thread busy                               ms           59.7          60.3        242          248
+2 enter, 1000 online                    DOM nodes after                                count       13538         13538      13538        13538
+2 enter, 1000 online                    JS heap after (GC)                             MB            2.1           2.1        2.2          2.2
+2 enter, 5000 online                    hello to painted frame                         ms            188           192        785          801
+2 enter, 5000 online                    hello handler (script only)                    ms           88.8          89.0        371          385
+2 enter, 5000 online                    main thread busy                               ms            207           211        877          893
+2 enter, 5000 online                    DOM nodes after                                count       67024         67024      67024        67024
+2 enter, 5000 online                    JS heap after (GC)                             MB            4.6           4.6        4.5          4.5
+3 churn, 30x50 presence, 1000 online    main thread per batch (avg)                    ms           28.4          28.7        115          115
+3 churn, 30x50 presence, 1000 online    main thread per batch (max)                    ms           38.9          39.4        156          157
+3 churn, 30x50 presence, 1000 online    batch to painted frame (avg)                   ms           22.3          22.8       51.3         51.8
+3 churn, 30x50 presence, 1000 online    batch to painted frame (max)                   ms           31.0          33.4       72.8         75.7
+4 busy room, 40/s for 10s, 1000 online  long tasks > 50 ms                             count         0.0           0.0        104          104
+4 busy room, 40/s for 10s, 1000 online  longest task                                   ms            0.0           0.0       69.0         71.0
+4 busy room, 40/s for 10s, 1000 online  frames slower than 20 ms                       count         0.0           0.0        156          163
+4 busy room, 40/s for 10s, 1000 online  main thread busy                               %            55.7          55.9       96.4         96.9
+4 busy room, 40/s for 10s, 1000 online  LayoutCount delta                              count         250           250        149          151
+4 busy room, 40/s for 10s, 1000 online  RecalcStyleCount delta                         count         920           920        507          515
+4 busy room, 40/s for 10s, 1000 online  JS heap before (GC)                            MB            2.1           2.1        2.1          2.2
+4 busy room, 40/s for 10s, 1000 online  JS heap after (GC)                             MB            2.2           2.2        2.2          2.2
+5 DM chat, 1000 online                  200 DMs in one message to painted frame        ms           38.9          39.9          -            -
+5 DM chat, 1000 online                  200 DMs one by one, handler per message (avg)  ms            3.3           3.6          -            -
+5 DM chat, 1000 online                  200 DMs one by one, handler per message (max)  ms            5.4           5.8          -            -
+5 DM chat, 1000 online                  bubbles drawn                                  count         400           400          -            -
+
+No unexpected requests or page errors.

@@ -1,14 +1,24 @@
 # Drift
 
-A web chat for talking to strangers: make a card, walk into the room, knock
-on someone for a private chat. Guests need no sign-up and are gone when they
-leave. Every name draws its own pixel-art animal face.
+Drift is a web chat for talking to strangers. You make a card and walk into
+the room. To start a private chat with someone, you knock on them. Guests do
+not need to sign up. A guest's data is gone when they leave. Every name gets
+its own pixel-art animal face.
 
-Go, MySQL, WebSockets, and a plain HTML/JS frontend with no build step.
+It uses Go, MySQL and WebSockets. The frontend is plain HTML and JavaScript.
+It has no build step. You edit a file in `web/` and reload the page.
+
+On a live site, the server joins `web/app.js` and all the files it imports
+into one small file when it starts. This makes the first visit faster. The
+file's name changes when its contents change, so browsers keep it and do
+not download it again on the next visit. It
+is on when `PUBLIC_URL` is set, and you can turn it on or off with
+`BUNDLE_WEB=true` or `false`. If you change a file, the server builds it
+again within a second. If the code has an error, the server will not start.
 
 ## Run it locally
 
-Needs Go 1.26+, MySQL 8+ (Homebrew's works) and curl.
+You need Go 1.26+, MySQL 8+ (the Homebrew version works) and curl.
 
 ```sh
 cp .env.example .env      # then fill in the MySQL login and JWT_SECRET
@@ -17,49 +27,51 @@ make geoip                # optional: country flags
 make start                # http://localhost:8080
 ```
 
-`make start` checks MySQL, the schema and the port before it builds and runs
-the server. `make help` lists every command.
+`make start` first checks MySQL, the database tables and the port. Then it
+builds and runs the server. `make help` lists every command.
 
-Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `.env` to create the admin on
-startup. Sign in with them ("Sign in" tab) and open the control panel. Members
-create their own accounts; moderators are added by the admin in the panel.
+To create the admin account at startup, set `ADMIN_EMAIL` and
+`ADMIN_PASSWORD` in `.env`. Sign in with them on the "Sign in" tab, then
+open the control panel. Members create their own accounts. Only the admin
+can add moderators, in the control panel.
 
 ## Pages
 
 | Path | What it is |
 |---|---|
 | `/` | Guest card, member sign-up and sign-in, the room, Here now, private chats, control panel |
-| `/faces` | Type a name, see its face; rarity and the rules per animal |
+| `/faces` | Type a name, pick a gender, and see the face you get |
 
 ## Docs
 
 - [SPEC.md](SPEC.md): the HTTP and WebSocket API.
-- [docs/naming.md](docs/naming.md): brand, domains and the search data
-  behind them.
-- [migrations/001_schema.sql](migrations/001_schema.sql): the database
-  schema.
+- [docs/naming.md](docs/naming.md): the brand name, domains and the search
+  data we used to choose them.
+- [schema.sql](schema.sql): the whole database (every table) in one file.
 
 ## Code layout
 
-`cmd/server` wires everything together. Under `internal/`:
+`cmd/server` starts the server and connects all the parts. The parts live
+under `internal/`:
 
 | Package | Job |
 |---|---|
 | `auth` | Guest sign-up, member login, JWT sessions, role checks |
-| `user` | Profiles, cards and their validation |
-| `websocket` | The live hub: rooms, presence, knock-and-door private chats |
-| `message` | Message model, storage and the batched writer |
-| `media` | Image uploads: re-encode and strip metadata |
+| `user` | Profiles, cards and checking their fields |
+| `websocket` | The live hub: rooms, who is online, private chats (knock and door) |
+| `message` | Message model, storage, and the writer that saves messages in groups |
+| `media` | Image uploads: re-encode them and remove hidden data (metadata) |
 | `moderation` | Reports, bans, mutes, banned words, audit log |
 | `admin` | Control panel numbers and staff accounts |
-| `avatar` | Pixel faces drawn from a name, and their endpoints |
+| `avatar` | Pixel faces made from a name, and their endpoints |
 | `filter`, `text` | The live banned-word filter |
-| `block`, `ratelimit`, `geo`, `janitor` | Blocks, rate limits, country lookup, data retention |
-| `apperr`, `httpx`, `config`, `database`, `id`, `mediapath` | Shared plumbing |
+| `block`, `ratelimit`, `geo`, `janitor` | Blocks, rate limits, country lookup, deleting old data |
+| `static` | Serves the files in `web/`, joined into one file on a live site |
+| `apperr`, `httpx`, `config`, `database`, `id`, `mediapath` | Shared code used by the other packages |
 
-Inputs are parsed into known-good values where they enter (`Parse...`
-functions); the code inside works only with those values, and views decide
-what leaves.
+The code checks every input at the point where it comes in. The `Parse...`
+functions turn raw input into values that are known to be valid. The code
+inside works only with those values. Views decide what data goes out.
 
 ## Tests
 
@@ -67,5 +79,5 @@ what leaves.
 make test
 ```
 
-`internal/avatar/testdata/golden.json` pins every face: if a change would
-redraw existing faces, the test fails.
+`internal/avatar/testdata/golden.json` stores every face. If a change would
+draw an existing face differently, the test fails.

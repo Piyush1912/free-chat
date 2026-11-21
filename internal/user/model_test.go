@@ -30,6 +30,15 @@ func TestProfileInputParse(t *testing.T) {
 		{"name too long", with(func(in *ProfileInput) { in.Name = strings.Repeat("a", 33) }), false},
 		{"name symbols", with(func(in *ProfileInput) { in.Name = "bad<name>" }), false},
 		{"reserved name", with(func(in *ProfileInput) { in.Name = "Real_Admin" }), false},
+		{"reserved with Cyrillic a", with(func(in *ProfileInput) { in.Name = "\u0430dmin" }), false},
+		{"reserved full-width", with(func(in *ProfileInput) { in.Name = "\uff41dmin" }), false},
+		{"reserved with accent", with(func(in *ProfileInput) { in.Name = "adm\u0301in" }), false},
+		{"reserved with digit", with(func(in *ProfileInput) { in.Name = "adm1n" }), false},
+		{"stacked marks", with(func(in *ProfileInput) { in.Name = "a\u0301\u0302\u0303\u0304b" }), false},
+		{"name of only marks", with(func(in *ProfileInput) { in.Name = "a" + strings.Repeat("\u0301", 30) }), false},
+		{"Vietnamese name", with(func(in *ProfileInput) { in.Name = "Nguye\u0302\u0303n" }), true},
+		{"Hindi letter with nukta, vowel sign and nasal", with(func(in *ProfileInput) { in.Name = "\u091c\u093c\u0940\u0902\u0926" }), true},
+		{"Russian name", with(func(in *ProfileInput) { in.Name = "\u0410\u043d\u043d\u0430" }), true},
 		{"under 18", with(func(in *ProfileInput) { in.Age = 17 }), false},
 		{"over 99", with(func(in *ProfileInput) { in.Age = 120 }), false},
 		{"unknown gender", with(func(in *ProfileInput) { in.Gender = "robot" }), false},
@@ -50,6 +59,28 @@ func TestProfileInputParse(t *testing.T) {
 				t.Fatal("tags must never be nil, so they encode as []")
 			}
 		})
+	}
+}
+
+func TestParseAboutDropsControls(t *testing.T) {
+	got, err := ParseAbout("hi \u202etxt.exe\x00 \U0001F468\u200d\U0001F469")
+	if want := "hi txt.exe \U0001F468\u200d\U0001F469"; err != nil || got != want {
+		t.Fatalf("ParseAbout = %q, %v; want %q", got, err, want)
+	}
+}
+
+func TestNameKey(t *testing.T) {
+	same := [][2]string{{"sec2oju86", "s\u00e9c2oju86"}, {"Rene", "ren\u00e9"}, {"ravi", "RAVI"}}
+	for _, p := range same {
+		if NameKey(p[0]) != NameKey(p[1]) {
+			t.Errorf("%q and %q must be one name", p[0], p[1])
+		}
+	}
+	different := [][2]string{{"ravi", "ravi1"}, {"asha", "\u0430sha"}, {"rene", "renee"}}
+	for _, p := range different {
+		if NameKey(p[0]) == NameKey(p[1]) {
+			t.Errorf("%q and %q must be different names", p[0], p[1])
+		}
 	}
 }
 

@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/url"
+	"strings"
 	"sync"
 
 	"github.com/gorilla/websocket"
@@ -61,22 +63,41 @@ func (h handler) serveWS(w http.ResponseWriter, r *http.Request, ipOf httpx.IPRe
 
 	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
-		return // Upgrade has already written the HTTP error.
+		// Upgrade has already written the HTTP error. Only a proper
+		// handshake from Drift's own page that still failed is the
+		// server's fault; a cross-origin page or a plain GET is the
+		// caller's, and counting it raised false capacity alerts.
+		if isOwnHandshake(r) {
+			h.hub.stats.upgradeFailures.Add(1)
+		}
+		return
 	}
-	c := newClient(u, blocked, conn)
+	c := newClient(u, blocked, conn, &h.hub.stats)
 	h.hub.register(c)
 
 	go c.writePump()
 	go c.readPump(h.hub)
 }
 
-func (h handler) me(w http.ResponseWriter, r *http.Request, id auth.Identity) {
-	u, err := h.profiles.GetByID(r.Context(), id.UserID)
-	if err != nil {
-		httpx.Error(w, err)
-		return
+// isOwnHandshake reports whether r is a WebSocket handshake the upgrader
+// would accept on origin: no Origin header (not a browser) or the same
+// host, the same rule gorilla applies when CheckOrigin is nil.
+func isOwnHandshake(r *http.Request) bool {
+	if !websocket.IsWebSocketUpgrade(r) {
+		return false
 	}
-	httpx.JSON(w, http.StatusOK, user.ToSelf(u))
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return true
+	}
+	u, err := url.Parse(origin)
+	return err == nil && strings.EqualFold(u.Host, r.Host)
+}
+
+// me answers from the row the bearer check just read: reading it again was
+// a third of GET /me's database round trips.
+func (h handler) me(w http.ResponseWriter, _ *http.Request, id auth.Identity) {
+	httpx.JSON(w, http.StatusOK, user.ToSelf(id.User))
 }
 
 // cardUpdate is a partial update: an absent field keeps its value. PhotoID

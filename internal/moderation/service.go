@@ -37,6 +37,9 @@ type Store interface {
 	BanIP(ctx context.Context, ipHash []byte, until time.Time, reason string, actor uint64) error
 	CreateReport(ctx context.Context, r Report) error
 	CountOpen(ctx context.Context, t TargetType, targetID uint64) (int, error)
+	// CountTrustedOpen counts the open reports on a target whose reporter
+	// is a member or has had their account for at least minAge.
+	CountTrustedOpen(ctx context.Context, t TargetType, targetID uint64, minAge time.Duration) (int, error)
 	// GetReport returns one report, whatever its status.
 	GetReport(ctx context.Context, id uint64) (Report, error)
 	// WasActioned reports whether a moderator ever acted on a target.
@@ -84,6 +87,7 @@ type Flusher interface {
 type Live interface {
 	Kick(userID uint64, code, text string, until time.Time)
 	Mute(userID uint64, until time.Time)
+	Unmute(userID uint64)
 	RemoveMessage(m message.Message)
 	RemoveMedia(mediaID uint64)
 	UpdateUser(u user.User)
@@ -103,9 +107,17 @@ type Deps struct {
 	Live      Live
 	Filter    *filter.Live
 	MaxLength int
-	// AutoHide is how many open reports hide a message or image pending review.
+	// AutoHide is how many open reports from trusted reporters hide a
+	// message or image pending review (see trustedReporterAge).
 	AutoHide int
 }
+
+// trustedReporterAge is how old a guest account must be before its reports
+// count toward auto-hide. Guests cost nothing to make, so without it three
+// fresh guests could take down any message or photo. Thirty minutes is
+// longer than a raid lasts and shorter than a real visit; members count at
+// once. Every report still goes to the queue.
+const trustedReporterAge = 30 * time.Minute
 
 type Service struct {
 	Deps
@@ -200,7 +212,7 @@ func (s *Service) evidence(ctx context.Context, reporter uint64, in ReportInput)
 		if !seen {
 			return Evidence{}, 0, ErrNotVisible
 		}
-		return Evidence{Image: &EvidenceImage{ID: m.ID, OwnerID: m.OwnerID, URL: mediapath.URL(mediapath.Full, m.Key)}}, m.OwnerID, nil
+		return Evidence{Image: &EvidenceImage{ID: m.ID, OwnerID: m.OwnerID, URL: mediapath.OwnURL(m.ID, mediapath.Full)}}, m.OwnerID, nil
 	default:
 		u, err := s.Users.GetByID(ctx, in.TargetID)
 		if err != nil {
@@ -235,8 +247,9 @@ func (s *Service) imageSeenBy(ctx context.Context, m media.Media, viewer uint64)
 }
 
 // maybeAutoHide takes reported content down pending review once enough
-// people report it. It hides, never deletes: dismissing the reports brings
-// it back. Users and staff content are never auto-actioned; that needs a human.
+// trusted people report it. It hides, never deletes: dismissing the reports
+// brings it back. Users and staff content are never auto-actioned; that
+// needs a human.
 func (s *Service) maybeAutoHide(ctx context.Context, in ReportInput, ev Evidence, author uint64) error {
 	if in.TargetType == TargetUser {
 		return nil
@@ -244,7 +257,7 @@ func (s *Service) maybeAutoHide(ctx context.Context, in ReportInput, ev Evidence
 	if u, err := s.Users.GetByID(ctx, author); err == nil && u.Role.AtLeast(user.RoleModerator) {
 		return nil
 	}
-	n, err := s.Store.CountOpen(ctx, in.TargetType, in.TargetID)
+	n, err := s.Store.CountTrustedOpen(ctx, in.TargetType, in.TargetID, trustedReporterAge)
 	if err != nil || n < s.AutoHide {
 		return err
 	}
@@ -323,6 +336,20 @@ func (s *Service) Mute(ctx context.Context, actor auth.Identity, userID uint64, 
 	}
 	s.Live.Mute(u.ID, until)
 	return s.log(ctx, actor, Action{Action: ActMute, TargetUserID: u.ID, TargetName: u.Profile.Name, Detail: d.String()})
+}
+
+// Unmute lifts a mute early, for a mute given by mistake or one that has
+// done its job. It follows the same role ladder as Mute.
+func (s *Service) Unmute(ctx context.Context, actor auth.Identity, userID uint64) error {
+	u, err := s.target(ctx, actor, userID)
+	if err != nil {
+		return err
+	}
+	if err := s.Users.SetMute(ctx, u.ID, nil); err != nil {
+		return err
+	}
+	s.Live.Unmute(u.ID)
+	return s.log(ctx, actor, Action{Action: ActUnmute, TargetUserID: u.ID, TargetName: u.Profile.Name})
 }
 
 // Ban blocks the account (d == 0 is permanent), revokes its sessions, and
@@ -505,8 +532,6 @@ func (s *Service) UserMessages(ctx context.Context, userID uint64, limit int) ([
 // Helpers
 // ---------------------------------------------------------------------------
 
-// target loads the user an action is about and enforces the role ladder:
-// nobody moderates themselves or anyone of equal or higher rank.
 // mayActOn applies the role ladder to content: the actor must outrank its
 // author. Content whose author's account is gone is fair game.
 func (s *Service) mayActOn(ctx context.Context, actor auth.Identity, author uint64) error {
@@ -517,6 +542,8 @@ func (s *Service) mayActOn(ctx context.Context, actor auth.Identity, author uint
 	return err
 }
 
+// target loads the user an action is about and enforces the role ladder:
+// nobody moderates themselves or anyone of equal or higher rank.
 func (s *Service) target(ctx context.Context, actor auth.Identity, userID uint64) (user.User, error) {
 	if userID == actor.UserID {
 		return user.User{}, ErrSelf
@@ -549,12 +576,12 @@ func (s *Service) log(ctx context.Context, actor auth.Identity, a Action) error 
 
 func evidenceMessage(m message.Message) EvidenceMessage {
 	return EvidenceMessage{ID: m.ID, RoomID: m.RoomID, RecipientID: m.RecipientID, SenderID: m.SenderID,
-		SenderName: m.SenderName, Body: m.Body, MediaID: m.MediaID}
+		SenderName: m.SenderName, Body: m.Body, MediaID: m.MediaID, ViewOnce: m.ViewOnce}
 }
 
 func toMessage(e EvidenceMessage) message.Message {
 	return message.Message{ID: e.ID, RoomID: e.RoomID, RecipientID: e.RecipientID, SenderID: e.SenderID,
-		SenderName: e.SenderName, Body: e.Body, MediaID: e.MediaID}
+		SenderName: e.SenderName, Body: e.Body, MediaID: e.MediaID, ViewOnce: e.ViewOnce}
 }
 
 func ptr[T any](v T) *T { return &v }

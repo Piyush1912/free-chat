@@ -1,0 +1,19 @@
+time=2026-11-19T14:17:23.177+05:30 level=INFO msg="crowd signed up" people=1000
+pass   1000 people  ramp 20s     connects 1000 (+0 failed)  dropped 0  lines 12755 lost 0 slow 0  failed 0.00%  trip p50 22.0ms p99 49.7ms  frames/s 39916
+time=2026-11-19T14:23:13.108+05:30 level=INFO msg="crowd signed up" people=1000
+pass   2000 people  ramp 40s     connects 2000 (+0 failed)  dropped 0  lines 13555 lost 0 slow 0  failed 0.00%  trip p50 22.8ms p99 50.8ms  frames/s 80432
+time=2026-11-19T14:29:32.679+05:30 level=INFO msg="crowd signed up" people=2000
+pass   4000 people  ramp 1m20s   connects 4000 (+0 failed)  dropped 0  lines 15155 lost 0 slow 0  failed 0.00%  trip p50 23.1ms p99 79.0ms  frames/s 162865
+time=2026-11-19T14:36:53.374+05:30 level=INFO msg="crowd signed up" people=4000
+time=2026-11-19T14:38:51.033+05:30 level=WARN msg="first failed connect" people=8000 err="read tcp [::1]:64382->[::1]:53032: i/o timeout"
+FAIL   8000 people  ramp 2m40s   connects 5199 (+2801 failed)  dropped 0  lines 18355 lost 0 slow 0  failed 10.63%  trip p50 796.1ms p99 932.4ms  frames/s 211004
+time=2026-11-19T14:46:47.957+05:30 level=WARN msg="first failed connect" people=6000 err="read tcp [::1]:56070->[::1]:53032: i/o timeout"
+FAIL   6000 people  ramp 2m0s    connects 5160 (+840 failed)  dropped 0  lines 16755 lost 0 slow 0  failed 3.69%  trip p50 777.4ms p99 992.1ms  frames/s 210266
+time=2026-11-19T14:53:59.714+05:30 level=WARN msg="first failed connect" people=5000 err="read tcp [::1]:61907->[::1]:53032: i/o timeout"
+FAIL   5000 people  ramp 1m41s   connects 4784 (+216 failed)  dropped 4782  lines 9613 lost 491 slow 619  failed 41.80%  trip p50 703.7ms p99 17409.2ms  frames/s 114087
+pass   4500 people  ramp 1m30s   connects 4500 (+0 failed)  dropped 0  lines 15555 lost 0 slow 0  failed 0.00%  trip p50 28.7ms p99 861.0ms  frames/s 183702
+pass   4700 people  ramp 1m34s   connects 4700 (+0 failed)  dropped 0  lines 15722 lost 0 slow 0  failed 0.00%  trip p50 752.9ms p99 915.4ms  frames/s 191902
+pass   4800 people  ramp 1m36s   connects 4800 (+0 failed)  dropped 0  lines 15800 lost 0 slow 0  failed 0.00%  trip p50 557.2ms p99 857.6ms  frames/s 195599
+pass   4900 people  ramp 1m38s   connects 4900 (+0 failed)  dropped 0  lines 15878 lost 0 slow 0  failed 0.00%  trip p50 485.3ms p99 1292.1ms  frames/s 199889
+
+Capacity: 4900 people held for 5m0s with under 1.0% of requests failing (5000 failed)

@@ -12,6 +12,8 @@ type Message struct {
 	SenderName  string
 	Body        string
 	MediaID     uint64
+	// ViewOnce: each viewer may open the image one time.
+	ViewOnce bool
 }
 
 func NewRoom(id, room, sender uint64, senderName, body string, mediaID uint64) Message {

@@ -8,8 +8,19 @@ import (
 	"image/gif"
 	"image/jpeg"
 	"image/png"
+	"os"
+	"path/filepath"
 	"testing"
 )
+
+func readTestdata(t *testing.T, name string) []byte {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("testdata", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}
 
 func encodePNG(t *testing.T, w, h int) []byte {
 	t.Helper()
@@ -91,6 +102,9 @@ func TestProcessRejects(t *testing.T) {
 		{"empty", nil, ErrInvalidType},
 		// Tiny file, huge declared canvas: rejected from the header alone.
 		{"decompression bomb", encodePNG(t, 13_000, 1), ErrTooLarge},
+		// Each gets its own message: the general one lists WebP as allowed.
+		{"iPhone HEIC photo", readTestdata(t, "photo.heic"), ErrHEIC},
+		{"moving WebP", readTestdata(t, "animated.webp"), ErrAnimatedWebP},
 	}
 	for _, tt := range tests {
 		if _, err := Process(tt.raw); !errors.Is(err, tt.want) {
@@ -108,6 +122,87 @@ func TestRejectsDeepPixelBombs(t *testing.T) {
 	}
 	if _, err := Process(buf.Bytes()); !errors.Is(err, ErrTooLarge) {
 		t.Fatalf("got %v, want ErrTooLarge (%d bytes on disk)", err, buf.Len())
+	}
+}
+
+// A progressive JPEG keeps every DCT coefficient until its last scan: a
+// 486 KB colour 6320x6320 file took 825 MB to decode. Its header alone
+// must refuse it. The test file's start-of-frame is rewritten to claim
+// that size; nothing past the header is read.
+func TestRejectsProgressiveJPEGBombs(t *testing.T) {
+	raw := readTestdata(t, "progressive.jpg")
+	frame, ok := jpegFrameOf(raw)
+	if !ok || !frame.progressive || len(frame.sampling) != 3 {
+		t.Fatalf("jpegFrameOf(progressive.jpg) = %+v, %v", frame, ok)
+	}
+	if _, err := Process(raw); err != nil {
+		t.Fatalf("the small original must still be accepted: %v", err)
+	}
+	bomb := withJPEGSize(t, raw, 6320, 6320)
+	if _, err := Process(bomb); !errors.Is(err, ErrTooLarge) {
+		t.Fatalf("got %v, want ErrTooLarge", err)
+	}
+}
+
+// withJPEGSize returns a copy of raw whose start-of-frame header claims
+// w x h.
+func withJPEGSize(t *testing.T, raw []byte, w, h int) []byte {
+	t.Helper()
+	out := bytes.Clone(raw)
+	for pos := 2; pos+9 < len(out); pos++ {
+		if out[pos] == 0xFF && (out[pos+1] == 0xC0 || out[pos+1] == 0xC2) {
+			out[pos+5], out[pos+6] = byte(h>>8), byte(h)
+			out[pos+7], out[pos+8] = byte(w>>8), byte(w)
+			return out
+		}
+	}
+	t.Fatal("no start-of-frame header")
+	return nil
+}
+
+func TestDecodedBytesCountsProgressiveCoefficients(t *testing.T) {
+	cfg := image.Config{ColorModel: color.YCbCrModel, Width: 4000, Height: 3000}
+	baseline := decodedBytes(cfg, "jpeg", grayJPEG(t, 8, 8))
+	progressive := decodedBytes(cfg, "jpeg", withJPEGSize(t, readTestdata(t, "progressive.jpg"), 4000, 3000))
+	if baseline != 36_000_000 {
+		t.Errorf("baseline = %d, want 3 bytes a pixel", baseline)
+	}
+	// 4:2:0 chroma: 1.5 coefficients a pixel, 4 bytes each, on top.
+	if perPixel := float64(progressive) / 12e6; perPixel < 8.9 || perPixel > 9.2 {
+		t.Errorf("progressive = %.2f bytes a pixel, want about 9", perPixel)
+	}
+}
+
+func TestBoxFactor(t *testing.T) {
+	tests := []struct{ w, h, want int }{
+		{1280, 960, 1}, {2559, 100, 1}, {2560, 1920, 2}, {4000, 3000, 2},
+		{3000, 4000, 2}, {6320, 6320, 4}, {12_000, 3000, 8},
+	}
+	for _, tt := range tests {
+		if got := boxFactor(tt.w, tt.h, fullMax); got != tt.want {
+			t.Errorf("boxFactor(%d, %d) = %d, want %d", tt.w, tt.h, got, tt.want)
+		}
+	}
+}
+
+// Every output pixel is the rounded mean of its 2x2 block, per channel.
+func TestShrinkByBoxAverages(t *testing.T) {
+	src := image.NewRGBA(image.Rect(0, 0, 2*fullMax, 2))
+	for i := range src.Pix {
+		src.Pix[i] = uint8(i % 7 * 40)
+	}
+	got, ok := shrinkByBox(src, fullMax).(*image.RGBA)
+	if !ok || got.Bounds().Dx() != fullMax || got.Bounds().Dy() != 1 {
+		t.Fatalf("shrinkByBox gave %T %v", got, got.Bounds())
+	}
+	for x := range fullMax {
+		for c := range 4 {
+			at := func(px, py int) int { return int(src.Pix[src.PixOffset(px, py)+c]) }
+			want := (at(2*x, 0) + at(2*x+1, 0) + at(2*x, 1) + at(2*x+1, 1) + 2) / 4
+			if g := int(got.Pix[4*x+c]); g != want {
+				t.Fatalf("pixel %d channel %d = %d, want %d", x, c, g, want)
+			}
+		}
 	}
 }
 
@@ -164,5 +259,68 @@ func TestGIFFramesRefusesBombsBeforeDecoding(t *testing.T) {
 	}
 	if _, _, ok := gifFrames([]byte("GIF89a")); ok {
 		t.Error("truncated header accepted")
+	}
+}
+
+// quadrantsJPEG is 32x16 with red, green / blue, white quadrants, carrying
+// a little-endian EXIF block whose only tag is the orientation.
+func quadrantsJPEG(t *testing.T, orientation byte) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, 32, 16))
+	quad := []color.RGBA{{255, 0, 0, 255}, {0, 255, 0, 255}, {0, 0, 255, 255}, {255, 255, 255, 255}}
+	for y := range 16 {
+		for x := range 32 {
+			img.SetRGBA(x, y, quad[y/8*2+x/16])
+		}
+	}
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: 95}); err != nil {
+		t.Fatal(err)
+	}
+	tiff := []byte{'I', 'I', 42, 0, 8, 0, 0, 0, 1, 0, 0x12, 0x01, 3, 0, 1, 0, 0, 0, orientation, 0, 0, 0, 0, 0, 0, 0}
+	seg := append([]byte("Exif\x00\x00"), tiff...)
+	app1 := append([]byte{0xFF, 0xE1, 0, byte(len(seg) + 2)}, seg...)
+	return append(append(append([]byte{}, buf.Bytes()[:2]...), app1...), buf.Bytes()[2:]...)
+}
+
+// A phone held upright saves a sideways picture plus a tag saying how to
+// turn it; the stored copy must already be turned, as the tag is dropped.
+func TestProcessAppliesEXIFOrientation(t *testing.T) {
+	red, green, blue, white := color.RGBA{255, 0, 0, 255}, color.RGBA{0, 255, 0, 255}, color.RGBA{0, 0, 255, 255}, color.RGBA{255, 255, 255, 255}
+	for _, tc := range []struct {
+		orientation byte
+		w, h        int
+		topLeft     color.RGBA
+	}{
+		{1, 32, 16, red}, {2, 32, 16, green}, {3, 32, 16, white}, {4, 32, 16, blue},
+		{5, 16, 32, red}, {6, 16, 32, blue}, {7, 16, 32, white}, {8, 16, 32, green},
+	} {
+		p, err := Process(quadrantsJPEG(t, tc.orientation))
+		if err != nil {
+			t.Fatal(err)
+		}
+		img, err := jpeg.Decode(bytes.NewReader(p.Full))
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, g, b, _ := img.At(2, 2).RGBA()
+		got := color.RGBA{uint8(r >> 8), uint8(g >> 8), uint8(b >> 8), 255}
+		near := func(a, b uint8) bool { return a/128 == b/128 }
+		if p.Width != tc.w || p.Height != tc.h || !near(got.R, tc.topLeft.R) || !near(got.G, tc.topLeft.G) || !near(got.B, tc.topLeft.B) {
+			t.Errorf("orientation %d: %dx%d top-left %v, want %dx%d %v", tc.orientation, p.Width, p.Height, got, tc.w, tc.h, tc.topLeft)
+		}
+	}
+}
+
+func TestEXIFOrientationIgnoresDamage(t *testing.T) {
+	good := quadrantsJPEG(t, 6)
+	for name, raw := range map[string][]byte{
+		"no EXIF":        encodePNG(t, 4, 4),
+		"cut in the tag": good[:30],
+		"bad value":      quadrantsJPEG(t, 9),
+	} {
+		if got := exifOrientation(raw); got != 1 {
+			t.Errorf("%s: orientation %d, want 1", name, got)
+		}
 	}
 }

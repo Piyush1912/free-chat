@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/v3danth/free-chat/internal/apperr"
+	"github.com/v3danth/free-chat/internal/text"
 )
 
 type Kind string
@@ -88,13 +89,19 @@ type User struct {
 	BannedUntil  *time.Time
 	MutedUntil   *time.Time
 	IPHash       []byte
+	// TermsVersion is the terms of use the user last agreed to; "" if none.
+	TermsVersion string
 	LastSeenAt   time.Time
 	CreatedAt    time.Time
 }
 
+// TermsVersion is the current terms of use (web/terms.html). Change it
+// when the terms change, so everyone is asked to agree again.
+const TermsVersion = "2026-11-19"
+
 func (u User) BannedAt(now time.Time) bool { return u.BannedUntil != nil && now.Before(*u.BannedUntil) }
 
-// Limits mirror the column sizes in migrations/001_schema.sql.
+// Limits mirror the column sizes in schema.sql.
 const (
 	minAge      = 18
 	maxAge      = 99
@@ -128,22 +135,55 @@ var (
 // ParseName validates a display name; collapses runs of spaces first.
 func ParseName(raw string) (string, error) {
 	name := strings.Join(strings.Fields(raw), " ")
-	if n := utf8.RuneCountInString(name); n < 2 || n > maxName || !namePattern.MatchString(name) {
+	if n := utf8.RuneCountInString(name); n < 2 || n > maxName || !namePattern.MatchString(name) || hasStackedMarks(name) {
 		return "", errName
 	}
-	folded := strings.Map(func(r rune) rune {
-		if unicode.IsLetter(r) {
-			return unicode.ToLower(r)
-		}
-		return -1
-	}, name)
-	for _, word := range reserved {
-		if strings.Contains(folded, word) {
-			return "", errReserved
-		}
+	if isReserved(name) {
+		return "", errReserved
 	}
 	return name, nil
 }
+
+// maxMarks caps the combining marks on one letter. Real names need at most
+// three (a Hindi letter with a dot, a vowel sign and a nasal mark); more
+// only pile up into tall smears that cover other people's lines.
+const maxMarks = 3
+
+func hasStackedMarks(name string) bool {
+	marks := 0
+	for _, r := range name {
+		if !unicode.IsMark(r) {
+			marks = 0
+			continue
+		}
+		if marks++; marks > maxMarks {
+			return true
+		}
+	}
+	return false
+}
+
+// isReserved reports whether name spells a staff word, compared by
+// skeleton so look-alikes such as "\u0430dmin" (Cyrillic a), "\uff41dmin"
+// (full-width a), "adm\u0301in" or "adm1n" count too.
+func isReserved(name string) bool {
+	letters := strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) {
+			return r
+		}
+		return -1
+	}, string(text.AppendSkeleton(nil, name)))
+	for _, word := range reserved {
+		if strings.Contains(letters, word) {
+			return true
+		}
+	}
+	return false
+}
+
+// NameKey is the form in which two names are the same name: case and
+// accents ignored, as the users table compares them (see text.Fold).
+func NameKey(name string) string { return text.Fold(name) }
 
 func ParseGender(s string) (Gender, error) {
 	switch g := Gender(s); g {
@@ -174,8 +214,10 @@ func ParseTags(raw []string) ([]string, error) {
 	return tags, nil
 }
 
+// ParseAbout drops control and invisible format characters (see
+// text.Clean), so a card cannot reorder or hide its own text.
 func ParseAbout(s string) (string, error) {
-	about := strings.TrimSpace(s)
+	about := strings.TrimSpace(text.Clean(s))
 	if utf8.RuneCountInString(about) > maxAbout {
 		return "", errAbout
 	}

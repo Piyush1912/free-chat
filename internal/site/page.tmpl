@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{.Title}}</title>
+<meta name="description" content="{{.Description}}">
+<meta name="theme-color" content="#0E0F13">
+<link rel="canonical" href="{{.Canonical}}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Drift">
+<meta property="og:title" content="{{.Title}}">
+<meta property="og:description" content="{{.Description}}">
+<meta name="twitter:card" content="summary">
+<link rel="stylesheet" href="/style.css">
+<script type="application/ld+json">{{.JSONLD}}</script>
+</head>
+<body>
+<div class="doc-page">
+<header class="topbar"><a class="brand" href="/">Drift<b>.</b></a><div class="right"><a class="btn sm primary" href="/">Walk in</a></div></header>
+<main class="doc">
+<h1>{{.H1}}</h1>
+{{if .Lede}}<p class="lede">{{.Lede}}</p>{{end}}
+{{if .Legal}}<p class="fine">Last updated {{.Updated}}</p>{{end}}
+{{range .Sections}}<section>
+<h2>{{.H2}}</h2>
+{{range .Body}}<p>{{.}}</p>
+{{end}}{{if .Items}}<ul>{{range .Items}}<li>{{.}}</li>{{end}}</ul>{{end}}
+</section>
+{{end}}
+{{if .FAQ}}<section class="faq">
+<h2>Questions</h2>
+{{range .FAQ}}<details><summary>{{.Q}}</summary><p>{{.A}}</p></details>
+{{end}}</section>{{end}}
+{{if not .Legal}}<p class="doc-cta"><a class="btn primary" href="/">Make a card and walk in</a></p>{{end}}
+</main>
+<footer class="doc-foot">
+<nav aria-label="More about Drift">{{range .Landing}}<a href="{{.Path}}">{{.Nav}}</a>{{end}}</nav>
+<nav aria-label="Legal"><a href="/terms">Terms of use</a><a href="/privacy">Privacy policy</a></nav>
+<p class="fine">Drift is for adults 18 and over.</p>
+</footer>
+</div>
+</body>
+</html>

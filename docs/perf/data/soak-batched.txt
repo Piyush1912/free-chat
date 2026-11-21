@@ -1,0 +1,17 @@
+time=2026-11-19T22:48:17.914+05:30 level=INFO msg="crowd signed up" people=5000
+pass   5000 people  ramp 1m40s   connects 5000 (+0 failed)  dropped 0  lines 15956 lost 0 slow 0  failed 0.00%  trip p50 47.3ms p99 131.4ms  frames/s 204970
+time=2026-11-19T22:56:09.876+05:30 level=INFO msg="crowd signed up" people=5000
+time=2026-11-19T22:59:16.633+05:30 level=WARN msg="first failed connect" people=10000 err="read tcp [::1]:65393->[::1]:53032: i/o timeout"
+FAIL  10000 people  ramp 3m20s   connects 9045 (+955 failed)  dropped 0  lines 19955 lost 0 slow 0  failed 3.19%  trip p50 82.6ms p99 1262.6ms  frames/s 374761
+pass   7500 people  ramp 2m30s   connects 7500 (+0 failed)  dropped 0  lines 17955 lost 0 slow 0  failed 0.00%  trip p50 53.3ms p99 343.4ms  frames/s 310719
+time=2026-11-19T23:15:35.401+05:30 level=WARN msg="first failed connect" people=8700 err="read tcp [::1]:50229->[::1]:53032: i/o timeout"
+pass   8700 people  ramp 2m54s   connects 8638 (+62 failed)  dropped 0  lines 18922 lost 0 slow 0  failed 0.22%  trip p50 66.5ms p99 914.4ms  frames/s 358045
+time=2026-11-19T23:23:35.043+05:30 level=WARN msg="first failed connect" people=9300 err="read tcp [::1]:58877->[::1]:53032: i/o timeout"
+FAIL   9300 people  ramp 3m6s    connects 8185 (+1115 failed)  dropped 0  lines 19400 lost 0 slow 0  failed 3.89%  trip p50 80.1ms p99 1430.8ms  frames/s 336182
+time=2026-11-19T23:32:02.315+05:30 level=WARN msg="first failed connect" people=9000 err="read tcp [::1]:53753->[::1]:53032: i/o timeout"
+FAIL   9000 people  ramp 3m0s    connects 8532 (+468 failed)  dropped 0  lines 19155 lost 0 slow 103  failed 2.03%  trip p50 70.2ms p99 3897.3ms  frames/s 352365
+pass   8800 people  ramp 2m56s   connects 8800 (+0 failed)  dropped 0  lines 19000 lost 0 slow 0  failed 0.00%  trip p50 63.4ms p99 876.9ms  frames/s 365699
+time=2026-11-19T23:48:50.662+05:30 level=WARN msg="first failed connect" people=8900 err="read tcp [::1]:56279->[::1]:53032: i/o timeout"
+pass   8900 people  ramp 2m58s   connects 8857 (+43 failed)  dropped 0  lines 19078 lost 0 slow 0  failed 0.15%  trip p50 63.5ms p99 839.3ms  frames/s 367957
+
+Capacity: 8900 people held for 5m0s with under 1.0% of requests failing (9000 failed)

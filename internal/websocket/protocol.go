@@ -10,6 +10,7 @@ import (
 	"github.com/v3danth/free-chat/internal/apperr"
 	"github.com/v3danth/free-chat/internal/id"
 	"github.com/v3danth/free-chat/internal/media"
+	"github.com/v3danth/free-chat/internal/mediapath"
 	"github.com/v3danth/free-chat/internal/message"
 	"github.com/v3danth/free-chat/internal/user"
 )
@@ -25,6 +26,8 @@ type inbound struct {
 	UserID  uint64 `json:"user_id"`
 	Content string `json:"content"`
 	MediaID uint64 `json:"media_id"`
+	// ViewOnce lets each viewer open the image one time.
+	ViewOnce bool `json:"view_once"`
 	// Confirm sends a message the word filter flagged, after the sender
 	// was asked whether they meant it.
 	Confirm bool `json:"confirm"`
@@ -40,12 +43,14 @@ type (
 		room    uint64
 		content string
 		mediaID uint64
+		once    bool
 		confirm bool
 	}
 	dmCmd struct {
 		to      uint64
 		content string
 		mediaID uint64
+		once    bool
 		confirm bool
 	}
 	blockCmd    struct{ user uint64 }
@@ -78,6 +83,7 @@ var (
 	errEmpty   = apperr.New(apperr.Invalid, "message text or an image is required")
 	errUnknown = apperr.New(apperr.Invalid, "unknown message type")
 	errNoText  = apperr.New(apperr.Invalid, "a letter needs words")
+	errOnce    = apperr.New(apperr.Invalid, "view once needs a photo")
 )
 
 func parseCommand(raw []byte) (command, error) {
@@ -86,6 +92,9 @@ func parseCommand(raw []byte) (command, error) {
 		return nil, errFrame
 	}
 	hasBody := strings.TrimSpace(in.Content) != "" || in.MediaID != 0
+	if in.ViewOnce && in.MediaID == 0 {
+		return nil, errOnce
+	}
 
 	switch in.Type {
 	case "join", "leave":
@@ -103,7 +112,7 @@ func parseCommand(raw []byte) (command, error) {
 		case !hasBody:
 			return nil, errEmpty
 		}
-		return roomSendCmd{room: in.RoomID, content: in.Content, mediaID: in.MediaID, confirm: in.Confirm}, nil
+		return roomSendCmd{room: in.RoomID, content: in.Content, mediaID: in.MediaID, once: in.ViewOnce, confirm: in.Confirm}, nil
 	case "dm":
 		switch {
 		case in.To == 0:
@@ -111,7 +120,7 @@ func parseCommand(raw []byte) (command, error) {
 		case !hasBody:
 			return nil, errEmpty
 		}
-		return dmCmd{to: in.To, content: in.Content, mediaID: in.MediaID, confirm: in.Confirm}, nil
+		return dmCmd{to: in.To, content: in.Content, mediaID: in.MediaID, once: in.ViewOnce, confirm: in.Confirm}, nil
 	case "letter":
 		switch {
 		case in.To == 0:
@@ -143,16 +152,24 @@ var personCommands = map[string]func(uint64) command{
 // Outbound boundary: domain values → wire frames.
 // ---------------------------------------------------------------------------
 
+// imageView names an image for whoever its ticket admits. A view-once
+// image has no thumbnail: the chat shows a sealed bubble instead. MediaID
+// lets a viewer report the photo itself; it opens nothing without the
+// ticket, so it is safe to send.
 type imageView struct {
+	MediaID  uint64 `json:"media_id"`
 	URL      string `json:"url"`
-	ThumbURL string `json:"thumb_url"`
+	ThumbURL string `json:"thumb_url,omitempty"`
+	Once     bool   `json:"once,omitempty"`
+	Animated bool   `json:"animated,omitempty"`
 }
 
-func imageOf(a media.Attachment) *imageView {
-	if a.ID == 0 {
-		return nil
+func imageOf(a media.Attachment, ticket string, once bool) *imageView {
+	v := &imageView{MediaID: a.ID, URL: mediapath.TicketURL(ticket, mediapath.Full), Once: once, Animated: a.Animated}
+	if !once {
+		v.ThumbURL = mediapath.TicketURL(ticket, mediapath.Thumb)
 	}
-	return &imageView{URL: a.Full, ThumbURL: a.Thumb}
+	return v
 }
 
 type chatEvent struct {
@@ -211,6 +228,10 @@ type doorView struct {
 	ladderView
 	// Peer carries their photo once both are close, as closer does.
 	Peer *user.Revealed `json:"peer,omitempty"`
+	// Away: they dropped off and their chat waits for them (RejoinGrace).
+	// Card is theirs, since they are missing from the online list.
+	Away bool            `json:"away,omitempty"`
+	Card json.RawMessage `json:"card,omitempty"`
 }
 
 type knockView struct {
@@ -236,7 +257,8 @@ type closerEvent struct {
 	Peer *user.Revealed `json:"peer,omitempty"`
 }
 
-// doorClosedEvent ends a door that never opened: Reason is "declined".
+// doorClosedEvent ends a door. Reason is "declined" for a knock turned
+// down, or "left" when the other person did not come back in time.
 type doorClosedEvent struct {
 	Type   string `json:"type"`
 	With   uint64 `json:"with"`
@@ -282,6 +304,15 @@ type doorEvent struct {
 	With user.Revealed `json:"with"`
 }
 
+// viewedEvent tells a sender (and the viewer's other tabs) that a
+// view-once image was opened; as "captured", that the viewer may have
+// taken a screenshot of an image.
+type viewedEvent struct {
+	Type      string `json:"type"`
+	MessageID uint64 `json:"id"`
+	By        uint64 `json:"by"`
+}
+
 type removedEvent struct {
 	Type      string `json:"type"`
 	MessageID uint64 `json:"message_id"`
@@ -309,9 +340,10 @@ var codeByKind = map[apperr.Kind]string{
 	apperr.TooLarge:     "TOO_LARGE",
 	apperr.Unsupported:  "UNSUPPORTED",
 	apperr.RateLimited:  "RATE_LIMITED",
+	apperr.Gone:         "GONE",
 }
 
-func roomEvent(m message.Message, att media.Attachment, filtered bool) chatEvent {
+func roomEvent(m message.Message, img *imageView, filtered bool) chatEvent {
 	return chatEvent{
 		Type:      "chat",
 		ID:        m.ID,
@@ -319,29 +351,21 @@ func roomEvent(m message.Message, att media.Attachment, filtered bool) chatEvent
 		SenderID:  m.SenderID,
 		Name:      m.SenderName,
 		Content:   m.Body,
-		Image:     imageOf(att),
+		Image:     img,
 		Timestamp: id.Time(m.ID).Unix(),
 		Filtered:  filtered,
 		mediaID:   m.MediaID,
 	}
 }
 
-func entryEvent(e message.Entry) chatEvent {
-	var att media.Attachment
-	if e.MediaKey != "" {
-		att = media.AttachmentOf(e.MediaID, e.MediaKey)
-	}
-	return roomEvent(e.Message, att, false)
-}
-
-func directEvent(m message.Message, att media.Attachment, knock, filtered bool) dmEvent {
+func directEvent(m message.Message, img *imageView, knock, filtered bool) dmEvent {
 	return dmEvent{
 		Type:      "dm",
 		ID:        m.ID,
 		From:      m.SenderID,
 		To:        m.RecipientID,
 		Content:   m.Body,
-		Image:     imageOf(att),
+		Image:     img,
 		Timestamp: id.Time(m.ID).Unix(),
 		Knock:     knock,
 		Filtered:  filtered,

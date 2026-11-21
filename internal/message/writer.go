@@ -20,6 +20,11 @@ type batchInserter interface {
 // MySQL: messages are queued and written in batches of up to 100 every
 // 20ms, one round trip and one commit per batch. The trade-off is that a
 // crash can lose the last batch window of the log.
+//
+// Measured on a laptop against a fully durable local MySQL
+// (innodb_flush_log_at_trx_commit=1, sync_binlog=1): 54,000 messages a
+// second, 1.8 ms a batch. The per-person rate limit caps 1,000 people at
+// 500 a second, so a longer window or weaker durability would buy nothing.
 type Writer struct {
 	repo  batchInserter
 	in    chan Message

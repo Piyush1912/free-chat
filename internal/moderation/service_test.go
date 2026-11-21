@@ -18,6 +18,7 @@ import (
 // --- fakes ---
 
 type memStore struct {
+	users   *usertest.Memory // who reported, for CountTrustedOpen
 	words   []Word
 	reports []Report
 	actions []Action
@@ -78,6 +79,19 @@ func (m *memStore) CountOpen(_ context.Context, t TargetType, id uint64) (int, e
 	n := 0
 	for _, r := range m.reports {
 		if r.TargetType == t && r.TargetID == id && r.Status == StatusOpen {
+			n++
+		}
+	}
+	return n, nil
+}
+func (m *memStore) CountTrustedOpen(ctx context.Context, t TargetType, id uint64, minAge time.Duration) (int, error) {
+	n := 0
+	for _, r := range m.reports {
+		if r.TargetType != t || r.TargetID != id || r.Status != StatusOpen || r.ReporterID == nil {
+			continue
+		}
+		u, err := m.users.GetByID(ctx, *r.ReporterID)
+		if err == nil && (u.Kind == user.KindMember || time.Since(u.CreatedAt) >= minAge) {
 			n++
 		}
 	}
@@ -179,6 +193,7 @@ func (m *memImages) Restore(_ context.Context, id uint64) (bool, error) {
 
 type liveLog struct {
 	kicked  []uint64
+	unmuted []uint64
 	removed []uint64
 	thanked []uint64
 	shared  map[[2]uint64]bool
@@ -186,6 +201,7 @@ type liveLog struct {
 
 func (l *liveLog) Kick(id uint64, _, _ string, _ time.Time) { l.kicked = append(l.kicked, id) }
 func (l *liveLog) Mute(uint64, time.Time)                   {}
+func (l *liveLog) Unmute(id uint64)                         { l.unmuted = append(l.unmuted, id) }
 func (l *liveLog) RemoveMessage(m message.Message)          { l.removed = append(l.removed, m.ID) }
 func (l *liveLog) RemoveMedia(uint64)                       {}
 func (l *liveLog) UpdateUser(user.User)                     {}
@@ -207,7 +223,7 @@ type fixture struct {
 func newFixture(t *testing.T) *fixture {
 	users := usertest.NewMemory()
 	f := &fixture{
-		store:  &memStore{ipBans: map[string]time.Time{}},
+		store:  &memStore{users: users, ipBans: map[string]time.Time{}},
 		msgs:   &memMessages{byID: map[uint64]message.Message{}, hidden: map[uint64]bool{}},
 		images: &memImages{byID: map[uint64]media.Media{}, hidden: map[uint64]bool{}, removed: map[uint64]bool{}},
 		live:   &liveLog{shared: map[[2]uint64]bool{}},
@@ -260,8 +276,8 @@ func TestReportVisibilityAndAutoHide(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
 	a := f.person(t, "a", user.KindGuest, user.RoleUser)
-	b := f.person(t, "b", user.KindGuest, user.RoleUser)
-	c := f.person(t, "c", user.KindGuest, user.RoleUser)
+	b := f.person(t, "b", user.KindMember, user.RoleUser)
+	c := f.person(t, "c", user.KindMember, user.RoleUser)
 	f.msgs.byID[10] = message.NewDirect(10, b.UserID, a.UserID, "a", "nasty dm", 0)
 	f.msgs.byID[11] = message.NewRoom(11, 1, a.UserID, "a", "spam", 0)
 
@@ -347,8 +363,8 @@ func TestImageReportsNeedVisibilityAndOnlyHide(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
 	owner := f.person(t, "owner", user.KindMember, user.RoleUser)
-	b := f.person(t, "b", user.KindGuest, user.RoleUser)
-	c := f.person(t, "c", user.KindGuest, user.RoleUser)
+	b := f.person(t, "b", user.KindMember, user.RoleUser)
+	c := f.person(t, "c", user.KindMember, user.RoleUser)
 	f.images.byID[5] = media.Media{ID: 5, OwnerID: owner.UserID, Key: "k5"}
 	report := func(who auth.Identity) error {
 		return f.svc.Report(ctx, who, ReportInput{TargetType: TargetMedia, TargetID: 5, Reason: "spam"})
@@ -392,8 +408,8 @@ func TestDismissRestoresAutoHiddenMessageButNotRemovedOnes(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
 	a := f.person(t, "a", user.KindGuest, user.RoleUser)
-	b := f.person(t, "b", user.KindGuest, user.RoleUser)
-	c := f.person(t, "c", user.KindGuest, user.RoleUser)
+	b := f.person(t, "b", user.KindMember, user.RoleUser)
+	c := f.person(t, "c", user.KindMember, user.RoleUser)
 	mod := f.person(t, "mod", user.KindMember, user.RoleModerator)
 	f.msgs.byID[11] = message.NewRoom(11, 1, a.UserID, "a", "fine actually", 0)
 	f.msgs.byID[12] = message.NewRoom(12, 1, a.UserID, "a", "really bad", 0)
@@ -437,8 +453,8 @@ func TestContentRemovalFollowsTheRoleLadder(t *testing.T) {
 	ctx := context.Background()
 	admin := f.person(t, "boss", user.KindMember, user.RoleAdmin)
 	mod := f.person(t, "mod1", user.KindMember, user.RoleModerator)
-	b := f.person(t, "b", user.KindGuest, user.RoleUser)
-	c := f.person(t, "c", user.KindGuest, user.RoleUser)
+	b := f.person(t, "b", user.KindMember, user.RoleUser)
+	c := f.person(t, "c", user.KindMember, user.RoleUser)
 	f.msgs.byID[30] = message.NewRoom(30, 1, admin.UserID, "boss", "admin note", 0)
 	f.images.byID[6] = media.Media{ID: 6, OwnerID: admin.UserID, Key: "k6"}
 
@@ -463,8 +479,8 @@ func TestRemovalThanksEveryoneWhoReported(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
 	a := f.person(t, "a", user.KindGuest, user.RoleUser)
-	b := f.person(t, "b", user.KindGuest, user.RoleUser)
-	c := f.person(t, "c", user.KindGuest, user.RoleUser)
+	b := f.person(t, "b", user.KindMember, user.RoleUser)
+	c := f.person(t, "c", user.KindMember, user.RoleUser)
 	mod := f.person(t, "mod", user.KindMember, user.RoleModerator)
 	f.msgs.byID[40] = message.NewRoom(40, 1, a.UserID, "a", "rude", 0)
 	for _, who := range []auth.Identity{b, c} {
@@ -478,5 +494,63 @@ func TestRemovalThanksEveryoneWhoReported(t *testing.T) {
 	}
 	if !slices.Equal(f.live.thanked, []uint64{b.UserID, c.UserID}) {
 		t.Fatalf("thanked %v, want both reporters", f.live.thanked)
+	}
+}
+
+// Fresh guests cost nothing to make, so three of them must not be able to
+// hide a message. Their reports still reach the queue.
+func TestFreshGuestReportsDoNotAutoHide(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	author := f.person(t, "author", user.KindGuest, user.RoleUser)
+	f.msgs.byID[50] = message.NewRoom(50, 1, author.UserID, "author", "fine", 0)
+	for _, name := range []string{"g1", "g2", "g3"} {
+		guest := f.person(t, name, user.KindGuest, user.RoleUser)
+		if err := f.svc.Report(ctx, guest, ReportInput{TargetType: TargetMessage, TargetID: 50, Reason: "spam"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if f.msgs.hidden[50] {
+		t.Fatal("fresh guests hid a message")
+	}
+	if len(f.store.reports) != 3 {
+		t.Fatalf("queue has %d reports, want all 3", len(f.store.reports))
+	}
+	member := f.person(t, "m1", user.KindMember, user.RoleUser)
+	member2 := f.person(t, "m2", user.KindMember, user.RoleUser)
+	for _, who := range []auth.Identity{member, member2} {
+		if err := f.svc.Report(ctx, who, ReportInput{TargetType: TargetMessage, TargetID: 50, Reason: "spam"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !f.msgs.hidden[50] {
+		t.Fatal("two member reports reach the threshold of 2")
+	}
+}
+
+func TestUnmuteLiftsAMuteAndFollowsTheLadder(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	mod := f.person(t, "mod1", user.KindMember, user.RoleModerator)
+	mod2 := f.person(t, "mod2", user.KindMember, user.RoleModerator)
+	guest := f.person(t, "guest", user.KindGuest, user.RoleUser)
+	if err := f.svc.Mute(ctx, mod, guest.UserID, 30*time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.Unmute(ctx, mod, guest.UserID); err != nil {
+		t.Fatal(err)
+	}
+	u, _ := f.users.GetByID(ctx, guest.UserID)
+	if u.MutedUntil != nil {
+		t.Fatalf("still muted until %v", u.MutedUntil)
+	}
+	if !slices.Equal(f.live.unmuted, []uint64{guest.UserID}) {
+		t.Fatalf("live unmute sent to %v", f.live.unmuted)
+	}
+	if last := f.store.actions[len(f.store.actions)-1]; last.Action != ActUnmute || last.ActorID != mod.UserID {
+		t.Fatalf("audit = %+v", last)
+	}
+	if err := f.svc.Unmute(ctx, mod, mod2.UserID); !errors.Is(err, ErrOutranked) {
+		t.Fatalf("mod unmuting a mod: %v", err)
 	}
 }

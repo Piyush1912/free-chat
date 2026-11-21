@@ -21,11 +21,14 @@ import (
 	"github.com/v3danth/free-chat/internal/id"
 	"github.com/v3danth/free-chat/internal/letters"
 	"github.com/v3danth/free-chat/internal/media"
+	"github.com/v3danth/free-chat/internal/mediaticket"
 	"github.com/v3danth/free-chat/internal/message"
 	"github.com/v3danth/free-chat/internal/ratelimit"
 	"github.com/v3danth/free-chat/internal/user"
 	"github.com/v3danth/free-chat/internal/user/usertest"
 )
+
+var testTickets = mediaticket.NewSigner(strings.Repeat("t", 32), time.Hour, time.Hour)
 
 // --- in-memory dependencies ---
 
@@ -121,21 +124,28 @@ type harness struct {
 }
 
 func newHarness(t *testing.T) *harness {
+	return newHarnessWithGrace(t, 0)
+}
+
+// newHarnessWithGrace sets RejoinGrace, so a test can watch a grace period
+// end without waiting the default.
+func newHarnessWithGrace(t *testing.T, grace time.Duration) *harness {
 	users := usertest.NewMemory()
 	words := filter.NewLive(filter.New(100, []filter.Rule{{Word: "darn", Action: filter.Mask}, {Word: "scam", Action: filter.Block}}))
 	writer := &memWriter{}
 	box := &memLetters{}
 	seed := message.NewRoom(1, 1, 999, "earlier", "before you came", 0)
 	hub := NewHub(Deps{
-		Writer: writer, IDs: &id.Generator{}, Media: ownImages{}, Users: users,
+		Writer: writer, IDs: &id.Generator{}, Media: ownImages{}, Users: users, Mutes: users,
 		Blocks:       &memBlocks{pairs: map[[2]uint64]bool{}},
 		Limiter:      ratelimit.New(ratelimit.Config{Rate: 50, Window: time.Minute}),
 		KnockLimiter: ratelimit.New(ratelimit.Config{Rate: 3, Window: time.Minute}),
 		Filter:       words, HistoryLimit: 20,
 		Letters: box, LetterDelay: time.Hour,
+		Tickets: testTickets, RejoinGrace: grace,
 	}, []message.Room{{ID: 1, Slug: "main", Name: "Main Room"}},
 		map[uint64][]message.Entry{1: {{Message: seed}}})
-	authSvc := auth.NewService(users, auth.NewTokens("secret-secret-secret-secret-secret"), noBans{}, hub, geo.None{}, words, "k")
+	authSvc := auth.NewService(users, auth.NewTokens("secret-secret-secret-secret-secret"), noBans{}, hub, geo.None{}, words, auth.Guards{}, "k")
 
 	mux := http.NewServeMux()
 	Routes(mux, hub, authSvc, users, httpx.NewIPResolver(false))
@@ -157,7 +167,7 @@ type peer struct {
 func (h *harness) join(name string) *peer {
 	h.t.Helper()
 	s, err := h.auth.CreateGuest(context.Background(), auth.GuestSignup{
-		Profile: user.Profile{Name: name, Gender: user.GenderOther, Age: 22},
+		Profile: user.Profile{Name: name, Gender: user.GenderOther, Age: 22}, Entry: auth.Entry{AcceptTerms: true},
 	})
 	if err != nil {
 		h.t.Fatal(err)
@@ -183,6 +193,7 @@ func (h *harness) joinMember(name string, settings user.Settings) *peer {
 	email := name + "@example.com"
 	u, err := h.auth.Register(ctx, auth.Registration{
 		Profile: user.Profile{Name: name, Gender: user.GenderFemale, Age: 25}, Email: email, Password: "password1",
+		Entry: auth.Entry{AcceptTerms: true},
 	})
 	if err != nil {
 		h.t.Fatal(err)
@@ -193,7 +204,7 @@ func (h *harness) joinMember(name string, settings user.Settings) *peer {
 	if err := h.users.UpdateSettings(ctx, u.ID, settings); err != nil {
 		h.t.Fatal(err)
 	}
-	s, err := h.auth.Login(ctx, auth.Credentials{Email: email, Password: "password1"})
+	s, err := h.auth.Login(ctx, auth.Credentials{Email: email, Password: "password1", AcceptTerms: true})
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -222,26 +233,33 @@ func (p *peer) send(frame map[string]any) {
 // expect skips frames until one of type typ arrives.
 func (p *peer) expect(typ string) map[string]any {
 	p.t.Helper()
-	if err := p.conn.SetReadDeadline(time.Now().Add(3 * time.Second)); err != nil {
-		p.t.Fatal(err)
-	}
 	for {
-		if len(p.pending) == 0 {
-			_, msg, err := p.conn.ReadMessage()
-			if err != nil {
-				p.t.Fatalf("waiting for %q: %v", typ, err)
-			}
-			p.pending = bytes.Split(msg, []byte{'\n'})
-		}
-		var f map[string]any
-		if err := json.Unmarshal(p.pending[0], &f); err != nil {
-			p.t.Fatalf("frame %q: %v", p.pending[0], err)
-		}
-		p.pending = p.pending[1:]
-		if f["type"] == typ {
+		if f := p.next(typ); f["type"] == typ {
 			return f
 		}
 	}
+}
+
+// next is the next frame, whatever its type; waitingFor names what the
+// test is waiting for if none comes.
+func (p *peer) next(waitingFor string) map[string]any {
+	p.t.Helper()
+	if len(p.pending) == 0 {
+		if err := p.conn.SetReadDeadline(time.Now().Add(3 * time.Second)); err != nil {
+			p.t.Fatal(err)
+		}
+		_, msg, err := p.conn.ReadMessage()
+		if err != nil {
+			p.t.Fatalf("waiting for %q: %v", waitingFor, err)
+		}
+		p.pending = bytes.Split(msg, []byte{'\n'})
+	}
+	var f map[string]any
+	if err := json.Unmarshal(p.pending[0], &f); err != nil {
+		p.t.Fatalf("frame %q: %v", p.pending[0], err)
+	}
+	p.pending = p.pending[1:]
+	return f
 }
 
 func (p *peer) expectError(code string) {
@@ -260,7 +278,7 @@ func TestGuestNameIsHeldOnlyWhileOnline(t *testing.T) {
 		t.Fatal("a connected guest's name must read as online, ignoring case")
 	}
 	if _, err := h.auth.CreateGuest(context.Background(), auth.GuestSignup{
-		Profile: user.Profile{Name: "asha", Gender: user.GenderOther, Age: 22},
+		Profile: user.Profile{Name: "asha", Gender: user.GenderOther, Age: 22}, Entry: auth.Entry{AcceptTerms: true},
 	}); !errors.Is(err, auth.ErrNameInUse) {
 		t.Fatalf("joining as someone online: want ErrNameInUse, got %v", err)
 	}
@@ -375,10 +393,7 @@ func TestModerationHooks(t *testing.T) {
 	h := newHarness(t)
 	asha := h.join("asha")
 	ravi := h.join("ravi")
-	for _, p := range []*peer{asha, ravi} {
-		p.send(map[string]any{"type": "join", "room_id": 1})
-		p.expect("history")
-	}
+	joinRoom(asha, ravi)
 
 	ravi.send(map[string]any{"type": "chat", "room_id": 1, "content": "spam spam"})
 	msgID := uint64(asha.expect("chat")["id"].(float64))
@@ -416,6 +431,15 @@ func TestHelloRestoresDoorsAfterReconnect(t *testing.T) {
 	d := doors[0].(map[string]any)
 	if uint64(d["with"].(float64)) != asha.id || d["open"] != false || d["knocked_by_me"] != true {
 		t.Fatalf("pending knock not reported: %v", d)
+	}
+}
+
+// joinRoom has each peer join room 1 and drains its history.
+func joinRoom(peers ...*peer) {
+	for _, p := range peers {
+		p.t.Helper()
+		p.send(map[string]any{"type": "join", "room_id": 1})
+		p.expect("history")
 	}
 }
 
@@ -492,9 +516,43 @@ func TestRevealLadderSharesPhotosOnlyWhenBothAsk(t *testing.T) {
 		t.Fatal("photos are shared once both asked")
 	}
 	ravi.send(map[string]any{"type": "dm", "to": asha.id, "media_id": ravi.id})
-	if dm := asha.expect("dm"); dm["image"] == nil {
+	dm := asha.expect("dm")
+	img, _ := dm["image"].(map[string]any)
+	if img == nil || img["thumb_url"] == nil {
 		t.Fatalf("photo once close = %v", dm)
 	}
+	if img["media_id"] != float64(ravi.id) {
+		t.Fatalf("the image must name its media id, so it can be reported: %v", img)
+	}
+	if tk := ticketOf(t, img["url"].(string)); !tk.Admits(asha.id) || !tk.Admits(ravi.id) || tk.Admits(asha.id+ravi.id) || tk.Once {
+		t.Fatalf("a private photo's ticket must admit the two of them only: %+v", tk)
+	}
+	if peerCard["photo_url"] != nil {
+		if tk := ticketOf(t, peerCard["photo_url"].(string)); !tk.Admits(ravi.id) || tk.Admits(asha.id) {
+			t.Fatalf("a revealed photo must open for its viewer only: %+v", tk)
+		}
+	}
+
+	ravi.expect("dm") // echo
+	ravi.send(map[string]any{"type": "dm", "to": asha.id, "media_id": ravi.id, "view_once": true})
+	once := asha.expect("dm")["image"].(map[string]any)
+	if once["once"] != true || once["thumb_url"] != nil || !ticketOf(t, once["url"].(string)).Once {
+		t.Fatalf("a view-once photo must be sealed, with no thumbnail: %v", once)
+	}
+}
+
+// ticketOf reads the ticket out of an image URL.
+func ticketOf(t *testing.T, url string) mediaticket.Ticket {
+	t.Helper()
+	parts := strings.Split(url, "/") // "", media, t, <ticket>, <variant>
+	if len(parts) != 5 || parts[2] != "t" {
+		t.Fatalf("not a ticket URL: %q", url)
+	}
+	tk, err := testTickets.Parse(parts[3], time.Now())
+	if err != nil {
+		t.Fatalf("ticket in %q: %v", url, err)
+	}
+	return tk
 }
 
 func TestTomorrowIsPassedOnInAnOpenChat(t *testing.T) {
@@ -634,5 +692,115 @@ func TestEditingSettingsKeepsTheCardAndTheOtherWayRound(t *testing.T) {
 	u, err := h.users.GetByID(context.Background(), ravi.id)
 	if err != nil || u.Settings.Aura != "sea" || u.Profile.About != "hi" {
 		t.Fatalf("stored: %+v, %v", u, err)
+	}
+}
+
+// The same line a fourth time in a row is not sent, and mutes the sender
+// for spamMute, saved so reconnecting does not lift it.
+func TestRepeatSpamMutes(t *testing.T) {
+	h := newHarness(t)
+	asha := h.join("asha")
+	ravi := h.join("ravi")
+	asha.expect("presence")
+	joinRoom(asha, ravi)
+	for i := range repeatLimit {
+		// Case and punctuation do not make a line new.
+		ravi.send(map[string]any{"type": "chat", "room_id": 1, "content": []string{"buy now", "Buy now!", "BUY NOW"}[i%3]})
+		asha.expect("chat")
+		ravi.expect("chat")
+	}
+	ravi.send(map[string]any{"type": "chat", "room_id": 1, "content": "buy now"})
+	if n := ravi.expect("notice"); n["code"] != "muted" || n["until"] == nil {
+		t.Fatalf("notice = %v", n)
+	}
+	ravi.expectError("FORBIDDEN")
+	ravi.send(map[string]any{"type": "chat", "room_id": 1, "content": "something else"})
+	ravi.expectError("FORBIDDEN")
+	u, err := h.users.GetByID(context.Background(), ravi.id)
+	if err != nil || u.MutedUntil == nil || time.Until(*u.MutedUntil) < spamMute-time.Minute {
+		t.Fatalf("saved mute = %v, %v", u.MutedUntil, err)
+	}
+}
+
+func TestRepeatRun(t *testing.T) {
+	t0 := time.Unix(1_800_000_000, 0)
+	r := repeatRun{}.next("a", t0).next("a", t0.Add(time.Minute))
+	if r.count != 2 {
+		t.Fatalf("count = %d, want 2", r.count)
+	}
+	if r.next("b", t0.Add(time.Minute)).count != 1 {
+		t.Error("a different line starts a new run")
+	}
+	if r.next("a", t0.Add(time.Minute+repeatWindow)).count != 1 {
+		t.Error("a line long after the last starts a new run")
+	}
+}
+
+// Other apps' names are hidden in the room and in private chats, until
+// both people choose to get closer.
+func TestAppNamesHiddenUntilClose(t *testing.T) {
+	h := newHarness(t)
+	ravi := h.join("ravi")
+	asha := h.join("asha")
+	ravi.expect("presence")
+	openDoor(ravi, asha)
+
+	ravi.send(map[string]any{"type": "dm", "to": asha.id, "content": "add my insta"})
+	if got := asha.expect("dm")["content"]; got != "add my [hidden]" {
+		t.Fatalf("before close: %v", got)
+	}
+	ravi.expect("dm")
+	ravi.send(map[string]any{"type": "closer", "user_id": asha.id})
+	asha.expect("closer")
+	ravi.expect("closer")
+	asha.send(map[string]any{"type": "closer", "user_id": ravi.id})
+	asha.expect("closer")
+	ravi.expect("closer")
+
+	ravi.send(map[string]any{"type": "dm", "to": asha.id, "content": "add my insta"})
+	if got := asha.expect("dm")["content"]; got != "add my insta" {
+		t.Fatalf("after close: %v", got)
+	}
+}
+
+// A signed-in request from someone online is answered from the hub's live
+// copy; once they leave, the table is read again.
+func TestResumeUsesTheLiveCopyWhileOnline(t *testing.T) {
+	h := newHarness(t)
+	asha := h.join("asha")
+	ctx := context.Background()
+	// Write the table behind the hub's back: only Resume's source can tell.
+	if err := h.users.UpdateCard(ctx, asha.id, nil, "written to the table", "", nil); err != nil {
+		t.Fatal(err)
+	}
+	u, err := h.auth.Resume(ctx, asha.token, auth.Origin{})
+	if err != nil || u.Profile.About == "written to the table" {
+		t.Fatalf("online: about = %q, %v; want the live copy", u.Profile.About, err)
+	}
+	if err := asha.conn.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for range 100 {
+		if _, online := h.hub.OnlineUser(asha.id); !online {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if u, err := h.auth.Resume(ctx, asha.token, auth.Origin{}); err != nil || u.Profile.About != "written to the table" {
+		t.Fatalf("offline: about = %q, %v; want the table's row", u.Profile.About, err)
+	}
+}
+
+// The capacity monitor's counts follow what happens.
+func TestCounts(t *testing.T) {
+	h := newHarness(t)
+	asha := h.join("asha")
+	h.join("ravi")
+	joinRoom(asha)
+	asha.send(map[string]any{"type": "chat", "room_id": 1, "content": "hi"})
+	asha.expect("chat")
+	c := h.hub.Counts()
+	if c.Online != 2 || c.Connects != 2 || c.Lines != 1 || c.SlowDrops != 0 || c.StoreDrops != 0 {
+		t.Fatalf("counts = %+v", c)
 	}
 }

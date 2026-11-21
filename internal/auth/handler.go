@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/mail"
 	"strings"
+	"time"
 
 	"github.com/v3danth/free-chat/internal/apperr"
 	"github.com/v3danth/free-chat/internal/httpx"
@@ -13,28 +14,47 @@ import (
 func Routes(mux *http.ServeMux, svc *Service, ipOf httpx.IPResolver) {
 	origin := func(r *http.Request) Origin { return Origin{IP: ipOf(r)} }
 
-	mux.Handle("POST /auth/guest", httpx.Endpoint(http.StatusCreated,
-		func(r *http.Request, in user.ProfileInput) (GuestSignup, error) {
-			p, err := in.Parse()
-			return GuestSignup{Profile: p, Origin: origin(r)}, err
-		},
-		svc.CreateGuest, toSessionView))
+	mux.HandleFunc("GET /auth/challenge", httpx.NoStore(func(w http.ResponseWriter, _ *http.Request) {
+		c, err := svc.Challenge(time.Now())
+		if err != nil {
+			httpx.Error(w, err)
+			return
+		}
+		httpx.JSON(w, http.StatusOK, c)
+	}))
 
-	mux.Handle("POST /auth/register", httpx.Endpoint(http.StatusCreated,
+	// Sign-in answers carry a token and the account's own details.
+	mux.Handle("POST /auth/guest", httpx.NoStore(httpx.Endpoint(http.StatusCreated,
+		func(r *http.Request, in guestRequest) (GuestSignup, error) {
+			p, err := in.Parse()
+			return GuestSignup{Profile: p, Origin: origin(r), Entry: in.entry()}, err
+		},
+		svc.CreateGuest, toSessionView)))
+
+	mux.Handle("POST /auth/register", httpx.NoStore(httpx.Endpoint(http.StatusCreated,
 		func(r *http.Request, in RegisterRequest) (Registration, error) {
 			reg, err := in.Parse()
-			reg.Origin = origin(r)
+			reg.Origin, reg.Entry = origin(r), in.entry()
 			return reg, err
 		},
-		svc.Register, user.ToSelf))
+		svc.Register, user.ToSelf)))
 
-	mux.Handle("POST /auth/login", httpx.Endpoint(http.StatusOK,
+	mux.Handle("POST /auth/login", httpx.NoStore(httpx.Endpoint(http.StatusOK,
 		func(r *http.Request, in loginRequest) (Credentials, error) {
 			c, err := in.parse()
-			c.Origin = origin(r)
+			c.Origin, c.AcceptTerms = origin(r), in.AcceptTerms
 			return c, err
 		},
-		svc.Login, toSessionView))
+		svc.Login, toSessionView)))
+
+	// Leave ends every session the account has, not only this tab's.
+	mux.Handle("POST /auth/logout", svc.RequireBearer(ipOf, func(w http.ResponseWriter, r *http.Request, id Identity) {
+		if err := svc.Logout(r.Context(), id.UserID); err != nil {
+			httpx.Error(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
 }
 
 // AuthedHandler is a handler that only runs for a resumed, live identity.
@@ -44,8 +64,10 @@ func (s *Service) RequireBearer(ipOf httpx.IPResolver, next AuthedHandler) http.
 	return s.RequireRole(ipOf, user.RoleUser, next)
 }
 
+// RequireRole is the one gate every signed-in endpoint passes, so it also
+// keeps their answers out of caches.
 func (s *Service) RequireRole(ipOf httpx.IPResolver, min user.Role, next AuthedHandler) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
+	return httpx.NoStore(func(w http.ResponseWriter, r *http.Request) {
 		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if !ok || token == "" {
 			httpx.Error(w, ErrInvalidToken)
@@ -61,17 +83,34 @@ func (s *Service) RequireRole(ipOf httpx.IPResolver, min user.Role, next AuthedH
 			return
 		}
 		next(w, r, IdentityOf(u))
-	}
+	})
 }
 
 var errForbidden = apperr.New(apperr.Forbidden, "you do not have permission to do that")
 
 // --- inbound ---
 
+// entryRequest is the part of the entry form that is not the profile.
+type entryRequest struct {
+	AcceptTerms bool   `json:"accept_terms"`
+	Proof       Proof  `json:"proof"`
+	Website     string `json:"website"` // the hidden honeypot field
+}
+
+func (e entryRequest) entry() Entry {
+	return Entry{AcceptTerms: e.AcceptTerms, Proof: e.Proof, Honeypot: e.Website}
+}
+
+type guestRequest struct {
+	user.ProfileInput
+	entryRequest
+}
+
 // RegisterRequest is the body of a member sign-up, also used by the admin
-// to create staff accounts.
+// to create staff accounts (which ignore the entry fields).
 type RegisterRequest struct {
 	user.ProfileInput
+	entryRequest
 	Email    string `json:"email"`
 	Password string `json:"password"`
 }
@@ -98,8 +137,9 @@ func (r RegisterRequest) Parse() (Registration, error) {
 }
 
 type loginRequest struct {
-	Email    string `json:"email"`
-	Password string `json:"password"`
+	Email       string `json:"email"`
+	Password    string `json:"password"`
+	AcceptTerms bool   `json:"accept_terms"`
 }
 
 func (r loginRequest) parse() (Credentials, error) {

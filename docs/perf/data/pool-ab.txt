@@ -1,0 +1,16 @@
+== pool 25
+Signed-in API under rising concurrency (each GET /me is auth plus a user read)
+GET /me x64                     190307      0  19027.1    2.9ms    5.4ms    6.6ms    9.4ms  163.4ms
+GET /me x256                    192489    113  19224.9    9.7ms   28.5ms   36.7ms   56.3ms  164.4ms
+== pool 5
+Signed-in API under rising concurrency (each GET /me is auth plus a user read)
+GET /me x64                     199483      0  19942.9    2.3ms    6.8ms    9.0ms   13.9ms  172.0ms
+GET /me x256                    198087      0  19790.1    8.9ms   29.6ms   38.7ms   59.2ms  134.4ms
+== pool 25
+Signed-in API under rising concurrency (each GET /me is auth plus a user read)
+GET /me x64                     185906      0  18585.0    3.0ms    5.6ms    6.7ms    9.4ms  164.1ms
+GET /me x256                    191101      0  19094.9    9.7ms   28.9ms   37.2ms   56.2ms  154.8ms
+== pool 5
+Signed-in API under rising concurrency (each GET /me is auth plus a user read)
+GET /me x64                     193705      0  19366.0    2.3ms    7.1ms    9.2ms   14.5ms  183.6ms
+GET /me x256                    172847     20  17268.1   10.1ms   33.9ms   44.5ms   70.4ms  240.8ms

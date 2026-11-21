@@ -1,0 +1,39 @@
+Web bundle (BUNDLE_WEB) - one app.js built by the Go server with esbuild v0.28.2
+Measured 2026-11-20 on an Apple M1 laptop, server and browser on the same machine.
+Both servers ran the same binary from the same web/ folder at the same time.
+
+SIZE OF THE JAVASCRIPT THE HOME PAGE LOADS AT START
+                         raw bytes   gzip -9 bytes   files
+42 modules (summed)        190,024          75,273      42
+bundle (/app.js)            87,461          31,270       1
+bundle as served (Go gzip)       -          31,467       1
+Source map /app.js.map: 322,594 bytes (only fetched when dev tools are open).
+Building the bundle at startup took 46.5 ms.
+
+COLD LOAD IN A BROWSER
+Headless Chromium (playwright-core), cache off, a new browser context per load.
+10 loads per mode, median, modes run in turn. JS requests include
+/pow-worker.js, which both modes load.
+
+Loopback, no throttling:
+                FCP ms   DOMContentLoaded ms   load ms   JS requests   JS bytes sent
+modules          142.0                 128.2     205.7            43          89,378
+bundle           138.0                 122.9     196.6             2          33,717
+
+Throttled like a slow phone (150 ms round trip, 1.6 Mbit/s down, 750 kbit/s up):
+                FCP ms   DOMContentLoaded ms   load ms   JS requests   JS bytes sent
+modules         1550.0                1536.5    2302.7            43          89,434
+bundle           582.0                 568.4    1330.6             2          33,720
+
+Request cost of serving /app.js (go test -bench ServeAppJS ./internal/static, M1):
+BenchmarkServeAppJS/dev-8         5121 ns/op   7310 B/op   34 allocs/op
+BenchmarkServeAppJS/bundled-8     2540 ns/op   6635 B/op   27 allocs/op
+
+How to repeat (needs playwright-core and its headless Chromium):
+  go build -o <dir>/server-bundle ./cmd/server
+  SERVER_PORT=<a> BUNDLE_WEB=false <dir>/server-bundle &
+  SERVER_PORT=<b> BUNDLE_WEB=true  <dir>/server-bundle &
+  node docs/perf/bundle-load.mjs 10 modules=http://127.0.0.1:<a>/ bundle=http://127.0.0.1:<b>/
+  THROTTLE=slow4g node docs/perf/bundle-load.mjs 10 modules=... bundle=...
+On loopback there is almost no delay per request, so both modes tie there.
+The gain shows when each request costs a real round trip.

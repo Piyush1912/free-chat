@@ -1,6 +1,6 @@
 # Name and domains
 
-Decided 2026-10-09.
+Decided on 2026-10-09.
 
 ## Decision
 
@@ -9,20 +9,27 @@ Decided 2026-10-09.
 | Brand | **Drift** (changed back on 2026-10-09; the site is global) |
 | Domain | Not chosen yet |
 
-Earlier the same day the brand was "Free Online Chat India" with
-freeonlinechatindia.com and chatwithstrangers.in. The user then dropped
-"India" because the site is global, and later went back to Drift, the
-concept's original name. By that afternoon chatwithstrangers.in and
-chatwithstrangers.com were registered by someone; onlinechatwithstrangers.com
-and chatwithstrangers.chat were still free. The search research below still
-holds for picking keyword pages and a domain.
+Earlier that same day, the brand was "Free Online Chat India". The domains
+were freeonlinechatindia.com and chatwithstrangers.in. Then the user dropped
+"India", because the site is for the whole world. Later the user went back
+to Drift. Drift was the first name of the idea.
 
-## Why an exact-match domain
+By that afternoon, someone else had registered chatwithstrangers.in and
+chatwithstrangers.com. onlinechatwithstrangers.com and
+chatwithstrangers.chat were still free.
 
-Google tends to surface a domain that equals the search phrase (chess.com
-for "chess"), and searchers click results whose URL says what they typed.
-The domain only helps if the site behind it is fast and has a page per
-search phrase, so the plan pairs one domain with keyword landing pages.
+The search research below is still useful. Use it to pick keyword pages and
+a domain.
+
+## Why a domain that matches the search words
+
+Google often shows a domain that is the same as the search words. For
+example, chess.com for "chess". People also click results when the web
+address matches what they typed.
+
+The domain only helps if the site is fast. The site also needs one page for
+each search phrase. So the plan is one domain plus keyword landing pages (a
+page made for one search phrase).
 
 ## Search data (Google Trends, India, rising queries, Oct 2025 to Oct 2026)
 
@@ -38,16 +45,17 @@ search phrase, so the plan pairs one domain with keyword landing pages.
 | subi chat, umingle | ~0 | Breakout |
 | omegle | | -20% |
 
-"Interest" is relative within this list only. Most "free chat online"
-queries are now ChatGPT searches, so that phrase is avoided.
+"Interest" only compares the queries in this list with each other. Most
+people who search "free chat online" now look for ChatGPT. So we do not use
+that phrase.
 
 ## Landing pages planned
 
 `/` (free online chat india), `/chat-with-strangers`, `/random-chat`,
-`/omegle-alternative`, `/y99-alternative`. The site is global and
-English-only (no language pages).
+`/omegle-alternative`, `/y99-alternative`. The site is global and in
+English only. There are no pages for other languages.
 
-## Other available domains found
+## Other free domains we found
 
 onlinechatwithstrangers.com, chatwithstrangers.chat, freechatindia.in,
 onlinechatindia.in, chatrooms.live, freechatonline.net, onlinefreechat.org,
@@ -55,6 +63,7 @@ indiachat.chat, hopchat.chat.
 
 ## Rejected
 
-- **Adult names** (lewdchat and similar): filtered by SafeSearch and refused
-  by most ad networks and payment providers.
-- **"free chat online" domains**: the phrase now means ChatGPT.
+- **Adult names** (lewdchat and similar): SafeSearch hides them. Most ad
+  networks and payment companies refuse them.
+- **"free chat online" domains**: people now use this phrase to find
+  ChatGPT.

@@ -1,3 +1,22 @@
+/* The fonts come from our own server, not from Google, so a visitor's
+   browser never talks to a third party, and the page needs no second and
+   third domain. Both are variable fonts: one file each, latin letters only.
+   They are not preloaded: the text appears only once app.js has run, and
+   a preload made the first paint 150 to 550 ms later on a slow network.
+   Licence: SIL Open Font License, see web/fonts/OFL-*.txt. */
+@font-face {
+  font-family: 'Bricolage Grotesque';
+  font-weight: 500 700;
+  font-display: swap;
+  src: url('/fonts/bricolage-grotesque-latin.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Instrument Sans';
+  font-weight: 400 600;
+  font-display: swap;
+  src: url('/fonts/instrument-sans-latin.woff2') format('woff2');
+}
+
 :root {
   --bg: #0E0F13;
   --panel: #15161B;
@@ -14,6 +33,7 @@
   --danger: #FF7A6B;
   --danger-soft: #2A1E1E;
   --ok: #8FD3A6;
+  --warn-line: #5A4522;
   /* Name colours by gender: hues spread around the wheel, light enough for
      at least 7:1 contrast on --bg, and none of them amber (amber means action). */
   --g-male: #7FB2FF;
@@ -22,6 +42,10 @@
   --g-femboy: #F2A0F0;
   --g-couple: #7FDDBE;
   --g-other: #D8D1C4;
+  /* Staff names: a lime far from every gender hue and from amber, 12.9:1
+     on --bg. Always paired with the shield badge, never colour alone. */
+  --staff: #B6E35A;
+  --staff-soft: #263018;
   /* The warm world of the film Her: used for closeness, never for gender. */
   --ember: #E8604C;
   --rose: #C76B7E;
@@ -58,6 +82,10 @@ a:hover { color: var(--amber-hi); }
 .who-name[data-gender="non-binary"] { color: var(--g-non-binary); }
 .who-name[data-gender="femboy"] { color: var(--g-femboy); }
 .who-name[data-gender="couple"] { color: var(--g-couple); }
+.who-name[data-role] { color: var(--staff); }
+/* The badge sits inside the name, so it is compact and never wraps apart. */
+.who-name .tag.staff { margin-left: 6px; padding: 0 6px; font-size: 11px; font-weight: 600; line-height: 16px; vertical-align: 1px; white-space: nowrap; }
+.line .meta .who-name .tag.staff { margin-left: 4px; padding: 0 5px; font-size: 10px; line-height: 14px; }
 
 /* ---------- Buttons and fields ---------- */
 .btn {
@@ -76,6 +104,17 @@ a.btn.primary { color: var(--amber-ink); }
 .btn.danger { border-color: var(--danger); color: var(--danger); }
 .btn.sm { height: 36px; padding: 0 12px; font-size: 14px; border-radius: 10px; }
 .btn:disabled { opacity: 0.5; cursor: default; }
+/* A Knock their setting turns away. The label is the reason, so it stays
+   readable instead of faded like other off buttons; the dashed edge and
+   plain text set it apart from a Knock you can press. */
+.btn.knock-off:disabled, .btn.knock-off:disabled:hover {
+  opacity: 1; cursor: not-allowed; background: transparent;
+  border: 1px dashed var(--line-2); color: var(--muted); font-weight: 500;
+  /* A narrow card wraps the reason rather than cutting it off. */
+  white-space: normal; text-align: center; line-height: 1.25;
+}
+.btn.sm.knock-off:disabled { height: auto; min-height: 36px; padding: 6px 10px; font-size: 13px; }
+.sheet-report { align-self: center; margin-top: -8px; }
 .icon-btn {
   width: 44px; height: 44px; flex: none; border-radius: 12px; border: 1px solid var(--line-2);
   background: var(--card); color: var(--text-2); display: inline-flex; align-items: center; justify-content: center;
@@ -178,10 +217,12 @@ textarea.input { height: auto; padding: 12px 14px; resize: none; line-height: 1.
 
 .feed { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 24px; display: flex; flex-direction: column; gap: 14px; }
 .feed::before { content: ""; margin-top: auto; }
-.line { display: flex; gap: 12px; position: relative; border-radius: 12px; }
+/* contain: a new line cannot change the layout of the lines around it, so
+   the browser lays out less in a busy room (phone CPU busy 56% -> 48%).
+   Not paint: an aura glow spills outside the line and must not be cut. */
+.line { display: flex; gap: 12px; position: relative; border-radius: 12px; contain: layout style; }
 .line.cont { margin-top: -10px; }
 .avatar-gap { width: 32px; flex: none; }
-/* Someone wrote @you: a warm wash and an amber edge, like a highlight in Slack. */
 /* Each person's lines carry their aura: a rule down the left, a faint wash
    and the name in the same hue, so a voice is followed by colour. Text stays
    cream for contrast. People without an aura stay neutral. */
@@ -190,7 +231,14 @@ textarea.input { height: auto; padding: 12px 14px; resize: none; line-height: 1.
   box-shadow: inset 2px 0 0 color-mix(in srgb, var(--aura) 80%, transparent);
   background: color-mix(in srgb, var(--aura) 7%, transparent);
 }
-.line[data-aura] .who-name:not([data-gender]) { color: var(--aura); }
+.line[data-aura] .who-name:not([data-gender]):not([data-role]) { color: var(--aura); }
+/* My own lines use the amber of my private-chat bubbles, so my voice is
+   found at a glance in a busy room whatever my aura. The "(you)" tag on the
+   name carries the same meaning without colour. */
+.line.mine {
+  margin: 0 -10px; padding: 6px 10px; background: var(--amber-soft);
+  box-shadow: inset 3px 0 0 var(--amber);
+}
 /* A line aimed at me must stand out from every aura, warm and cool alike,
    so it uses no hue at all: a lighter, raised band with a cream edge. The
    sender keeps their colour on the name and the face. */
@@ -199,12 +247,27 @@ textarea.input { height: auto; padding: 12px 14px; resize: none; line-height: 1.
   box-shadow: inset 3px 0 0 var(--text), 0 0 0 1px rgba(242,238,230,0.16);
 }
 .line.at-me .text { color: var(--text); font-weight: 500; }
+/* A run of lines from one person reads as one band: no gap between them
+   and only the outer corners rounded. Text keeps the 4px rhythm of plain
+   lines (feed gap 14px, 2px padding each side of the seam). The ring of a
+   line aimed at me would draw a seam, so a run drops it. */
+.line.mine + .line.mine.cont,
+.line[data-aura]:not(.mine, .at-me) + .line[data-aura]:not(.mine, .at-me).cont,
+.line.at-me + .line.at-me.cont {
+  margin-top: -14px; padding-top: 2px; border-top-left-radius: 0; border-top-right-radius: 0;
+}
+.line.mine:has(+ .line.mine.cont),
+.line[data-aura]:not(.mine, .at-me):has(+ .line[data-aura]:not(.mine, .at-me).cont),
+.line.at-me:has(+ .line.at-me.cont) {
+  padding-bottom: 2px; border-bottom-left-radius: 0; border-bottom-right-radius: 0;
+}
+.line.at-me + .line.at-me.cont, .line.at-me:has(+ .line.at-me.cont) { box-shadow: inset 3px 0 0 var(--text); }
 .mention { color: var(--amber); font-weight: 600; }
 .mention.me { background: var(--amber-soft); border-radius: 6px; padding: 0 3px; }
 .line .avatar { width: 32px; height: 32px; font-size: 13px; }
 .line .body { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
 .line .meta { font-size: 13px; color: var(--muted); }
-.line .meta button { background: none; border: none; padding: 0; font-weight: 600; font-size: 13px; }
+.line .meta button { background: none; border: none; padding: 0; font-weight: 600; font-size: 13px; text-align: start; }
 .line .meta button:hover { text-decoration: underline; }
 .line .text { font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; white-space: pre-wrap; }
 .you-tag { color: var(--muted); font-weight: 400; }
@@ -248,14 +311,13 @@ textarea.input { height: auto; padding: 12px 14px; resize: none; line-height: 1.
   content-visibility: auto; contain-intrinsic-size: auto 260px;
 }
 .pcard:hover { transform: translateY(-2px); border-color: #3A3C46; }
-.pcard[data-tier="rare"], .pcard[data-tier="adept"] { border-color: #34496B; }
-.pcard[data-tier="epic"], .pcard[data-tier="keeper"] { border-color: #4E3A6E; }
-.pcard[data-tier="legendary"], .pcard[data-tier="grandmaster"] { border-color: var(--amber); box-shadow: 0 0 0 1px var(--amber), 0 0 18px rgba(255,181,71,0.25); }
 .pcard .photo {
   aspect-ratio: 1; display: flex; align-items: flex-end; justify-content: space-between; padding: 8px;
   background-size: cover; background-position: center; position: relative;
 }
 .pcard .pill { position: relative; display: inline-flex; align-items: center; font-size: 12px; padding: 3px 8px; border-radius: 999px; background: rgba(14,15,19,0.72); color: var(--text); }
+/* Top left, clear of the pills along the bottom edge on a narrow card. */
+.pcard .pill.staff { position: absolute; top: 8px; left: 8px; gap: 4px; font-weight: 600; background: var(--staff-soft); color: var(--staff); }
 .pcard .info { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 4px; }
 .pcard .name { font-size: 14px; font-weight: 600; display: flex; gap: 6px; align-items: center; min-width: 0; }
 .pcard .name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -324,6 +386,23 @@ textarea.input { height: auto; padding: 12px 14px; resize: none; line-height: 1.
 .knock-panel .avatar { width: 96px; height: 96px; font-size: 36px; }
 .knock-panel h3 { font-family: var(--display); font-size: 22px; margin: 0; }
 .knock-panel p { margin: 0; color: var(--muted); line-height: 1.5; }
+/* A waiting knock: the message is a chat bubble, the rest stays small. */
+.knock-panel.waiting { max-width: 440px; width: 100%; text-align: left; align-items: stretch; gap: 12px; }
+.knock-from { display: flex; align-items: center; gap: 12px; }
+.knock-from .avatar { width: 56px; height: 56px; font-size: 22px; flex: none; }
+.knock-from > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.knock-from b { font-size: 16px; }
+.knock-from small { font-size: 12px; color: var(--muted); }
+.memory.memory-line { display: block; margin: 0; padding: 0; background: none; border: 0; text-align: left; font-size: 12px; color: var(--muted); }
+.memory.memory-line b { font-size: 12px; font-weight: 500; color: var(--muted); }
+.memory.memory-line > * + *::before { content: " · "; }
+.knock-msg {
+  align-self: flex-start; max-width: 100%; padding: 12px 16px; border-radius: 20px 20px 20px 6px;
+  background: var(--card); font-size: 17px; line-height: 1.45; overflow-wrap: anywhere; white-space: pre-wrap;
+}
+.knock-msg.mine { align-self: flex-end; border-radius: 20px 20px 6px 20px; background: var(--amber-soft); }
+.knock-panel .knock-hint { font-size: 13px; }
+.knock-panel.waiting .actions { justify-content: flex-start; }
 .knock-quote { background: var(--card); border-radius: 14px; padding: 12px 16px; font-size: 16px; line-height: 1.45; overflow-wrap: anywhere; }
 .door-banner {
   display: flex; align-items: center; gap: 14px; margin: 4px auto 8px; padding: 12px 16px; border-radius: 14px;
@@ -358,13 +437,15 @@ dialog::backdrop { background: rgba(5,6,8,0.7); }
 .sheet-item:hover { background: var(--card); }
 .sheet-item.danger { color: var(--danger); }
 .sheet-item.muted { color: var(--muted); }
-.switch-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; cursor: pointer; }
+.switch-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 44px; cursor: pointer; }
 .switch-row > span { display: flex; flex-direction: column; gap: 2px; }
 .switch-row small { color: var(--muted); font-size: 13px; line-height: 1.4; }
 .switch { appearance: none; flex: none; width: 46px; height: 28px; border-radius: 999px; background: var(--line-2); position: relative; cursor: pointer; transition: background 0.15s ease; margin: 0; }
 .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: var(--text); transition: transform 0.15s ease; }
 .switch:checked { background: var(--amber); }
 .switch:checked::after { transform: translateX(18px); background: var(--amber-ink); }
+.switch:disabled { opacity: 0.45; cursor: not-allowed; }
+.switch:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
 .samples { display: flex; flex-wrap: wrap; gap: 8px; }
 .sample { height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line-2); background: var(--card); font-size: 13px; display: inline-flex; align-items: center; gap: 6px; }
 .sample:hover { border-color: var(--amber); color: var(--amber); }
@@ -389,26 +470,48 @@ dialog.tall { height: min(640px, calc(100vh - 32px)); }
 .fine.center { text-align: center; padding: 8px 12px; }
 
 .lightbox { width: auto; max-width: calc(100vw - 32px); background: transparent; border: none; }
-.lightbox img { max-width: calc(100vw - 32px); max-height: calc(100vh - 64px); border-radius: 12px; display: block; }
 
 /* ---------- Toasts ---------- */
 #toasts { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; z-index: 50; width: min(420px, calc(100vw - 32px)); pointer-events: none; }
 .toast { background: #23252D; border: 1px solid var(--line-2); border-radius: 12px; padding: 12px 16px; font-size: 14px; line-height: 1.4; animation: rise 0.25s ease; }
 .toast.bad { border-color: #5A2E2A; }
 
+/* ---------- Blocked people, in the edit card ---------- */
+.blocked-list { display: flex; flex-direction: column; gap: 8px; }
+.blocked-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 4px 4px 4px 14px; border-radius: 12px; background: var(--card); border: 1px solid var(--line-2); }
+.blocked-row span { min-width: 0; overflow-wrap: anywhere; }
+
+/* ---------- Offline bar: under the top bar, above the knock tray ---------- */
+.offline-bar {
+  position: fixed; top: 72px; left: 50%; transform: translateX(-50%); z-index: 45;
+  display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100vw - 32px);
+  padding: 6px 6px 6px 16px; border-radius: 999px; background: #23252D; border: 1px solid var(--warn-line);
+  font-size: 14px; box-shadow: 0 10px 30px rgba(0,0,0,0.45); animation: rise 0.25s ease;
+}
+.offline-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+@media (max-width: 960px) { .offline-bar { top: 68px; } }
+
 /* ---------- Mod desk ---------- */
 .desk { flex: 1; min-height: 0; display: grid; grid-template-columns: 220px minmax(0, 1fr); }
 .desk nav { border-right: 1px solid var(--line); padding: 20px 12px; display: flex; flex-direction: column; gap: 4px; }
 .desk nav button { height: 44px; padding: 0 12px; border-radius: 10px; border: none; background: transparent; color: var(--text-2); text-align: left; font-size: 15px; display: flex; justify-content: space-between; align-items: center; }
-.desk nav button[aria-current="true"] { background: var(--card); color: var(--text); }
-.desk main { overflow-y: auto; padding: 24px 28px; display: flex; flex-direction: column; gap: 16px; }
+.desk nav button:hover { background: var(--panel); color: var(--text); }
+/* The current page has a bar as well as a tint, so it never rests on colour alone. */
+.desk nav button[aria-current="page"] { background: var(--card); color: var(--text); box-shadow: inset 3px 0 0 var(--amber); }
+.desk main { overflow-y: auto; padding: 24px 28px; }
+.desk-page { display: flex; flex-direction: column; gap: 16px; }
+.desk-search { max-width: 360px; }
+.measure { max-width: 560px; }
+.error-state { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 16px; border-radius: 14px; border: 1px solid var(--danger); background: var(--danger-soft); max-width: 560px; }
+.error-state p { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
+.btn[aria-busy="true"] { cursor: progress; }
 .desk h1 { margin: 0; font-family: var(--display); font-size: 28px; }
 .desk h2 { margin: 0; font-family: var(--display); font-size: 18px; }
 .desk-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .overview { display: flex; flex-direction: column; gap: 16px; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
 .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.tile.alert { border-color: #5A4522; }
+.tile.alert { border-color: var(--warn-line); }
 .tile-label { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 .tile-value { font-family: var(--display); font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; }
 .tile.alert .tile-value { color: var(--amber); }
@@ -436,20 +539,31 @@ dialog.tall { height: min(640px, calc(100vh - 32px)); }
 .staff-form { max-width: 560px; }
 .staff-form .row { display: grid; grid-template-columns: 1fr 96px; gap: 12px; }
 .report { padding: 20px; border-radius: 16px; background: var(--card); border: 1px solid var(--line-2); display: flex; flex-direction: column; gap: 14px; }
-.report.hot { border-color: #3A3222; }
+.report.hot { border-color: var(--warn-line); }
+.report-what { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; font-size: 14px; }
+.report .top > .muted { font-size: 13px; }
+.report-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.report-actions .btn.ghost { margin-left: auto; }
 .report .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .reason { padding: 4px 10px; border-radius: 999px; background: var(--amber-soft); color: var(--amber); font-size: 13px; font-weight: 600; text-transform: capitalize; }
-.evidence { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 12px; background: var(--bg); font-size: 14px; color: var(--muted); }
+.evidence { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 12px; background: var(--bg); font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+.evidence-label { font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; }
+.evidence .said { color: var(--text-2); }
+.reported-image { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.message-list { list-style: none; margin: 0; max-height: 50vh; overflow-y: auto; color: var(--text-2); }
+.message-list li { line-height: 1.5; }
 .evidence .quoted { font-size: 15px; line-height: 1.5; padding: 10px 12px; border-radius: 10px; background: var(--danger-soft); color: var(--text); overflow-wrap: anywhere; }
 .evidence img { max-width: 200px; border-radius: 10px; }
 .word-form { display: flex; gap: 8px; max-width: 560px; }
-.word-form select { height: 48px; padding: 0 10px; border-radius: 12px; border: 1px solid var(--line-2); background: var(--card); }
+.word-form .input:first-child { flex: 1; min-width: 0; }
+.word-form select.input { width: auto; flex: none; padding: 0 10px; }
 .table { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; max-width: 760px; }
 .table > div { display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: var(--panel); border-bottom: 1px solid var(--line); font-size: 14px; }
 .table > div:last-child { border-bottom: none; }
 .table .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .tag { padding: 3px 10px; border-radius: 999px; font-size: 12px; background: var(--line); color: var(--text-2); }
 .tag.block { background: var(--amber-soft); color: var(--amber); }
+.tag.staff { display: inline-flex; align-items: center; gap: 4px; background: var(--staff-soft); color: var(--staff); }
 
 /* ---------- Responsive ---------- */
 @media (max-width: 960px) {
@@ -473,8 +587,11 @@ dialog.tall { height: min(640px, calc(100vh - 32px)); }
   .feed, .people, .composer, .pane-head { padding-left: 16px; padding-right: 16px; }
   .chats { grid-template-columns: 1fr; }
   .chats[data-open="true"] .convo-list, .chats[data-open="false"] .convo { display: none; }
-  .desk { grid-template-columns: 1fr; }
-  .desk nav { flex-direction: row; overflow-x: auto; border-right: none; border-bottom: 1px solid var(--line); padding: 8px; }
+  /* The nav row keeps its own height; only the page grows into the rest. */
+  .desk { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
+  .desk nav { flex-direction: row; flex-wrap: wrap; border-right: none; border-bottom: 1px solid var(--line); padding: 8px; }
+  .desk nav button { height: 40px; white-space: nowrap; }
+  .desk nav button[aria-current="page"] { box-shadow: inset 0 -3px 0 var(--amber); }
   .desk main { padding: 16px; }
   .panels { grid-template-columns: 1fr; }
   .bars { gap: 2px; height: 140px; }
@@ -511,6 +628,10 @@ dialog.tall { height: min(640px, calc(100vh - 32px)); }
   opacity: 0.8;
   animation: breathe 4s ease-in-out infinite;
 }
+/* A room line is a passing mention, not the person: its face keeps a still
+   glow. A busy room adds lines many times a second, and each breathing
+   face on a new line cost the compositor about 19 ms on a phone. */
+.line .avatar[data-aura]::after { animation: none; }
 @keyframes breathe {
   0%, 100% { opacity: 0.65; transform: scale(0.94); }
   50% { opacity: 1; transform: scale(1.06); }
@@ -538,7 +659,7 @@ dialog.tall { height: min(640px, calc(100vh - 32px)); }
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 16px;
   border-bottom: 1px solid var(--line); font-size: 13px;
 }
-.ladder .steps { display: flex; gap: 6px; flex: 1; min-width: 0; }
+.ladder .steps { display: flex; gap: 6px; flex: 1 0 auto; } /* never shrinks under a long note: the note wraps instead */
 .ladder .step { padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line-2); color: var(--muted); }
 .ladder .step.done { border-color: color-mix(in srgb, var(--rose) 60%, transparent); color: var(--text); background: color-mix(in srgb, var(--rose) 18%, transparent); }
 .ladder .ladder-note { color: var(--text-2); }
@@ -605,3 +726,93 @@ dialog.tall { height: min(640px, calc(100vh - 32px)); }
 /* Touch screens have no hover: show message actions all the time. Last, so
    it wins over the hidden-by-default rules above. */
 @media (hover: none) { .line .acts, .msg-act { opacity: 1; } }
+
+/* ---------- Private images (docs/private-images.md) ---------- */
+/* Images are canvases with no URL. These rules take away the browser's
+   remaining ways to keep one: selecting, the iOS long-press menu, and
+   printing. Screenshots cannot be stopped; the server marks every copy. */
+canvas.shot, .viewer, .viewer-stage, .viewer-photo, .send-preview, .recent-thumb {
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+/* The minimum box gives a very thin or tiny photo (a 6000x200 strip, a
+   1x1 pixel) a frame to sit in; drawn as is, it is too small to see or tap. */
+canvas.shot { width: auto; height: auto; min-width: 72px; min-height: 72px; object-fit: contain; background: var(--card); }
+canvas.shot.broken { width: 160px; height: 120px; background: var(--card); }
+.recent-thumb { width: 100%; height: 100%; object-fit: cover; display: block; }
+@media print {
+  canvas, .viewer, .lightbox, .bubbles-wrap { display: none !important; }
+}
+
+/* The chat behind a private photo goes dark, so only the photo is in view. */
+dialog.lightbox::backdrop { background: rgba(0,0,0,0.92); }
+.viewer { display: flex; flex-direction: column; gap: 12px; align-items: center; }
+.viewer-photo { max-width: calc(100vw - 32px); max-height: calc(100vh - 120px); border-radius: 12px; display: block; background: var(--card); }
+.viewer-foot { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: center; color: var(--text-2); }
+/* Holds the GIF play button once the GIF is decoded; empty until then. */
+.viewer-motion { display: none; }
+/* In the viewer foot, for a browser that can show only a GIF's first frame. */
+.gif-tag.still { position: static; }
+.viewer-count {
+  min-width: 36px; height: 36px; border-radius: 50%; border: 2px solid var(--amber);
+  display: inline-flex; align-items: center; justify-content: center; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text);
+}
+
+.once-bubble {
+  display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 10px 14px;
+  border-radius: 12px; border: 1px dashed var(--amber); background: var(--amber-soft); color: var(--text);
+  font: inherit; text-align: left; cursor: pointer;
+}
+.once-bubble:focus-visible { outline: 2px solid var(--amber-hi); outline-offset: 2px; }
+.once-bubble.done { border-style: solid; border-color: var(--line-2); background: var(--card); color: var(--text-2); cursor: default; }
+.once-bubble[data-state="sent"] { cursor: default; }
+.once-text { display: flex; flex-direction: column; line-height: 1.3; }
+.once-text small { color: var(--text-2); font-size: 12px; }
+
+.send-sheet { display: flex; flex-direction: column; gap: 12px; padding: 0 16px 16px; }
+.send-sheet .sheet-head { justify-content: space-between; margin: 0 -16px; padding-left: 16px; padding-right: 8px; }
+.send-sheet [hidden] { display: none; }
+.send-preview { width: 100%; max-height: 50vh; object-fit: contain; border-radius: 12px; background: var(--card); display: block; }
+.send-status-row { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; min-height: 32px; }
+.send-status { margin: 0; font-size: 13px; color: var(--text-2); overflow-wrap: anywhere; }
+
+/* Private photos show only while held (openViewer hold). The canvas keeps
+   its size while hidden so the stage does not jump on press. */
+.viewer-stage { position: relative; padding: 0; border: none; background: var(--card); border-radius: 12px; cursor: pointer; touch-action: none; }
+.viewer-stage:focus-visible { outline: 2px solid var(--amber); outline-offset: 3px; }
+.viewer-stage:not([data-shown]) .viewer-photo { visibility: hidden; }
+.viewer-stage .viewer-photo { min-width: min(320px, calc(100vw - 32px)); min-height: 220px; }
+.hold-tag { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 8px;
+  color: var(--text); font-weight: 600; font-size: 15px; pointer-events: none; }
+.viewer-stage[data-shown] .hold-tag { display: none; }
+
+/* Privacy curtain (FEATURES.privacyCurtain): while the window is out of
+   focus or the mouse is outside it, private chats are covered, as on
+   Snapchat for Web. */
+.bubbles-wrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+body[data-away] .bubbles-wrap .bubbles { filter: blur(16px); }
+body[data-away] .bubbles-wrap::after { content: attr(data-curtain); position: absolute; inset: 0; display: flex;
+  align-items: center; justify-content: center; background: rgba(14,15,19,0.55); color: var(--text-2); font-weight: 600; }
+
+/* Entry form: the terms box, and a field only bots fill in. */
+.terms-check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; color: var(--text-2); line-height: 1.45; cursor: pointer; min-height: 44px; }
+.terms-check input { width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--amber); flex: none; }
+.terms-check a { color: var(--amber); }
+.hp { position: absolute; left: -10000px; width: 1px; height: 1px; opacity: 0; }
+
+/* Public pages (internal/site): landing pages, terms, privacy. */
+.doc-page { min-height: 100vh; display: flex; flex-direction: column; }
+.doc { width: 100%; max-width: 720px; margin: 0 auto; padding: 32px 16px 48px; line-height: 1.6; }
+.doc h1 { font-family: var(--display); font-size: clamp(32px, 5vw, 48px); line-height: 1.1; margin: 0 0 16px; letter-spacing: -0.02em; }
+.doc h2 { font-family: var(--display); font-size: 22px; margin: 32px 0 8px; }
+.doc .lede { font-size: 18px; color: var(--text-2); }
+.doc p, .doc li { color: var(--text-2); }
+.doc ul { padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+.doc details { border-top: 1px solid var(--line); padding: 12px 0; }
+.doc summary { cursor: pointer; font-weight: 600; color: var(--text); min-height: 24px; }
+.doc-cta { margin-top: 32px; }
+.doc-foot { border-top: 1px solid var(--line); padding: 24px 16px; display: flex; flex-direction: column; gap: 12px; align-items: center; text-align: center; }
+.doc-foot nav, .seo-links { display: flex; flex-wrap: wrap; gap: 8px 20px; justify-content: center; }
+.doc-foot a, .seo-links a { color: var(--text-2); font-size: 14px; padding: 6px 0; }
+.doc-foot a:hover, .seo-links a:hover { color: var(--amber); }
+.seo-links { margin-top: 16px; }
+.doc-page .topbar .brand { color: var(--text); text-decoration: none; }

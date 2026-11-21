@@ -4,7 +4,9 @@
 package httpx
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
 
@@ -22,6 +24,7 @@ var statusByKind = map[apperr.Kind]int{
 	apperr.TooLarge:     http.StatusRequestEntityTooLarge,
 	apperr.Unsupported:  http.StatusUnsupportedMediaType,
 	apperr.RateLimited:  http.StatusTooManyRequests,
+	apperr.Gone:         http.StatusGone,
 }
 
 var errBadBody = apperr.New(apperr.Invalid, "invalid request body")
@@ -50,7 +53,11 @@ func Error(w http.ResponseWriter, err error) {
 		JSON(w, statusByKind[e.Kind], errorBody{e.Msg})
 		return
 	}
-	log.Printf("httpx: internal error: %v", err)
+	// A client that hung up cancels its request; that is not the server's
+	// fault, and under load thousands of them buried the real errors.
+	if !errors.Is(err, context.Canceled) {
+		log.Printf("httpx: internal error: %v", err)
+	}
 	JSON(w, http.StatusInternalServerError, errorBody{"internal server error"})
 }
 

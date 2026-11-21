@@ -6,14 +6,59 @@
 <title>Drift - chat with strangers, no sign-up</title>
 <meta name="description" content="Drift is a free chat room for meeting strangers. Make a card, walk in and talk. No sign-up, no app, gone when you leave.">
 <meta name="theme-color" content="#0E0F13">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Drift">
+<meta property="og:title" content="Drift - chat with strangers, no sign-up">
+<meta property="og:description" content="A free chat room for meeting strangers. Make a card, walk in and talk. Adults 18+.">
+<meta name="twitter:card" content="summary">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Drift","applicationCategory":"SocialNetworkingApplication","operatingSystem":"Any","browserRequirements":"Requires a modern web browser","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"description":"A free chat room for meeting strangers. Make a card, walk in and talk. Adults 18+."}</script>
 <link rel="stylesheet" href="/style.css">
-<!-- app.js imports these; preloading starts them with app.js, not after it. -->
-<link rel="modulepreload" href="/store.js">
+<!-- Every module app.js loads at startup, so the browser fetches them all
+     at once. With BUNDLE_WEB on, the server removes these lines and serves
+     one bundled app.js instead. -->
 <link rel="modulepreload" href="/machine.js">
+<link rel="modulepreload" href="/keys.js">
+<link rel="modulepreload" href="/private-image.js">
+<link rel="modulepreload" href="/store.js">
+<link rel="modulepreload" href="/profile.js">
+<link rel="modulepreload" href="/state.js">
+<link rel="modulepreload" href="/api.js">
+<link rel="modulepreload" href="/dom.js">
+<link rel="modulepreload" href="/words.js">
+<link rel="modulepreload" href="/controls.js">
+<link rel="modulepreload" href="/redraw.js">
+<link rel="modulepreload" href="/person.js">
+<link rel="modulepreload" href="/pow.js">
+<link rel="modulepreload" href="/desk-overview.js">
+<link rel="modulepreload" href="/moderation.js">
+<link rel="modulepreload" href="/time.js">
+<link rel="modulepreload" href="/shots.js">
+<link rel="modulepreload" href="/media.js">
+<link rel="modulepreload" href="/me.js">
+<link rel="modulepreload" href="/blocks.js">
+<link rel="modulepreload" href="/socket.js">
+<link rel="modulepreload" href="/offline.js">
+<link rel="modulepreload" href="/session.js">
 <link rel="modulepreload" href="/sounds.js">
+<link rel="modulepreload" href="/topbar.js">
+<link rel="modulepreload" href="/desk.js">
+<link rel="modulepreload" href="/mentions.js">
+<link rel="modulepreload" href="/room/convos.js">
+<link rel="modulepreload" href="/room/closeness.js">
+<link rel="modulepreload" href="/features.js">
+<link rel="modulepreload" href="/report.js">
+<link rel="modulepreload" href="/room/layout.js">
+<link rel="modulepreload" href="/room/people.js">
+<link rel="modulepreload" href="/room/feed.js">
+<link rel="modulepreload" href="/room/knocks.js">
+<link rel="modulepreload" href="/room/letters.js">
+<link rel="modulepreload" href="/room/thread.js">
+<link rel="modulepreload" href="/room/chats.js">
+<link rel="modulepreload" href="/room/reconsider.js">
+<link rel="modulepreload" href="/frames.js">
+<link rel="modulepreload" href="/room/shell.js">
+<link rel="modulepreload" href="/screens.js">
+<link rel="modulepreload" href="/enter.js">
 </head>
 <body>
 <div id="app"></div>

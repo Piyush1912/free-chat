@@ -1,0 +1,192 @@
+# Performance measurements
+
+We measured everything on 2026-11-19, on one MacBook (Apple silicon,
+macOS). MySQL and the load generator ran on the same machine. The raw output
+is in `data/`. The CPU and heap profiles are in `profiles/`.
+
+Measure again on the production machine before you trust any exact number.
+System calls cost more on macOS than on Linux, so production should do
+better.
+
+To open a profile as a flame graph (a picture of where CPU time goes):
+
+```sh
+go tool pprof -http=localhost:0 docs/perf/profiles/flame-room-final.pb.gz
+```
+
+## Capacity (one core): 8,900 after batching, 4,900 before
+
+These results are after two changes: presence updates are sent in batches,
+and the write window grows with the number of people
+(`data/soak-batched.txt`, `data/server-usage-batched.txt`):
+
+| People | Failed | Message p50 | Message p99 | Result |
+|---|---|---|---|---|
+| 5,000 | 0% | 47 ms | 131 ms | pass |
+| 7,500 | 0% | 53 ms | 343 ms | pass |
+| 8,700 | 0.22% | 67 ms | 914 ms | pass |
+| 8,800 | 0% | 63 ms | 877 ms | pass |
+| **8,900** | **0.15%** | **64 ms** | **839 ms** | **pass: capacity** |
+| 9,000 | 2.03% | 70 ms | 3.9 s | fail (468 connects timed out, 103 slow) |
+| 9,300 | 3.89% | 80 ms | 1.43 s | fail (1,115 connects timed out) |
+| 10,000 | 3.19% | 83 ms | 1.26 s | fail (955 connects timed out) |
+
+p50 and p99 mean that 50% and 99% of messages arrived within that time.
+
+No listener (connected person) was dropped in any trial. The limit now is
+new connections that time out while people are still joining. Each new
+person costs a WebSocket handshake (without TLS) plus a hello, and the hello
+lists everyone online.
+
+Peak server CPU was 94%. Peak memory was about 990 MB (about 110 KB per
+connection). At 5,000 people the median message now takes 47 ms. Before, it
+took 485 ms at 4,900.
+
+`CAPACITY_USERS` now defaults to 8,900 (warning at 7,120).
+
+### Before batching
+
+Soak test: `go run ./cmd/loadtest -soak`. People join at 50 a second. Then
+they stay for 5 minutes while 100 of them talk. Each talker sends one line
+every 2.5 s, and every line reaches everyone.
+
+A trial fails when 1% or more of connects, connections or messages fail. A
+message fails if it is lost or takes longer than 5 s. The server ran with
+`GOMAXPROCS=1`. macOS cannot pin a process to one core; on Linux, use
+`taskset -c 0`.
+
+| People | Failed | Message p50 | Message p99 | Result |
+|---|---|---|---|---|
+| 1,000 | 0% | 22.0 ms | 49.7 ms | pass |
+| 2,000 | 0% | 22.8 ms | 50.8 ms | pass |
+| 4,000 | 0% | 23.1 ms | 79.0 ms | pass |
+| 4,500 | 0% | 28.7 ms | 861 ms | pass |
+| 4,700 | 0% | 753 ms | 915 ms | pass |
+| 4,800 | 0% | 557 ms | 858 ms | pass |
+| **4,900** | **0%** | **485 ms** | **1.29 s** | **pass: capacity** |
+| 5,000 | 41.8% | 704 ms | 17.4 s | fail (4,782 dropped) |
+| 6,000 | 3.69% | 777 ms | 992 ms | fail (840 connects timed out) |
+| 8,000 | 10.63% | 796 ms | 932 ms | fail (2,801 connects timed out) |
+
+Peak server CPU was 96%. Peak memory was about 400 MB (about 80 KB per
+connection). `data/server-usage.txt` has CPU% and RSS (memory in use) every
+5 s. From about 4,600 people, nothing fails, but the core is fully busy and
+messages take half a second.
+
+Monitoring warns at 80% of `CAPACITY_USERS` or at 0.5% failing. It is
+critical at 100% or at 1%. We checked this at the old limit: the warning
+fired at 4,000 people (`data/soak-verify*.txt`).
+
+## Before and after the optimisation pass
+
+Micro benchmarks (`data/bench-before.txt`, `data/bench-after.txt`). "allocs"
+means memory allocations:
+
+| Benchmark | Before | After |
+|---|---|---|
+| Filter on a clean English line | 3.40 µs, 40 allocs | 1.30 µs, 3 allocs |
+| Filter on Hindi | 7.21 µs, 48 allocs | 4.06 µs, 3 allocs |
+| Face SVG (v3) | 191 µs, 2,926 allocs | 104 µs, 378 allocs |
+| Room message, 100 members | 7.37 µs, 18 allocs | 2.71 µs, 6 allocs |
+| Arrival, 1,000 online | 224 µs | 192 µs |
+
+HTTP, 16 clients per target (`data/load-before.txt`, `data/load-after.txt`):
+
+| Target | Before | After |
+|---|---|---|
+| GET / | 50.8k req/s | 59.8k req/s |
+| GET /me (signed in, offline user) | 12.6k req/s, p99 6.7 ms | 30.4k req/s, p99 1.7 ms |
+| GET /app.js (gzip) | 6.0k req/s | 6.7k req/s |
+
+Crowded room, 1,000 people, 100 talking (`data/load-room.txt` to
+`load-room5.txt`, profiles `flame-room.pb.gz` and `flame-room-final.pb.gz`):
+
+| | Before | After |
+|---|---|---|
+| Server CPU over the run | 20.3 s | 14.4 s |
+| Joining p50 / p99 | 75 ms / 379 ms | 13 ms / 93 ms |
+| Message trip p50 | 4.8 ms | 22.9 ms (the 40 ms write window) |
+
+Last-seen writes went from about 2,000 statements to about 5 per 5 s. The
+message writer handled 54k messages a second in our test.
+
+## Where the CPU goes now
+
+Latest room profile (`flame-room-final.pb.gz`):
+
+| | Share |
+|---|---|
+| Writing to sockets (`writePump` -> `write`) | 75% |
+| Waiting for ready sockets (`kevent`) | 11% |
+| Scheduler | about 8% |
+| Reading sockets | 1% |
+
+The server encodes each room message once. It puts the same bytes in every
+listener's queue. The cost is one `write` system call per listener per
+40 ms window.
+
+## Ideas examined and rejected
+
+- **SIMD for broadcast.** SIMD lets the CPU work on many bytes at once. But
+  nothing is done per recipient: the frame is encoded once, and frames from
+  server to client are not masked. The cost is the system call for each
+  socket, and SIMD does not help with that. Go already uses SIMD where it
+  matters (AES for TLS, SHA-256, `bytes.Index`).
+- **One shared socket for broadcasts, and a separate one for reads.** A TCP
+  connection joins exactly two ends. So the kernel cannot send one write to
+  many people. Multicast works only with UDP on local networks, and browsers
+  cannot use it. A WebSocket already sends and receives at the same time,
+  with separate read and write goroutines. A second socket would double the
+  connections and still need N writes.
+- **Fewer sockets.** At 4,900 people, sockets used 7% of the file-descriptor
+  limit and about 20 MB of kernel socket memory. CPU is the limit, not
+  sockets. Closing idle connections makes things worse: a reconnect costs
+  about 4 times as much as a request on a kept-alive connection.
+- **Grouped reads.** Reads are 1% of CPU. The netpoller (Go's code that
+  waits for sockets) already reports all ready sockets in one call.
+- **Grouped writes across sockets.** This needs io_uring, which is Linux
+  only and outside Go's network code. That means a rewrite. Writes are
+  already grouped per socket.
+- **HTTP/2 for chat.** gorilla/websocket cannot run over it, and it saves no
+  writes. Use it at the proxy for pages and images.
+- **HTTP/3 / WebTransport.** Packet handling and encryption move from the
+  kernel into our process. That means more CPU per byte, and CPU is already
+  our limit.
+- **Denormalizing tables** (keeping extra copies of data to avoid joins).
+  Live traffic reads no tables: room history is in memory, online profiles
+  come from the hub, and messages are written in batches. The joins that
+  remain are `Recent` (run once at startup) and `selectUser` (two
+  primary-key lookups for an offline user). Removing them would save
+  microseconds, but we would risk two copies of the photo key. Admin counts
+  are a cold path (rarely run).
+- **`checkConnLiveness=false`.** +2%, which is within noise. We reverted it.
+
+## Levers applied after this baseline
+
+1. **Presence sent in a batch once a second**
+   (`internal/websocket/presence.go`). One batch of 50 joins to 5,000
+   listeners takes 0.31 ms and 106 allocations (`BenchmarkFlushPresence`).
+   Before, each join was sent to everyone on its own (0.25 ms per arrival
+   at 1,000 online).
+2. **The write window grows with the number of people.** It is 40 ms up to
+   2,000 online. Then it adds 20 µs per person. From 5,000 online it is
+   100 ms (`coalesceWindow` in `internal/websocket/client.go`). Messages
+   that arrive inside the window are sent together.
+3. Together, these raised capacity from 4,900 -> 8,900 on one core.
+
+Checked and not changed:
+
+- **One socket per person across tabs** was already built. The tab used
+  last takes the connection. Other tabs show "Drift is open in another tab".
+- **MySQL pool 25 vs 5** (`data/pool-ab.txt`, runs mixed in turn, one
+  core): 5 gave a slightly better median and a worse p99. Both are within
+  noise. The app uses the single core, not MySQL. The default stays 25;
+  `MYSQL_MAX_CONNS` sets it.
+
+## Next levers
+
+1. Make joining cheaper. Each new person's hello carries the card of every
+   person online (about 1 MB at 9,000 online). Send it in pages, or send
+   cards only for people on screen.
+2. Run the soak test again on Linux, the production OS.
+3. io_uring writes, but only if one server is still not enough.

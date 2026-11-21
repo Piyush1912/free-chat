@@ -13,6 +13,7 @@ import (
 	"github.com/v3danth/free-chat/internal/apperr"
 	"github.com/v3danth/free-chat/internal/filter"
 	"github.com/v3danth/free-chat/internal/geo"
+	"github.com/v3danth/free-chat/internal/pow"
 	"github.com/v3danth/free-chat/internal/ratelimit"
 	"github.com/v3danth/free-chat/internal/user"
 )
@@ -25,11 +26,40 @@ var (
 	ErrTooManyLogins      = apperr.New(apperr.RateLimited, "too many sign-in attempts, try again in a few minutes")
 	ErrNameInUse          = apperr.New(apperr.Conflict, "someone here is using that name")
 	ErrNameClaimed        = apperr.New(apperr.Unauthorized, "someone took your name while you were away, pick another")
+	ErrAnonymous          = apperr.New(apperr.Forbidden, "Drift does not allow VPNs, proxies or Tor. Turn it off and try again")
+	ErrTerms              = apperr.New(apperr.Invalid, "please agree to the terms of use and privacy policy")
 )
 
 // dummyHash lets Login spend the same bcrypt time whether or not the email
 // exists, so response timing does not reveal registered emails.
 var dummyHash, _ = bcrypt.GenerateFromPassword([]byte("timing-equalizer"), bcrypt.DefaultCost)
+
+// Anonymizers knows VPN, proxy, Tor and hosting networks.
+type Anonymizers interface {
+	IsAnonymous(ip string) bool
+}
+
+// Guards are the checks every visitor passes on the way in. A nil field
+// switches that check off (tests, local tools).
+type Guards struct {
+	// Anonymizers refuses anonymous networks at sign-up, sign-in and on
+	// every resumed request, so a ban cannot be dodged with a VPN.
+	Anonymizers Anonymizers
+	// Proofs checks the proof of work a sign-up carries.
+	Proofs *pow.Issuer
+}
+
+// Entry is what the entry form sends besides the profile: agreement to
+// the terms and the human check.
+type Entry struct {
+	AcceptTerms bool
+	Proof       Proof
+	// Honeypot is a field people never see; only a bot fills it in.
+	Honeypot string
+}
+
+// Proof is a solved pow challenge.
+type Proof = pow.Proof
 
 type IPBans interface {
 	IsIPBanned(ctx context.Context, ipHash []byte) (bool, error)
@@ -39,6 +69,14 @@ type IPBans interface {
 // is online with it; only a name nobody is using may change hands.
 type Presence interface {
 	IsNameOnline(name string) bool
+	// OnlineUser is the live copy of a connected user's row. The hub keeps
+	// it as current as the table: profile, settings and role changes
+	// refresh it, mutes set it, bans disconnect.
+	OnlineUser(id uint64) (user.User, bool)
+	// SignOut closes the user's live connection and retires the copy of
+	// their row that OnlineUser serves, so a revoked token stops working at
+	// once rather than when the socket drops.
+	SignOut(id uint64)
 }
 
 // Identity is a resumed, live caller.
@@ -47,10 +85,13 @@ type Identity struct {
 	Kind   user.Kind
 	Role   user.Role
 	Name   string
+	// User is the row Resume read for this request, so a handler that
+	// needs it does not read it again.
+	User user.User
 }
 
 func IdentityOf(u user.User) Identity {
-	return Identity{UserID: u.ID, Kind: u.Kind, Role: u.Role, Name: u.Profile.Name}
+	return Identity{UserID: u.ID, Kind: u.Kind, Role: u.Role, Name: u.Profile.Name, User: u}
 }
 
 type Session struct {
@@ -66,6 +107,7 @@ type Origin struct {
 type GuestSignup struct {
 	Profile user.Profile
 	Origin  Origin
+	Entry   Entry
 }
 
 type Registration struct {
@@ -73,12 +115,14 @@ type Registration struct {
 	Email    string
 	Password string
 	Origin   Origin
+	Entry    Entry
 }
 
 type Credentials struct {
-	Email    string
-	Password string
-	Origin   Origin
+	Email       string
+	Password    string
+	Origin      Origin
+	AcceptTerms bool
 }
 
 type Service struct {
@@ -88,6 +132,7 @@ type Service struct {
 	presence Presence
 	geo      geo.Locator
 	words    *filter.Live
+	guards   Guards
 	ipKey    []byte
 	signups  *ratelimit.Limiter
 	// Sign-in attempts, per IP and per email: both are checked before the
@@ -96,7 +141,7 @@ type Service struct {
 	loginsByEmail *ratelimit.Limiter
 }
 
-func NewService(users user.Repository, tokens Tokens, ipBans IPBans, presence Presence, locator geo.Locator, words *filter.Live, ipKey string) *Service {
+func NewService(users user.Repository, tokens Tokens, ipBans IPBans, presence Presence, locator geo.Locator, words *filter.Live, guards Guards, ipKey string) *Service {
 	return &Service{
 		users:    users,
 		tokens:   tokens,
@@ -104,6 +149,7 @@ func NewService(users user.Repository, tokens Tokens, ipBans IPBans, presence Pr
 		presence: presence,
 		geo:      locator,
 		words:    words,
+		guards:   guards,
 		ipKey:    []byte(ipKey),
 		// Generous: Indian mobile carriers put many people behind one IP.
 		signups:       ratelimit.New(ratelimit.Config{Rate: 30, Window: 10 * time.Minute}),
@@ -120,7 +166,33 @@ func (s *Service) HashIP(ip string) []byte {
 	return m.Sum(nil)
 }
 
+// Challenge is a fresh proof of work for the entry form.
+func (s *Service) Challenge(now time.Time) (pow.Challenge, error) {
+	if s.guards.Proofs == nil {
+		return pow.Challenge{}, nil
+	}
+	return s.guards.Proofs.Issue(now), nil
+}
+
+// checkEntry is the gate shared by both sign-ups: the terms box, the
+// hidden field, and the proof of work.
+func (s *Service) checkEntry(e Entry) error {
+	if !e.AcceptTerms {
+		return ErrTerms
+	}
+	if e.Honeypot != "" {
+		return pow.ErrInvalid
+	}
+	if s.guards.Proofs == nil {
+		return nil
+	}
+	return s.guards.Proofs.Verify(e.Proof.Challenge, e.Proof.Nonce, time.Now())
+}
+
 func (s *Service) CreateGuest(ctx context.Context, g GuestSignup) (Session, error) {
+	if err := s.checkEntry(g.Entry); err != nil {
+		return Session{}, err
+	}
 	ipHash, err := s.admit(ctx, g.Origin)
 	if err != nil {
 		return Session{}, err
@@ -133,11 +205,12 @@ func (s *Service) CreateGuest(ctx context.Context, g GuestSignup) (Session, erro
 		return Session{}, err
 	}
 	u, err := s.users.Create(ctx, user.User{
-		Kind:    user.KindGuest,
-		Role:    user.RoleUser,
-		Profile: profile,
-		Country: s.geo.Country(g.Origin.IP),
-		IPHash:  ipHash,
+		Kind:         user.KindGuest,
+		Role:         user.RoleUser,
+		Profile:      profile,
+		Country:      s.geo.Country(g.Origin.IP),
+		IPHash:       ipHash,
+		TermsVersion: user.TermsVersion,
 	})
 	if err != nil {
 		return Session{}, err
@@ -172,6 +245,9 @@ func (s *Service) claimName(ctx context.Context, u user.User) error {
 }
 
 func (s *Service) Register(ctx context.Context, reg Registration) (user.User, error) {
+	if err := s.checkEntry(reg.Entry); err != nil {
+		return user.User{}, err
+	}
 	ipHash, err := s.admit(ctx, reg.Origin)
 	if err != nil {
 		return user.User{}, err
@@ -185,6 +261,9 @@ func (s *Service) Register(ctx context.Context, reg Registration) (user.User, er
 	}
 	u, err := s.createMember(ctx, profile, reg.Email, reg.Password, user.RoleUser, s.geo.Country(reg.Origin.IP), ipHash)
 	if err != nil {
+		return user.User{}, err
+	}
+	if u, err = s.withCurrentTerms(ctx, u); err != nil {
 		return user.User{}, err
 	}
 	if err := s.claimName(ctx, u); err != nil {
@@ -205,6 +284,9 @@ func (s *Service) CreateStaff(ctx context.Context, reg Registration, role user.R
 }
 
 func (s *Service) Login(ctx context.Context, c Credentials) (Session, error) {
+	if !c.AcceptTerms {
+		return Session{}, ErrTerms
+	}
 	ipHash, err := s.admit(ctx, c.Origin)
 	if err != nil {
 		return Session{}, err
@@ -230,7 +312,23 @@ func (s *Service) Login(ctx context.Context, c Credentials) (Session, error) {
 	if u.BannedAt(time.Now()) {
 		return Session{}, ErrBanned
 	}
+	if u.TermsVersion != user.TermsVersion {
+		if u, err = s.withCurrentTerms(ctx, u); err != nil {
+			return Session{}, err
+		}
+	}
 	return s.session(u)
+}
+
+// withCurrentTerms records that u agreed to the current terms and returns
+// u updated to match. Sign-up and sign-in both require the terms box, so
+// both keep the stored version current.
+func (s *Service) withCurrentTerms(ctx context.Context, u user.User) (user.User, error) {
+	if err := s.users.AcceptTerms(ctx, u.ID, user.TermsVersion); err != nil {
+		return user.User{}, fmt.Errorf("record terms for user %d: %w", u.ID, err)
+	}
+	u.TermsVersion = user.TermsVersion
+	return u, nil
 }
 
 // Resume turns a bearer token into the live user. It is the single check
@@ -242,12 +340,18 @@ func (s *Service) Resume(ctx context.Context, token string, origin Origin) (user
 	if err != nil {
 		return user.User{}, err
 	}
-	u, err := s.users.GetByID(ctx, id)
-	if errors.Is(err, user.ErrNotFound) {
-		return user.User{}, ErrSessionEnded
-	}
-	if err != nil {
-		return user.User{}, err
+	// Someone online is answered from memory: reading their row was the
+	// last database round trip on every signed-in request. Everyone else,
+	// and the socket connecting itself, reads the table.
+	u, online := s.presence.OnlineUser(id)
+	if !online {
+		u, err = s.users.GetByID(ctx, id)
+		if errors.Is(err, user.ErrNotFound) {
+			return user.User{}, ErrSessionEnded
+		}
+		if err != nil {
+			return user.User{}, err
+		}
 	}
 	if u.TokenVersion != version {
 		return user.User{}, s.sessionEndReason(ctx, u)
@@ -259,6 +363,16 @@ func (s *Service) Resume(ctx context.Context, token string, origin Origin) (user
 		return user.User{}, err
 	}
 	return u, nil
+}
+
+// Logout revokes every token the user holds. Without it a token taken from
+// a shared computer keeps working for its whole 24 hours after Leave.
+func (s *Service) Logout(ctx context.Context, userID uint64) error {
+	if err := s.users.RevokeTokens(ctx, userID); err != nil {
+		return fmt.Errorf("revoke tokens of user %d: %w", userID, err)
+	}
+	s.presence.SignOut(userID)
+	return nil
 }
 
 // sessionEndReason explains a revoked token. A guest whose name was taken
@@ -323,6 +437,9 @@ func (s *Service) admit(ctx context.Context, o Origin) ([]byte, error) {
 	}
 	if banned {
 		return nil, ErrBanned
+	}
+	if s.guards.Anonymizers != nil && s.guards.Anonymizers.IsAnonymous(o.IP) {
+		return nil, ErrAnonymous
 	}
 	return h, nil
 }

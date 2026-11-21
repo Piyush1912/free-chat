@@ -1,0 +1,171 @@
+// The control panel. There is no staff account to test with, so these run
+// against canned /admin/* answers (lib/fake-desk.mjs); the page itself is
+// the real one, served by the real server.
+
+import { assert, never, seen, toastSeen, unseen, until } from '../lib/check.mjs';
+import { installFakeDesk } from '../lib/fake-desk.mjs';
+import { test } from '../lib/suite.mjs';
+
+const fake = (ids) => ids.map((id) => `${id} (fake server)`);
+const deskTab = (page, label) => page.locator('.desk nav button', { hasText: label }).click();
+const main = '.desk main';
+
+async function staff(t, label, role = 'admin', path = '/#desk') {
+  const p = await t.person({ label, kind: 'visitor' });
+  const d = await installFakeDesk(p, role);
+  await p.page.goto(path);
+  return { p, d };
+}
+
+const row = (page, text) => page.locator(`${main} .table > *`, { hasText: text }).first();
+
+export default [
+  test('desk: in and out, and only for staff', fake([
+    'SCREEN-3', 'SCREEN-10', 'SCREEN-12', 'SCREEN-13', 'DESK-1', 'DESK-2', 'DESK-3', 'DESK-4', 'DESK-20', 'PERSON-8',
+  ]), async (t) => {
+    const { p } = await staff(t, 'Uli', 'moderator', '/');
+    await seen(p.page, '#room-input');
+    t.step('a card offers staff actions');
+    await p.page.locator('#side .tabs .tab', { hasText: 'Here now' }).click();
+    await p.page.click('[data-key="card-10"]');
+    await p.page.locator('dialog[open] .mod-box button', { hasText: 'Kick' }).click();
+    await toastSeen(p.page, 'maya was removed from the chat.');
+    await p.page.locator('.topbar button', { hasText: 'Control panel' }).click();
+    await seen(p.page, '.overview .tiles');
+    assert(!(await p.page.locator('.desk nav button', { hasText: 'Staff' }).count()), 'a moderator sees the Staff tab');
+    await p.page.locator('.topbar button', { hasText: 'Back to chat' }).click();
+    await seen(p.page, '#room-input');
+    await p.page.goto('/#desk');
+    await seen(p.page, '.overview .tiles');
+    await p.page.locator('.topbar button', { hasText: 'Leave' }).click();
+    await seen(p.page, 'form.make-card .error-text', { text: 'You left the room.' });
+    t.step('not staff: #desk shows the room');
+    const { p: user } = await staff(t, 'Val', 'user');
+    await seen(user.page, '#room-input');
+    assert(!(await user.page.locator('.desk').count()), 'a non-staff user got the desk');
+  }),
+
+  test('desk: pages load, come up empty, fail and try again', fake([
+    'DESK-5', 'DESK-6', 'DESK-7', 'DESK-8',
+  ]), async (t) => {
+    const { p, d } = await staff(t, 'Wim');
+    p.expectHttpError('/admin/');
+    await seen(p.page, '.overview .tiles');
+    t.step('empty pages say why');
+    d.fail = { '/admin/reports': 'empty', '/admin/words': 'empty', '/admin/audit': 'empty' };
+    await deskTab(p.page, 'Reports');
+    await seen(p.page, main, { text: 'Nothing waiting. Quiet night.' });
+    await deskTab(p.page, 'Banned words');
+    await seen(p.page, main, { text: 'No banned words yet. Add one above.' });
+    await deskTab(p.page, 'Audit log');
+    await seen(p.page, main, { text: 'Nothing has been done yet.' });
+    t.step('a failed page says why and offers Try again');
+    d.fail = { '/admin/reports': 500 };
+    await deskTab(p.page, 'Reports');
+    await seen(p.page, `${main} .error-state`, { text: 'Could not load reports.' });
+    d.fail = {};
+    await p.page.locator(`${main} .error-state button`, { hasText: 'Try again' }).click();
+    await seen(p.page, `${main} .report`);
+    t.step('the overview keeps its numbers when a refresh fails');
+    await deskTab(p.page, 'Overview');
+    await seen(p.page, '.overview .tiles');
+    d.fail = { '/admin/overview': 500 };
+    await seen(p.page, '.desk-head', { text: 'Could not refresh. Showing numbers from', timeout: 20000 });
+    await seen(p.page, '.overview .tiles');
+  }, { timeout: 60000 }),
+
+  test('desk: act on reports, with a confirm before a ban', fake([
+    'DESK-9', 'DESK-10', 'DESK-11', 'DESK-12', 'DESK-13', 'DESK-14',
+  ]), async (t) => {
+    const { p, d } = await staff(t, 'Xan');
+    p.expectHttpError('/admin/');
+    await deskTab(p.page, 'Reports');
+    const report = (text) => p.page.locator(`${main} .report`, { hasText: text });
+    await seen(p.page, `${main} .report`, { text: 'buy now' });
+    t.step('a ban asks first; Cancel sends nothing');
+    await report('kit').locator('button', { hasText: 'Ban 24h' }).first().click();
+    await seen(p.page, 'dialog[open]', { text: 'Ban kit for 24 hours?' });
+    const before = d.requests.length;
+    await p.page.locator('dialog[open] button', { hasText: 'Cancel' }).click();
+    await unseen(p.page, 'dialog[open]');
+    assert(d.requests.length === before, 'Cancel still sent the ban');
+    t.step('a failed action keeps the page');
+    d.fail = { '/admin/users/12/mute': 500 };
+    await report('kit').locator('button', { hasText: 'Mute 30 min' }).click();
+    await toastSeen(p.page, 'Something went wrong on our side');
+    await seen(p.page, `${main} .report`, { text: 'kit' });
+    d.fail = {};
+    t.step('the ban goes through after the confirm');
+    await report('kit').locator('button', { hasText: 'Ban 24h' }).first().click();
+    await p.page.locator('dialog[open] button.danger', { hasText: 'Ban kit' }).click();
+    await toastSeen(p.page, 'kit is banned for 24 hours.');
+    await until(async () => !(await report('kit').count()), 'the report on kit to go');
+    t.step('remove a message, dismiss a report');
+    d.reports.push({ ...d.reports[0], id: 2, target_id: 78, evidence: { message: { id: 78, room_id: 1, sender_id: 11, sender_name: 'rahul', body: 'dismiss me' } } });
+    await report('buy now').locator('button', { hasText: 'Remove message' }).click();
+    await toastSeen(p.page, 'Message removed.');
+    await report('dismiss me').locator('button', { hasText: 'Dismiss report' }).click();
+    await toastSeen(p.page, 'Report dismissed.');
+    await seen(p.page, main, { text: 'Nothing waiting. Quiet night.' });
+  }),
+
+  test('desk: people, banned words, staff and the audit log', fake([
+    'DESK-15', 'DESK-16', 'DESK-17', 'DESK-18', 'DESK-19', 'DESK-21', 'DESK-22', 'DESK-23', 'DESK-24',
+  ]), async (t) => {
+    const { p } = await staff(t, 'Yul');
+    p.expectHttpError('/admin/words');
+    await deskTab(p.page, 'People online');
+    await seen(p.page, `${main} .table`, { text: 'rahul' });
+    await p.page.fill(`${main} input[type=search]`, 'nobody-like-this');
+    await seen(p.page, main, { text: 'Nobody online has a name with "nobody-like-this" in it.' });
+    await p.page.fill(`${main} input[type=search]`, '');
+    t.step('mute and unmute');
+    await row(p.page, 'maya').locator('button', { hasText: 'Mute 30 min' }).click();
+    await toastSeen(p.page, 'maya is muted for 30 minutes.');
+    await seen(p.page, `${main} .table > *`, { text: 'Muted until' });
+    await row(p.page, 'maya').locator('button', { hasText: 'Unmute' }).click();
+    await toastSeen(p.page, 'maya can write again.');
+    await seen(p.page, `${main} .table > *:has-text("maya") button`, { text: 'Mute 30 min' });
+    await row(p.page, 'rahul').locator('button', { hasText: 'Kick' }).click();
+    await toastSeen(p.page, 'rahul was removed from the chat.');
+    await until(async () => !(await row(p.page, 'rahul').count()), 'rahul to leave the list');
+    t.step('banned words');
+    await deskTab(p.page, 'Banned words');
+    await seen(p.page, `${main} .table`, { text: 'badword' });
+    await p.page.locator(`${main} .word-form button`, { hasText: 'Add word' }).click();
+    await seen(p.page, `${main} .error-text`, { text: 'Type a word or phrase first.' });
+    await p.page.fill(`${main} .word-form input`, 'two words');
+    await p.page.locator(`${main} .word-form button`, { hasText: 'Add word' }).click();
+    await seen(p.page, `${main} .error-text`, { text: 'A phrase can only be blocked.' });
+    await p.page.fill(`${main} .word-form input`, 'badword');
+    await p.page.locator(`${main} .word-form button`, { hasText: 'Add word' }).click();
+    await seen(p.page, `${main} .error-text`, { text: 'That word is already on the list.' });
+    await p.page.fill(`${main} .word-form input`, 'newword');
+    await p.page.locator(`${main} .word-form button`, { hasText: 'Add word' }).click();
+    await toastSeen(p.page, '"newword" added.');
+    await seen(p.page, `${main} .table`, { text: 'newword' });
+    await p.page.locator(`${main} button[aria-label='Remove "newword"']`).click();
+    await toastSeen(p.page, '"newword" removed.');
+    await never(() => row(p.page, 'newword').count(), 'the removed word stayed', 800);
+    t.step('staff');
+    await deskTab(p.page, 'Staff');
+    await row(p.page, 'mod_dana').locator('button', { hasText: 'Make admin' }).click();
+    await p.page.locator('dialog[open] button.danger', { hasText: 'Make admin' }).click();
+    await toastSeen(p.page, 'mod_dana is now an admin.');
+    t.step('audit: unban');
+    await deskTab(p.page, 'Audit log');
+    await row(p.page, 'troll').locator('button', { hasText: 'Unban' }).click();
+    await toastSeen(p.page, 'troll is no longer banned.');
+  }),
+
+  test('desk: a second tab takes over from the desk', fake(['SESSION-8', 'SCREEN-16', 'SCREEN-17']), async (t) => {
+    const { p } = await staff(t, 'Zoe');
+    await seen(p.page, '.overview .tiles');
+    const tab2 = await p.newTab();
+    await tab2.goto('/');
+    await seen(tab2, '#room-input');
+    await seen(p.page, '.enter-main .hero p', { text: 'Drift is open in another tab.' });
+    await p.page.locator('button', { hasText: 'Use here' }).click();
+    await seen(p.page, '.overview .tiles');
+  }),
+];

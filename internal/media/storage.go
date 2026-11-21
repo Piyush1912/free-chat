@@ -9,10 +9,10 @@ import (
 	"github.com/v3danth/free-chat/internal/mediapath"
 )
 
-// Storage writes image variants under one root directory, laid out exactly
-// as mediapath describes, so a static file server can serve the root as is.
-// Hidden images wait in a sibling directory ("<root>-hidden") that is never
-// served, so a hide can be undone.
+// Storage writes image variants under one root directory, laid out as
+// mediapath describes. Nothing serves the directory directly: every read
+// goes through an access check first. Hidden images wait in a sibling
+// directory ("<root>-hidden") that is never served, so a hide can be undone.
 type Storage struct {
 	root, hidden string
 }
@@ -28,8 +28,6 @@ func NewStorage(root string) (*Storage, error) {
 	}
 	return s, nil
 }
-
-func (s *Storage) Root() string { return s.root }
 
 // SaveAll writes every variant of key, or none of them.
 func (s *Storage) SaveAll(key string, files map[mediapath.Variant][]byte) error {
@@ -54,6 +52,28 @@ func (s *Storage) DeleteAll(key string) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// Read returns a variant of an image that is not hidden.
+func (s *Storage) Read(v mediapath.Variant, key string) ([]byte, error) {
+	return readExisting(s.path(s.root, v, key))
+}
+
+// ReadAny also finds hidden images, for staff reviewing a report.
+func (s *Storage) ReadAny(v mediapath.Variant, key string) ([]byte, error) {
+	data, err := s.Read(v, key)
+	if errors.Is(err, ErrNotFound) {
+		return readExisting(s.path(s.hidden, v, key))
+	}
+	return data, err
+}
+
+func readExisting(path string) ([]byte, error) {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, ErrNotFound
+	}
+	return data, err
 }
 
 // Hide moves every variant of key out of the served directory.

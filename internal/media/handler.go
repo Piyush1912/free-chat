@@ -1,27 +1,49 @@
 package media
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
-	"strings"
+	"strconv"
+	"time"
 
 	"github.com/v3danth/free-chat/internal/auth"
 	"github.com/v3danth/free-chat/internal/httpx"
 	"github.com/v3danth/free-chat/internal/mediapath"
+	"github.com/v3danth/free-chat/internal/user"
 )
 
 const multipartOverhead = 64 << 10 // headers and boundaries around the file part
 
-func Routes(mux *http.ServeMux, svc *Service, authSvc *auth.Service, ipOf httpx.IPResolver, maxUpload int64) {
-	h := handler{svc: svc, maxUpload: maxUpload}
+// ViewNotifier tells a sender what happened to a photo they sent: that
+// someone opened it once, or may have taken a screenshot of it.
+type ViewNotifier interface {
+	Viewed(owner, message, viewer uint64)
+	Captured(owner, message, viewer uint64)
+}
+
+// AuditFunc records staff opening an image that is not theirs.
+type AuditFunc func(ctx context.Context, actor uint64, m Media) error
+
+type RoutesConfig struct {
+	MaxUpload int64
+	Views     ViewNotifier
+	Audit     AuditFunc
+}
+
+func Routes(mux *http.ServeMux, svc *Service, authSvc *auth.Service, ipOf httpx.IPResolver, cfg RoutesConfig) {
+	h := handler{svc: svc, cfg: cfg}
 	mux.Handle("POST /media/upload", authSvc.RequireBearer(ipOf, h.upload))
-	mux.Handle("GET "+mediapath.URLPrefix, http.StripPrefix(mediapath.URLPrefix, staticFiles(svc.storage.Root())))
+	mux.Handle("POST /media/{id}/blur", authSvc.RequireBearer(ipOf, h.blur))
+	mux.Handle("GET /media/own/{id}/{variant}", authSvc.RequireBearer(ipOf, h.openOwn))
+	mux.Handle("GET /media/t/{ticket}/{variant}", authSvc.RequireBearer(ipOf, h.open))
+	mux.Handle("POST /media/t/{ticket}/captured", authSvc.RequireBearer(ipOf, h.captured))
 }
 
 type handler struct {
-	svc       *Service
-	maxUpload int64
+	svc *Service
+	cfg RoutesConfig
 }
 
 func (h handler) upload(w http.ResponseWriter, r *http.Request, id auth.Identity) {
@@ -42,10 +64,107 @@ func (h handler) upload(w http.ResponseWriter, r *http.Request, id auth.Identity
 	httpx.JSON(w, http.StatusCreated, ViewOf(m))
 }
 
+// blur answers with the blurred copy, for the sender to check before
+// sending. It spends an upload: each blur is a decode and a new file.
+func (h handler) blur(w http.ResponseWriter, r *http.Request, id auth.Identity) {
+	mediaID, err := strconv.ParseUint(r.PathValue("id"), 10, 64)
+	if err != nil {
+		httpx.Error(w, ErrNotFound)
+		return
+	}
+	in, err := httpx.DecodeJSON[struct {
+		Whole bool `json:"whole"`
+	}](w, r)
+	if err != nil {
+		httpx.Error(w, err)
+		return
+	}
+	if err := h.svc.Admit(id.UserID); err != nil {
+		httpx.Error(w, err)
+		return
+	}
+	m, faces, err := h.svc.Blur(r.Context(), id.UserID, mediaID, in.Whole)
+	if err != nil {
+		httpx.Error(w, err)
+		return
+	}
+	v := ViewOf(m)
+	v.Faces = &faces
+	httpx.JSON(w, http.StatusCreated, v)
+}
+
+func (h handler) open(w http.ResponseWriter, r *http.Request, id auth.Identity) {
+	opened, err := h.svc.Open(r.Context(), viewerOf(id), r.PathValue("ticket"), mediapath.Variant(r.PathValue("variant")), time.Now())
+	if err != nil {
+		httpx.Error(w, err)
+		return
+	}
+	writePrivate(w, opened.Served)
+	if opened.Claimed && h.cfg.Views != nil {
+		h.cfg.Views.Viewed(opened.Owner, opened.Ticket.Message, id.UserID)
+	}
+}
+
+// captured is the viewer's browser reporting a screenshot key or a print
+// while the photo was on screen. Browsers see only some of these, so the
+// sender is told it "may" have happened.
+func (h handler) captured(w http.ResponseWriter, r *http.Request, id auth.Identity) {
+	owner, message, err := h.svc.Captured(r.Context(), id.UserID, r.PathValue("ticket"), time.Now())
+	if err != nil {
+		httpx.Error(w, err)
+		return
+	}
+	if h.cfg.Views != nil {
+		h.cfg.Views.Captured(owner, message, id.UserID)
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h handler) openOwn(w http.ResponseWriter, r *http.Request, id auth.Identity) {
+	mediaID, err := strconv.ParseUint(r.PathValue("id"), 10, 64)
+	if err != nil {
+		httpx.Error(w, ErrNotFound)
+		return
+	}
+	served, m, err := h.svc.OpenOwn(r.Context(), viewerOf(id), mediaID, mediapath.Variant(r.PathValue("variant")), time.Now())
+	if err != nil {
+		httpx.Error(w, err)
+		return
+	}
+	// Audit before sending: staff do not get the image without the record.
+	if m.OwnerID != id.UserID && h.cfg.Audit != nil {
+		if err := h.cfg.Audit(r.Context(), id.UserID, m); err != nil {
+			httpx.Error(w, err)
+			return
+		}
+	}
+	writePrivate(w, served)
+}
+
+func viewerOf(id auth.Identity) Viewer {
+	return Viewer{ID: id.UserID, Name: id.Name, Staff: id.Role.AtLeast(user.RoleModerator)}
+}
+
+// writePrivate sends image bytes that must not outlive the page showing
+// them: never cached anywhere, never offered as a download, never embedded
+// by another site.
+func writePrivate(w http.ResponseWriter, s Served) {
+	hd := w.Header()
+	hd.Set("Content-Type", s.ContentType)
+	hd.Set("Content-Length", strconv.Itoa(len(s.Body)))
+	hd.Set("Cache-Control", "no-store, private")
+	hd.Set("Pragma", "no-cache")
+	hd.Set("Content-Disposition", "inline")
+	hd.Set("X-Content-Type-Options", "nosniff")
+	hd.Set("Cross-Origin-Resource-Policy", "same-origin")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(s.Body)
+}
+
 // readUpload is the upload boundary: bytes are capped on the wire and the
 // single "image" part is streamed, never spilled to temp files.
 func (h handler) readUpload(w http.ResponseWriter, r *http.Request) ([]byte, error) {
-	r.Body = http.MaxBytesReader(w, r.Body, h.maxUpload+multipartOverhead)
+	r.Body = http.MaxBytesReader(w, r.Body, h.cfg.MaxUpload+multipartOverhead)
 	mr, err := r.MultipartReader()
 	if err != nil {
 		return nil, ErrMissingFile
@@ -58,7 +177,7 @@ func (h handler) readUpload(w http.ResponseWriter, r *http.Request) ([]byte, err
 		if part.FormName() != "image" {
 			continue
 		}
-		raw, err := ReadCapped(part, h.maxUpload)
+		raw, err := ReadCapped(part, h.cfg.MaxUpload)
 		if err != nil {
 			return nil, tooLargeOr(err, ErrMissingFile)
 		}
@@ -79,30 +198,17 @@ func ReadCapped(r io.Reader, limit int64) ([]byte, error) {
 	return raw, nil
 }
 
+// tooLargeOr keeps "too large" from either cap, the body's or the file
+// part's, and turns any other read failure into fallback.
 func tooLargeOr(err, fallback error) error {
-	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+	if _, ok := errors.AsType[*http.MaxBytesError](err); ok || errors.Is(err, ErrTooLarge) {
 		return ErrTooLarge
 	}
 	return fallback
 }
 
-// staticFiles serves image variants straight from disk (sendfile). Names
-// are random and never reused, so responses are immutable; removing an
-// image deletes its files.
-func staticFiles(root string) http.Handler {
-	fs := http.FileServer(http.Dir(root))
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "" || strings.HasSuffix(r.URL.Path, "/") {
-			http.NotFound(w, r)
-			return
-		}
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-		fs.ServeHTTP(w, r)
-	})
-}
-
-// View is the answer to an upload, shared with GIF imports.
+// View is the answer to an upload or a blur, shared with GIF imports. Its
+// URLs open only for the owner.
 type View struct {
 	ID       uint64 `json:"id"`
 	URL      string `json:"url"`
@@ -110,9 +216,19 @@ type View struct {
 	Width    int    `json:"width"`
 	Height   int    `json:"height"`
 	Animated bool   `json:"animated,omitempty"`
+	// Blurred copies only: how many faces were destroyed, and where the
+	// owner can still see the original.
+	Faces       *int   `json:"faces,omitempty"`
+	OriginalURL string `json:"original_url,omitempty"`
 }
 
 func ViewOf(m Media) View {
-	a := AttachmentOf(m.ID, m.Key)
-	return View{ID: m.ID, URL: a.Full, ThumbURL: a.Thumb, Width: m.Width, Height: m.Height, Animated: mediapath.Animated(m.Key)}
+	v := View{
+		ID: m.ID, URL: mediapath.OwnURL(m.ID, mediapath.Full), ThumbURL: mediapath.OwnURL(m.ID, mediapath.Thumb),
+		Width: m.Width, Height: m.Height, Animated: m.Animated(),
+	}
+	if m.SourceID != 0 {
+		v.OriginalURL = mediapath.OwnURL(m.ID, mediapath.Original)
+	}
+	return v
 }

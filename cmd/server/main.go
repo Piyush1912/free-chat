@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"log"
@@ -13,9 +14,11 @@ import (
 	"time"
 
 	"github.com/v3danth/free-chat/internal/admin"
+	"github.com/v3danth/free-chat/internal/anonymizer"
 	"github.com/v3danth/free-chat/internal/auth"
 	"github.com/v3danth/free-chat/internal/avatar"
 	"github.com/v3danth/free-chat/internal/block"
+	"github.com/v3danth/free-chat/internal/capacity"
 	"github.com/v3danth/free-chat/internal/config"
 	"github.com/v3danth/free-chat/internal/database"
 	"github.com/v3danth/free-chat/internal/filter"
@@ -26,9 +29,12 @@ import (
 	"github.com/v3danth/free-chat/internal/janitor"
 	"github.com/v3danth/free-chat/internal/letters"
 	"github.com/v3danth/free-chat/internal/media"
+	"github.com/v3danth/free-chat/internal/mediaticket"
 	"github.com/v3danth/free-chat/internal/message"
 	"github.com/v3danth/free-chat/internal/moderation"
+	"github.com/v3danth/free-chat/internal/pow"
 	"github.com/v3danth/free-chat/internal/ratelimit"
+	"github.com/v3danth/free-chat/internal/site"
 	"github.com/v3danth/free-chat/internal/static"
 	"github.com/v3danth/free-chat/internal/user"
 	"github.com/v3danth/free-chat/internal/websocket"
@@ -40,16 +46,25 @@ func main() {
 	}
 }
 
-// run is the composition root: the only place that knows every package and
-// the only place with process-level side effects.
-// schema lists columns added after the first migration, with the file that
-// adds each, so an out-of-date database is caught at startup.
-var schema = []database.Requirement{
-	{Table: "users", Column: "tags", Migration: "migrations/002_tags.sql"},
-	{Table: "users", Column: "aura", Migration: "migrations/004_warmth.sql"},
-	{Table: "letters", Column: "deliver_at", Migration: "migrations/004_warmth.sql"},
+// webServer serves the client bundled for a live site, or module by
+// module for development.
+func webServer(root string, bundle bool) (*static.Server, error) {
+	if !bundle {
+		return static.New(root), nil
+	}
+	s, err := static.NewBundled(root)
+	if err != nil {
+		return nil, fmt.Errorf("bundle web client: %w", err)
+	}
+	return s, nil
 }
 
+// photoTicketTTL bounds a revealed profile photo's ticket to a session's
+// life; reconnecting mints a fresh one.
+const photoTicketTTL = 24 * time.Hour
+
+// run is the composition root: the only place that knows every package and
+// the only place with process-level side effects.
 func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -61,15 +76,12 @@ func run() error {
 
 	db, err := database.Open(ctx, database.Config{
 		Host: cfg.MySQLHost, Port: cfg.MySQLPort, User: cfg.MySQLUser,
-		Password: cfg.MySQLPassword, Name: cfg.MySQLDatabase,
+		Password: cfg.MySQLPassword, Name: cfg.MySQLDatabase, MaxConns: cfg.MySQLMaxConns,
 	})
 	if err != nil {
 		return err
 	}
 	defer db.Close()
-	if err := database.RequireColumns(ctx, db, schema...); err != nil {
-		return err
-	}
 
 	locator, closeGeo, err := openGeo(cfg.GeoIPPath)
 	if err != nil {
@@ -81,13 +93,20 @@ func run() error {
 	users := user.NewRepository(db)
 	messages := message.NewRepository(db)
 	modStore := moderation.NewRepository(db)
+	// Every signed-in request checks IP bans, so they are kept in memory.
+	ipBans := moderation.NewBanCache(modStore)
+	if err := ipBans.Refresh(ctx); err != nil {
+		return fmt.Errorf("load IP bans: %w", err)
+	}
+	go ipBans.Run(ctx, time.Minute)
 	blocks := block.NewRepository(db)
 
 	storage, err := media.NewStorage(cfg.MediaStoragePath)
 	if err != nil {
 		return err
 	}
-	mediaSvc := media.NewService(media.NewRepository(db), storage)
+	tickets := mediaticket.NewSigner(cfg.JWTSecret, cfg.Retention, photoTicketTTL)
+	mediaSvc := media.NewService(media.NewRepository(db), storage, tickets, newObscurer(cfg.BlurURL))
 
 	gifLib, err := gifs.New(cfg.GIFProvider, cfg.GIFAPIKey)
 	if err != nil {
@@ -106,17 +125,27 @@ func run() error {
 		<-writer.Done()
 	}()
 
+	// Last-seen times are written in batches, drained after the sockets close.
+	lastSeen := user.NewLastSeen(users)
+	seenCtx, stopSeen := context.WithCancel(context.Background())
+	go lastSeen.Run(seenCtx, 5*time.Second)
+	defer func() {
+		stopSeen()
+		<-lastSeen.Done()
+	}()
+
 	letterStore := letters.NewStore(db)
-	hub, err := newHub(ctx, cfg, messages, writer, mediaSvc, users, blocks, words, letterStore)
+	hub, err := newHub(ctx, cfg, messages, writer, mediaSvc, tickets, users, lastSeen, blocks, words, letterStore)
 	if err != nil {
 		return err
 	}
+	go hub.RunPresence(ctx)
 	go letters.Run(ctx, letterStore, hub, time.Minute)
 	// The hub knows who is online, which decides when a guest name is free.
-	authSvc := auth.NewService(users, auth.NewTokens(cfg.JWTSecret), modStore, hub, locator, words, cfg.JWTSecret)
+	authSvc := auth.NewService(users, auth.NewTokens(cfg.JWTSecret), ipBans, hub, locator, words, entryGuards(ctx, cfg), cfg.JWTSecret)
 
 	modSvc := moderation.NewService(moderation.Deps{
-		Store: modStore, Users: users, Messages: messages, Writer: writer, Images: mediaSvc,
+		Store: ipBans, Users: users, Messages: messages, Writer: writer, Images: mediaSvc,
 		Live: hub, Filter: words, MaxLength: cfg.MessageMaxLength, AutoHide: cfg.ReportAutoHideThreshold,
 	})
 	if err := modSvc.ReloadWords(ctx); err != nil {
@@ -131,15 +160,35 @@ func run() error {
 
 	ipOf := httpx.NewIPResolver(cfg.BehindProxy)
 	mux := http.NewServeMux()
-	mux.Handle("GET /", static.New("./web"))
+	if err := site.Routes(mux, site.Config{
+		PublicURL: cfg.PublicURL, Operator: cfg.SiteOperator, Contact: cfg.SiteContact,
+		Jurisdiction: cfg.SiteJurisdiction, Retention: cfg.Retention,
+	}); err != nil {
+		return err
+	}
+	web, err := webServer("./web", cfg.BundleWeb)
+	if err != nil {
+		return err
+	}
+	mux.Handle("GET /", web)
 	mux.HandleFunc("GET /faces", func(w http.ResponseWriter, r *http.Request) { http.ServeFile(w, r, "./web/faces.html") })
 	avatar.Routes(mux, cfg.AvatarStyle)
 	auth.Routes(mux, authSvc, ipOf)
-	media.Routes(mux, mediaSvc, authSvc, ipOf, cfg.MediaMaxUploadSize)
+	media.Routes(mux, mediaSvc, authSvc, ipOf, media.RoutesConfig{
+		MaxUpload: cfg.MediaMaxUploadSize, Views: hub, Audit: auditImageOpen(modStore),
+	})
 	gifs.Routes(mux, gifLib, mediaSvc, authSvc, ipOf, cfg.MediaMaxUploadSize)
 	websocket.Routes(mux, hub, authSvc, users, ipOf)
 	moderation.Routes(mux, modSvc, authSvc, ipOf)
-	admin.Routes(mux, admin.NewService(db, hub, users, authSvc, modStore), authSvc, ipOf)
+	// The capacity monitor compares the room with the soak-test limit and
+	// watches the same failure rate the test does.
+	sample := capacitySample(hub)
+	monitor := capacity.New(cfg.CapacityUsers, sample)
+	go monitor.Run(ctx, 10*time.Second)
+	if cfg.MetricsAddr != "" {
+		go serveMetrics(cfg.MetricsAddr, monitor, sample)
+	}
+	admin.Routes(mux, admin.NewService(db, hub, users, authSvc, modStore, monitor), authSvc, ipOf)
 
 	go janitor.Run(ctx, janitor.NewMySQLStore(db), mediaSvc, hub, janitor.Config{
 		Retention: cfg.Retention, Interval: cfg.JanitorInterval,
@@ -151,7 +200,7 @@ func run() error {
 
 	server := &http.Server{
 		Addr:              ":" + cfg.ServerPort,
-		Handler:           mux,
+		Handler:           httpx.SecurityHeaders(httpx.ContentSecurityPolicy(cfg.PublicURL))(mux),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       60 * time.Second, // large uploads on slow links
 		WriteTimeout:      60 * time.Second,
@@ -184,7 +233,7 @@ func run() error {
 // newHub loads the live rooms and their recent messages once, so joining a
 // room is served from memory.
 func newHub(ctx context.Context, cfg config.Config, messages *message.MySQLRepository, writer *message.Writer,
-	mediaSvc *media.Service, users *user.MySQLRepository, blocks *block.MySQLRepository, words *filter.Live,
+	mediaSvc *media.Service, tickets *mediaticket.Signer, users *user.MySQLRepository, lastSeen *user.LastSeen, blocks *block.MySQLRepository, words *filter.Live,
 	letterStore *letters.MySQLStore,
 ) (*websocket.Hub, error) {
 	rooms, err := messages.LiveRooms(ctx)
@@ -198,14 +247,62 @@ func newHub(ctx context.Context, cfg config.Config, messages *message.MySQLRepos
 		}
 	}
 	return websocket.NewHub(websocket.Deps{
-		Writer: writer, IDs: &id.Generator{}, Media: mediaSvc, Users: users, Blocks: blocks,
+		Writer: writer, IDs: &id.Generator{}, Media: mediaSvc, Users: lastSeen, Mutes: users, Blocks: blocks,
 		Limiter:      ratelimit.New(ratelimit.Config{Rate: cfg.MessageRateLimit, Window: cfg.MessageRateWindow}),
 		KnockLimiter: ratelimit.New(ratelimit.Config{Rate: cfg.KnockRateLimit, Window: cfg.KnockRateWindow}),
 		Filter:       words,
 		HistoryLimit: cfg.MessageHistoryLimit,
 		Letters:      letterStore,
 		LetterDelay:  cfg.LetterDelay,
+		RejoinGrace:  cfg.RejoinGrace,
+		Tickets:      tickets,
+		// A second is quick enough to see someone arrive, and long enough
+		// that a crowd joining at once costs each listener one write.
+		PresenceEvery: time.Second,
 	}, rooms, recent), nil
+}
+
+// entryGuards builds the checks every visitor passes on the way in. The
+// anonymizer lists load from disk at once, so a restart blocks from its
+// first request, then refresh in the background.
+func entryGuards(ctx context.Context, cfg config.Config) auth.Guards {
+	var g auth.Guards
+	if cfg.PowDifficulty > 0 {
+		key := sha256.Sum256([]byte("pow:" + cfg.JWTSecret))
+		g.Proofs = pow.NewIssuer(key[:], cfg.PowDifficulty, 10*time.Minute)
+	}
+	if cfg.BlockAnonymizers {
+		guard := anonymizer.NewGuard(cfg.AnonymizerDir, anonymizer.Sources)
+		if err := guard.Load(); err != nil {
+			slog.Warn("anonymizer lists not loaded", "err", err)
+		}
+		go guard.Run(ctx, &http.Client{Timeout: 3 * time.Minute}, 24*time.Hour)
+		g.Anonymizers = guard
+	}
+	return g
+}
+
+// newObscurer returns the face-blur sidecar, or nil when none is
+// configured. It returns a nil interface, not a nil *Sidecar, because the
+// media service checks for nil to fail blur requests closed.
+func newObscurer(blurURL string) media.Obscurer {
+	if blurURL == "" {
+		slog.Info("face blur off: BLUR_URL not set")
+		return nil
+	}
+	return media.NewSidecar(blurURL)
+}
+
+// auditImageOpen records staff opening someone else's image, so looking
+// at a private photo or an original behind a blurred one is never silent.
+func auditImageOpen(store *moderation.MySQLRepository) media.AuditFunc {
+	return func(ctx context.Context, actor uint64, m media.Media) error {
+		slog.Info("staff opened image", "actor", actor, "media", m.ID, "owner", m.OwnerID)
+		return store.Log(ctx, moderation.Action{
+			ActorID: actor, Action: moderation.ActViewMedia, TargetUserID: m.OwnerID, TargetID: m.ID,
+			Detail: "opened image",
+		})
+	}
 }
 
 func openGeo(path string) (geo.Locator, func(), error) {
@@ -218,6 +315,35 @@ func openGeo(path string) (geo.Locator, func(), error) {
 		return nil, nil, fmt.Errorf("open geoip database: %w", err)
 	}
 	return db, func() { _ = db.Close() }, nil
+}
+
+// capacitySample counts requests and failures the way the soak test does:
+// a request is a connection attempt or a line; a failure is a failed
+// connection, a listener dropped for falling behind, or a line the
+// database writer had to drop.
+func capacitySample(hub *websocket.Hub) func() capacity.Sample {
+	return func() capacity.Sample {
+		c := hub.Counts()
+		return capacity.Sample{Online: c.Online,
+			Requests: c.Connects + c.UpgradeFailures + c.Lines,
+			Failures: c.UpgradeFailures + c.SlowDrops + c.StoreDrops}
+	}
+}
+
+// serveMetrics serves /metrics for a scraper on the same machine.
+func serveMetrics(addr string, monitor *capacity.Monitor, sample func() capacity.Sample) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; version=0.0.4")
+		if err := monitor.WriteMetrics(w, sample()); err != nil {
+			slog.Warn("write metrics", "err", err)
+		}
+	})
+	slog.Info("metrics listening", "addr", addr)
+	srv := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	if err := srv.ListenAndServe(); err != nil {
+		slog.Error("metrics stopped", "err", err)
+	}
 }
 
 // serveProfiler exposes Go's profiler on its own loopback listener, apart

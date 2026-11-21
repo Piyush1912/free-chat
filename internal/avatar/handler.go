@@ -19,9 +19,10 @@ const (
 )
 
 var (
-	errName  = apperr.New(apperr.Invalid, "name must be at most 128 bytes")
-	errScale = apperr.New(apperr.Invalid, "scale must be between 1 and 16")
-	errStyle = apperr.New(apperr.Invalid, "style must be poly or pixel")
+	errName   = apperr.New(apperr.Invalid, "name must be at most 128 bytes")
+	errScale  = apperr.New(apperr.Invalid, "scale must be between 1 and 16")
+	errStyle  = apperr.New(apperr.Invalid, "style must be poly or pixel")
+	errGender = apperr.New(apperr.Invalid, "gender must be female, male, non-binary, femboy, couple, other or unset")
 )
 
 // Styles a V2 mark can be drawn in.
@@ -58,6 +59,7 @@ func URL(name string) string {
 //	GET /avatar/v2/{name}?style=poly|pixel&scale=1..16&anim=1  a society mark
 //	GET /avatar/v2/{name}/info                 JSON description of the mark
 //	GET /avatar/parts                          everything a mark can be made of
+//	GET /avatar/v3/{gender}/{name}             a masked face, SVG
 //
 // defaultStyle is used for V2 marks when the URL names no style.
 func Routes(mux *http.ServeMux, defaultStyle string) {
@@ -66,6 +68,7 @@ func Routes(mux *http.ServeMux, defaultStyle string) {
 	mux.HandleFunc("GET /avatar/rules", serveRules)
 	mux.HandleFunc("GET /avatar/"+VersionV2+"/{name}", func(w http.ResponseWriter, r *http.Request) { serveMark(w, r, defaultStyle) })
 	mux.HandleFunc("GET /avatar/"+VersionV2+"/{name}/info", serveMarkInfo)
+	mux.HandleFunc("GET /avatar/"+VersionV3+"/{gender}/{name}", serveFace)
 	mux.HandleFunc("GET /avatar/parts", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Cache-Control", "public, max-age=3600")
 		httpx.JSON(w, http.StatusOK, Parts())
@@ -118,6 +121,24 @@ func drawMark(name, style string, scale int, anim bool) (httpx.Payload, error) {
 		return httpx.Payload{}, err
 	}
 	return httpx.NewPayload("image/png", data), nil
+}
+
+func serveFace(w http.ResponseWriter, r *http.Request) {
+	name, err := nameOf(r)
+	gender := r.PathValue("gender")
+	if _, ok := genderColours[gender]; err == nil && !ok {
+		err = errGender
+	}
+	if err != nil {
+		httpx.Error(w, err)
+		return
+	}
+	key := VersionV3 + "|" + gender + "|" + name
+	p, _ := marks.payload(key, func() (httpx.Payload, error) {
+		return httpx.NewPayload("image/svg+xml", FaceSVG(For3(name, gender))), nil
+	})
+	cacheForever(w)
+	p.Serve(w, r)
 }
 
 func serveMarkInfo(w http.ResponseWriter, r *http.Request) {

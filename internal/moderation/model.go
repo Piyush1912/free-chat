@@ -67,6 +67,7 @@ type EvidenceMessage struct {
 	SenderName  string `json:"sender_name"`
 	Body        string `json:"body"`
 	MediaID     uint64 `json:"media_id,omitempty"`
+	ViewOnce    bool   `json:"view_once,omitempty"`
 }
 
 type EvidenceImage struct {
@@ -99,6 +100,7 @@ const (
 	ActRemoveMedia   ActionKind = "remove_media"
 	ActKick          ActionKind = "kick"
 	ActMute          ActionKind = "mute"
+	ActUnmute        ActionKind = "unmute"
 	ActBan           ActionKind = "ban"
 	ActUnban         ActionKind = "unban"
 	ActSetRole       ActionKind = "set_role"
@@ -106,12 +108,16 @@ const (
 	ActRemoveWord    ActionKind = "remove_word"
 	ActDismiss       ActionKind = "dismiss_report"
 	ActAutoHide      ActionKind = "auto_hide"
+	ActViewMedia     ActionKind = "view_media"
 )
 
 // Action is one audit-log row. ActorID 0 means the system did it.
 type Action struct {
-	ID           uint64     `json:"id"`
-	ActorID      uint64     `json:"actor_id"`
+	ID      uint64 `json:"id"`
+	ActorID uint64 `json:"actor_id"`
+	// ActorName is the staff member's name when the log is read, so the
+	// desk can say who acted; empty for the system or a deleted account.
+	ActorName    string     `json:"actor_name,omitempty"`
 	Action       ActionKind `json:"action"`
 	TargetUserID uint64     `json:"target_user_id,omitempty"`
 	TargetName   string     `json:"target_name,omitempty"`

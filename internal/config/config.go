@@ -4,14 +4,25 @@ import (
 	"errors"
 	"fmt"
 	"github.com/v3danth/free-chat/internal/avatar"
+	"github.com/v3danth/free-chat/internal/database"
 	"log"
 	"net"
+	"net/url"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/joho/godotenv"
 )
+
+// defaultCapacity is the soak-test result on the reference machine: an
+// 8-core Apple laptop with the server held to one core (GOMAXPROCS=1),
+// MySQL and the load generator on the same machine. 8,900 people stayed
+// 5 minutes with 0.15% failing; at 9,000, 2% failed (connects timing out
+// during the ramp). Measure again on the machine Drift runs on and set
+// CAPACITY_USERS; see CapacityUsers and docs/perf.
+const defaultCapacity = 8900
 
 type Config struct {
 	ServerPort string
@@ -25,6 +36,9 @@ type Config struct {
 	MySQLUser     string
 	MySQLPassword string
 	MySQLDatabase string
+	// MySQLMaxConns caps the connection pool. A few connections kept busy
+	// beat many that queue inside MySQL for the same cores.
+	MySQLMaxConns int
 
 	JWTSecret string
 
@@ -52,9 +66,16 @@ type Config struct {
 	KnockRateWindow time.Duration
 	// LetterDelay is how long a letter takes to arrive.
 	LetterDelay time.Duration
+	// RejoinGrace is how long private chats wait for someone who dropped
+	// off (see websocket.Deps).
+	RejoinGrace time.Duration
 
 	MediaStoragePath   string
 	MediaMaxUploadSize int64
+	// BlurURL is the face-glitch-mob privacy sidecar, e.g.
+	// http://127.0.0.1:8091. Empty turns face blur off. Loopback only:
+	// unblurred photos must never cross the network to reach it.
+	BlurURL string
 
 	ReportAutoHideThreshold int
 
@@ -62,6 +83,39 @@ type Config struct {
 	// search in the picker. Empty leaves only uploads and recents.
 	GIFProvider string
 	GIFAPIKey   string
+
+	// BlockAnonymizers refuses VPN, proxy, Tor and hosting IPs at sign-up,
+	// sign-in and on every request (internal/anonymizer). The public lists
+	// live in AnonymizerDir and are refreshed daily.
+	BlockAnonymizers bool
+	AnonymizerDir    string
+
+	// PowDifficulty is the sign-up proof of work in bits; each extra bit
+	// doubles the work. 18 takes a phone about half a second.
+	PowDifficulty int
+
+	// PublicURL is the site's address (https://example.com), used for
+	// canonical links and the sitemap. Empty uses the request's host.
+	PublicURL string
+	// BundleWeb serves the client's modules as one minified app.js built
+	// at startup (internal/static). Off, each module is served as written.
+	BundleWeb bool
+
+	// The operator's details for the terms and privacy pages: who runs
+	// Drift, an address for legal and privacy requests, and whose law
+	// governs the terms. Empty shows "[to be added]" on the pages.
+	SiteOperator     string
+	SiteContact      string
+	SiteJurisdiction string
+
+	// CapacityUsers is the most people this server was measured to hold
+	// for 5 minutes with under 1% of requests failing (go run
+	// ./cmd/loadtest -soak). The capacity monitor warns at 80% of it and
+	// raises an error at 100%; 0 turns those alerts off.
+	CapacityUsers int
+	// MetricsAddr, when set, serves Prometheus metrics there. Loopback
+	// only, like the profiler: a scraper runs on the same machine.
+	MetricsAddr string
 
 	// PprofAddr, when set, serves Go's profiler there, for finding what a
 	// slow server spends its time on. Loopback only: profiles show code
@@ -88,6 +142,7 @@ func Load() (Config, error) {
 		MySQLUser:     e.required("MYSQL_USER"),
 		MySQLPassword: e.required("MYSQL_PASSWORD"),
 		MySQLDatabase: e.required("MYSQL_DATABASE"),
+		MySQLMaxConns: get(e, "MYSQL_MAX_CONNS", database.DefaultMaxConns, strconv.Atoi),
 
 		JWTSecret: e.required("JWT_SECRET"),
 
@@ -108,16 +163,31 @@ func Load() (Config, error) {
 		KnockRateLimit:  get(e, "KNOCK_RATE_LIMIT", 6, strconv.Atoi),
 		KnockRateWindow: get(e, "KNOCK_RATE_WINDOW", 10*time.Minute, seconds),
 		LetterDelay:     get(e, "LETTER_DELAY", 6*time.Hour, seconds),
+		RejoinGrace:     get(e, "REJOIN_GRACE", 45*time.Second, seconds),
 
 		MediaStoragePath:   get(e, "MEDIA_STORAGE_PATH", "./uploads", text),
 		MediaMaxUploadSize: get(e, "MEDIA_MAX_UPLOAD_SIZE", int64(10<<20), int64s),
+		BlurURL:            os.Getenv("BLUR_URL"),
 
 		ReportAutoHideThreshold: get(e, "REPORT_AUTOHIDE_THRESHOLD", 3, strconv.Atoi),
 
-		GIFProvider: os.Getenv("GIF_PROVIDER"),
-		GIFAPIKey:   os.Getenv("GIF_API_KEY"),
-		PprofAddr:   os.Getenv("PPROF_ADDR"),
+		BlockAnonymizers: get(e, "BLOCK_ANONYMIZERS", true, strconv.ParseBool),
+		AnonymizerDir:    get(e, "ANONYMIZER_DIR", "./data/anonymizer", text),
+		PowDifficulty:    get(e, "POW_DIFFICULTY", 18, strconv.Atoi),
+		PublicURL:        strings.TrimRight(os.Getenv("PUBLIC_URL"), "/"),
+		SiteOperator:     os.Getenv("SITE_OPERATOR"),
+		SiteContact:      os.Getenv("SITE_CONTACT"),
+		SiteJurisdiction: os.Getenv("SITE_JURISDICTION"),
+
+		GIFProvider:   os.Getenv("GIF_PROVIDER"),
+		GIFAPIKey:     os.Getenv("GIF_API_KEY"),
+		PprofAddr:     os.Getenv("PPROF_ADDR"),
+		MetricsAddr:   os.Getenv("METRICS_ADDR"),
+		CapacityUsers: get(e, "CAPACITY_USERS", defaultCapacity, strconv.Atoi),
 	}
+	// A public address means a live site, where first-load size matters;
+	// local development sets none and wants modules as written.
+	cfg.BundleWeb = get(e, "BUNDLE_WEB", cfg.PublicURL != "", strconv.ParseBool)
 
 	// Bounds that the schema or the product depend on.
 	e.check(cfg.JWTSecret == "" || len(cfg.JWTSecret) >= 32, "JWT_SECRET must be at least 32 characters")
@@ -126,12 +196,18 @@ func Load() (Config, error) {
 	e.check(cfg.MessageRateLimit > 0 && cfg.MessageRateWindow > 0, "MESSAGE_RATE_LIMIT and MESSAGE_RATE_WINDOW must be positive")
 	e.check(cfg.KnockRateLimit > 0 && cfg.KnockRateWindow > 0, "KNOCK_RATE_LIMIT and KNOCK_RATE_WINDOW must be positive")
 	e.check(cfg.LetterDelay >= time.Minute && cfg.LetterDelay < cfg.Retention, "LETTER_DELAY must be at least 60 seconds and shorter than DATA_RETENTION")
+	e.check(cfg.RejoinGrace >= time.Second && cfg.RejoinGrace <= 10*time.Minute, "REJOIN_GRACE must be 1-600 seconds")
 	e.check(cfg.Retention >= time.Hour, "DATA_RETENTION must be at least 3600 seconds")
 	e.check(cfg.JanitorInterval > 0, "JANITOR_INTERVAL must be positive")
 	e.check(cfg.ReportAutoHideThreshold > 0, "REPORT_AUTOHIDE_THRESHOLD must be positive")
+	e.check(cfg.PowDifficulty >= 0 && cfg.PowDifficulty <= 24, "POW_DIFFICULTY must be 0-24 (0 turns it off)")
+	e.check(cfg.PublicURL == "" || strings.HasPrefix(cfg.PublicURL, "https://") || strings.HasPrefix(cfg.PublicURL, "http://"), "PUBLIC_URL must start with https:// or http://")
 	e.check(cfg.GIFProvider == "" || cfg.GIFProvider == "giphy" || cfg.GIFProvider == "tenor", "GIF_PROVIDER must be giphy, tenor or empty")
 	e.check((cfg.AdminEmail == "") == (cfg.AdminPassword == ""), "set both ADMIN_EMAIL and ADMIN_PASSWORD, or neither")
 	e.check(cfg.PprofAddr == "" || isLoopback(cfg.PprofAddr), "PPROF_ADDR must be a loopback address such as localhost:6060")
+	e.check(cfg.MetricsAddr == "" || isLoopback(cfg.MetricsAddr), "METRICS_ADDR must be a loopback address such as localhost:9100")
+	e.check(cfg.CapacityUsers >= 0, "CAPACITY_USERS must be 0 or more")
+	e.check(cfg.BlurURL == "" || isLoopbackURL(cfg.BlurURL), "BLUR_URL must be an http URL on a loopback address such as http://127.0.0.1:8091")
 
 	return cfg, errors.Join(e.errs...)
 }
@@ -146,6 +222,11 @@ func isLoopback(addr string) bool {
 	}
 	ip := net.ParseIP(host)
 	return ip != nil && ip.IsLoopback()
+}
+
+func isLoopbackURL(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && u.Scheme == "http" && u.Path == "" && isLoopback(u.Host)
 }
 
 type env struct{ errs []error }
