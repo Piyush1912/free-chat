@@ -28,7 +28,7 @@ The API itself is in [SPEC.md](../SPEC.md).
 | 9 | Panic exit and Safe mode | Partly built |
 | 10 | Voice notes | Not built |
 | 11 | VIP passes (no ads, faster matching, verified only) | On hold until the market is chosen |
-| 12 | Gift stickers, rooms people make, room boosts | Rooms people make: next. Paid parts on hold |
+| 12 | Rooms admins make, rooms people make, gift stickers, room boosts | Admin rooms: next. Paid parts on hold |
 
 ---
 
@@ -248,6 +248,10 @@ receipts.
 **Want:**
 
 - **12a. Gift stickers.** Paid stickers sent inside a chat.
+- **12a2. Rooms admins make (build first).** An admin creates, renames
+  and closes chat rooms (for example by topic or language) from the desk.
+  New rooms appear for everyone at once, without a restart. Only admins
+  can do this; moderators moderate inside rooms.
 - **12b. Rooms people make.** Anyone can create a public room. Today
   only the built-in rooms exist, so this comes first.
 - **12c. Room boosts.** Pay to show your public room to more people for
