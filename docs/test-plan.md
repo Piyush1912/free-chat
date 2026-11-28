@@ -41,18 +41,18 @@ All findings are listed together at the end.
 
 | # | Machine | Where | Kind | States | Moves |
 | --- | --- | --- | --- | --- | --- |
-| 1 | SCREEN | web/state.js | code | 5 | 17 |
-| 2 | CONN | web/state.js, web/offline.js | code | 7 | 17 |
-| 3 | CHAT | web/state.js | code | 7 | 20 |
-| 4 | LADDER | web/state.js | code | 4 | 10 |
-| 5 | ONCE | web/private-image.js | code | 4 | 9 |
-| 6 | ENTRY | web/enter.js, app.js | doc only | 5 | 22 |
+| 1 | SCREEN | web/core/state.js | code | 5 | 17 |
+| 2 | CONN | web/core/state.js, web/session/offline.js | code | 7 | 17 |
+| 3 | CHAT | web/core/state.js | code | 7 | 20 |
+| 4 | LADDER | web/core/state.js | code | 4 | 10 |
+| 5 | ONCE | web/media/private-image.js | code | 4 | 9 |
+| 6 | ENTRY | web/session/enter.js, app.js | doc only | 5 | 22 |
 | 7 | COMPOSER | web/room/shell.js | doc only | 3 | 10 |
 | 8 | FEED | web/room/feed.js | doc only | 2 | 8 |
-| 9 | MENTION | web/mentions.js | doc only | 2 | 8 |
-| 10 | UPLOAD | web/media.js | doc only | 5 | 14 |
-| 11 | GIF | web/media.js | doc only | 7 | 15 |
-| 12 | PHOTO | web/shots.js | doc only | 6 | 17 |
+| 9 | MENTION | web/ui/mentions.js | doc only | 2 | 8 |
+| 10 | UPLOAD | web/media/media.js | doc only | 5 | 14 |
+| 11 | GIF | web/media/media.js | doc only | 7 | 15 |
+| 12 | PHOTO | web/media/shots.js | doc only | 6 | 17 |
 | 13 | PEOPLE | web/room/people.js | doc only | 3 | 11 |
 | 14 | PERSON | web/room/people.js | doc only | 2 | 8 |
 | 15 | TRAY | web/room/knocks.js | doc only | 3 | 11 |
@@ -61,12 +61,12 @@ All findings are listed together at the end.
 | 18 | LETTER | web/room/letters.js | doc only | 5 | 9 |
 | 19 | PROMISE | web/room/closeness.js | doc only | 3 | 5 |
 | 20 | NOTE | web/room/closeness.js | doc only | 2 | 4 |
-| 21 | CARD | web/me.js | doc only | 4 | 15 |
-| 22 | SOUNDS | web/topbar.js, sounds.js | doc only | 2 | 7 |
-| 23 | REPORT | web/report.js | doc only | 5 | 15 |
-| 24 | BLOCK | web/room/people.js, web/blocks.js | doc only | 3 | 7 |
-| 25 | SESSION | web/session.js, app.js | doc only | 4 | 10 |
-| 26 | DESK | web/desk.js, desk-overview.js | doc only | 5 | 24 |
+| 21 | CARD | web/ui/me.js | doc only | 4 | 15 |
+| 22 | SOUNDS | web/ui/topbar.js, sounds.js | doc only | 2 | 7 |
+| 23 | REPORT | web/ui/report.js | doc only | 5 | 15 |
+| 24 | BLOCK | web/room/people.js, web/ui/blocks.js | doc only | 3 | 7 |
+| 25 | SESSION | web/session/session.js, app.js | doc only | 4 | 10 |
+| 26 | DESK | web/desk/desk.js, desk-overview.js | doc only | 5 | 24 |
 | 27 | PUBLIC | internal/site, web/faces.* | doc only | 2 | 14 |
 | 28 | PHONE | web/room/layout.js | doc only | 3 | 10 |
 
@@ -76,7 +76,7 @@ All findings are listed together at the end.
 
 ## 1. SCREEN (code)
 
-Which page shows. The table is `SCREEN` in `web/state.js`.
+Which page shows. The table is `SCREEN` in `web/core/state.js`.
 
 | id | state | event | next | notes |
 | --- | --- | --- | --- | --- |
@@ -126,8 +126,8 @@ taking the one socket in turn (finding F1, fixed).
 
 ## 2. CONN (code)
 
-The socket's life. The table is `CONN` in `web/state.js`. The offline
-bar (`web/offline.js`) follows it: the bar shows on `offline`, and goes on
+The socket's life. The table is `CONN` in `web/core/state.js`. The offline
+bar (`web/session/offline.js`) follows it: the bar shows on `offline`, and goes on
 `live` or `closed`.
 
 | id | state | event | next | notes |
@@ -181,7 +181,7 @@ forever with a toast at each try, and nothing said "offline".
 
 ## 3. CHAT (code)
 
-One private chat per person. The table is `CHAT` in `web/state.js`.
+One private chat per person. The table is `CHAT` in `web/core/state.js`.
 
 | id | state | event | next | notes |
 | --- | --- | --- | --- | --- |
@@ -248,7 +248,7 @@ Exits:
 ## 4. LADDER (code)
 
 The reveal ladder inside an open chat. The table is `LADDER` in
-`web/state.js`.
+`web/core/state.js`.
 
 | id | state | event | next | notes |
 | --- | --- | --- | --- | --- |
@@ -285,7 +285,7 @@ until they answer." You wait, or the chat ends (finding F12).
 ## 5. ONCE (code)
 
 A view-once photo, recipient side. The table is `ONCE` in
-`web/private-image.js`. The sender side has two states, `sent` and
+`web/media/private-image.js`. The sender side has two states, `sent` and
 `opened`.
 
 | id | state | event | next | notes |
@@ -1017,7 +1017,7 @@ fix was small, and a test failed before it and passes after it.
 | id | Finding | Where | Severity | Status |
 | --- | --- | --- | --- | --- |
 | B1 | A reload, or any dropped socket, ends every private chat and drops every waiting knock. The hub deletes a person's doors as soon as their socket closes, so the other side sees "X left" and the chat is gone. docs/chat-states.md says a reload keeps them, and the client is built for that (`syncChat`). Repro: open a chat between A and B, reload A. | internal/websocket/hub.go `unregister` | 3 | fixed: chats wait `REJOIN_GRACE` (45 s) for the person to come back; test `chats: a reload keeps...` |
-| B2 | Sending a photo again from Recent breaks its Recent tile: the new entry is saved without a thumbnail (`rememberRecent` reads `thumb_url`, a recent has `thumb`). The next picker asks for `/undefined`, logs a 404, and the tile disappears. Repro: send a photo, open the picker, tap it in Recent, open the picker again. | web/media.js | 2 | fixed: `rememberRecent` takes either field; test `images: the picker's Recent tab: send again` |
+| B2 | Sending a photo again from Recent breaks its Recent tile: the new entry is saved without a thumbnail (`rememberRecent` reads `thumb_url`, a recent has `thumb`). The next picker asks for `/undefined`, logs a 404, and the tile disappears. Repro: send a photo, open the picker, tap it in Recent, open the picker again. | web/media/media.js | 2 | fixed: `rememberRecent` takes either field; test `images: the picker's Recent tab: send again` |
 | F1 | A staff member's desk tab never stepped aside. Opening the room in a second tab made both tabs take the one socket in turn. `SCREEN` had no `desk -> elsewhere` move, and app.js only stepped aside on the room. | app.js, state.js | 3 | fixed |
 | F2 | docs/chat-states.md draws `CONN` and `SCREEN` without some moves the code has: `boot -> desk`, `enter -> desk`, `elsewhere -> desk`, `idle -> closed`, `closed -> closed`, and the self moves (`room -> room`, `desk -> desk`). Its `LADDER` has no `face -> close` and no self moves. | docs/chat-states.md | 1 | fixed |
 | F3 | docs/chat-states.md says `declined -> outgoing: I knock again`, and its panel table says "Knock again". The code has `declined -> incoming` (they knock on me) and no button; the server refuses a second knock. The code is right; the old doc is wrong. | docs/chat-states.md | 1 | fixed |

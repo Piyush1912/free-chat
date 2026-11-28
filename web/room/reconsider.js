@@ -2,11 +2,11 @@
 // server answers such a frame with RECONSIDER; this sheet offers to edit
 // it or send it anyway, the way a friend would.
 
-import { sheet } from '../controls.js';
-import { $, h, toast } from '../dom.js';
-import { send } from '../socket.js';
-import { state } from '../state.js';
-import { t } from '../words.js';
+import { sheet } from '../ui/controls.js';
+import { $, h, toast } from '../core/dom.js';
+import { send } from '../core/socket.js';
+import { state } from '../core/state.js';
+import { t } from '../core/words.js';
 import { composeLetter } from './letters.js';
 
 export function openReconsider(error) {

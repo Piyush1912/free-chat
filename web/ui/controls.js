@@ -3,8 +3,8 @@
 // and the composer submit. Built on dom.js and words.js only, so any
 // screen can use them.
 
-import { h, icon } from './dom.js';
-import { t } from './words.js';
+import { h, icon } from '../core/dom.js';
+import { t } from '../core/words.js';
 
 // Suggestions only: people can type any tag (up to 3, 20 characters each).
 // Adults-only community: common kink-scene terms between consenting adults.

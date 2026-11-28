@@ -3,11 +3,11 @@
 // costs one redraw a frame, and a plain new message adds one bubble and
 // one list row instead of a redraw.
 
-import { $, h, icon, isNearBottom } from '../dom.js';
-import { avatar, whoName } from '../person.js';
-import { renderSide } from '../redraw.js';
-import { state } from '../state.js';
-import { t } from '../words.js';
+import { $, h, icon, isNearBottom } from '../core/dom.js';
+import { avatar, whoName } from '../ui/person.js';
+import { renderSide } from '../core/redraw.js';
+import { state } from '../core/state.js';
+import { t } from '../core/words.js';
 import { glowOf, heartFor } from './closeness.js';
 import { isEnded, isMessage, isStarted, lastTs, pastConvo, pastConvos } from './convos.js';
 import { GROUP_SECONDS } from './feed.js';

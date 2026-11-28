@@ -4,12 +4,12 @@
 // mistake. The list lives in the edit card, beside the other privacy
 // settings, as in other messengers.
 
-import { h } from './dom.js';
-import { blockedKey } from './keys.js';
-import { send } from './socket.js';
-import { state } from './state.js';
-import { writeJSON } from './store.js';
-import { t } from './words.js';
+import { h } from '../core/dom.js';
+import { blockedKey } from '../core/keys.js';
+import { send } from '../core/socket.js';
+import { state } from '../core/state.js';
+import { writeJSON } from '../core/store.js';
+import { t } from '../core/words.js';
 
 // BLOCKED_KEEP caps the names kept, well under the storage quota.
 const BLOCKED_KEEP = 200;

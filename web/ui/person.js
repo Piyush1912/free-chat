@@ -2,10 +2,10 @@
 // their name, their flag. Gender colour and photos follow the privacy
 // rules here, so no pane can show more than the viewer may see.
 
-import { h, icon } from './dom.js';
-import { redrawChatsSoon, refreshPerson } from './redraw.js';
-import { photos, state } from './state.js';
-import { GENDERS, STAFF_ROLES } from './words.js';
+import { h, icon } from '../core/dom.js';
+import { redrawChatsSoon, refreshPerson } from '../core/redraw.js';
+import { photos, state } from '../core/state.js';
+import { GENDERS, STAFF_ROLES } from '../core/words.js';
 
 // faceURL is the masked face drawn from a name; everyone has one. The mask
 // takes the gender's colour, so it is built from the gender this viewer

@@ -5,8 +5,8 @@
 
 import { createMachine } from './machine.js';
 import { PLAIN_KEY, TOKEN_KEY } from './keys.js';
-import { createPhotoCache, fetchImage } from './private-image.js';
-import { draftFromProfile, savedProfile } from './profile.js';
+import { createPhotoCache, fetchImage } from '../media/private-image.js';
+import { draftFromProfile, savedProfile } from '../session/profile.js';
 import { readStore } from './store.js';
 
 export const MAIN_ROOM = 1;

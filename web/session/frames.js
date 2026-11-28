@@ -2,32 +2,32 @@
 // Handlers change state, then ask the panes that show it to catch up;
 // chat phases and the reveal ladder move only through their tables.
 
-import { refreshDeskPeople } from './desk.js';
-import { toast } from './dom.js';
-import { spentKey } from './keys.js';
-import { nextState, refuse } from './machine.js';
-import { forgetMentionNames, isAtMe } from './mentions.js';
+import { refreshDeskPeople } from '../desk/desk.js';
+import { toast } from '../core/dom.js';
+import { spentKey } from '../core/keys.js';
+import { nextState, refuse } from '../core/machine.js';
+import { forgetMentionNames, isAtMe } from '../ui/mentions.js';
 import { rememberProfile } from './profile.js';
-import { renderSignedIn } from './redraw.js';
+import { renderSignedIn } from '../core/redraw.js';
 import { endSession } from './session.js';
-import { markSpent, redrawOnce } from './shots.js';
-import { send } from './socket.js';
-import { notify } from './sounds.js';
-import { FEED_KEEP, LADDER, MAIN_ROOM, conn, screen, state } from './state.js';
-import { readJSON } from './store.js';
-import { clock } from './time.js';
-import { t } from './words.js';
-import { redrawChatsSoon, showNewMessage } from './room/chats.js';
-import { greetPromised } from './room/closeness.js';
+import { markSpent, redrawOnce } from '../media/shots.js';
+import { send } from '../core/socket.js';
+import { notify } from '../ui/sounds.js';
+import { FEED_KEEP, LADDER, MAIN_ROOM, conn, screen, state } from '../core/state.js';
+import { readJSON } from '../core/store.js';
+import { clock } from '../core/time.js';
+import { t } from '../core/words.js';
+import { redrawChatsSoon, showNewMessage } from '../room/chats.js';
+import { greetPromised } from '../room/closeness.js';
 import {
   addMarker, convo, hasDoor, keepMessage, ladderOf, moveChat, revealedPhoto, saveArchive, saveArchiveSoon, syncChat,
-} from './room/convos.js';
-import { addFeed, redrawFeed } from './room/feed.js';
-import { renderKnockTray } from './room/knocks.js';
-import { isRoomVisible, isViewing, refreshCounts, renderMobileTabs } from './room/layout.js';
-import { keepLetter } from './room/letters.js';
-import { markPeopleStale, refreshPerson } from './room/people.js';
-import { openReconsider } from './room/reconsider.js';
+} from '../room/convos.js';
+import { addFeed, redrawFeed } from '../room/feed.js';
+import { renderKnockTray } from '../room/knocks.js';
+import { isRoomVisible, isViewing, refreshCounts, renderMobileTabs } from '../room/layout.js';
+import { keepLetter } from '../room/letters.js';
+import { markPeopleStale, refreshPerson } from '../room/people.js';
+import { openReconsider } from '../room/reconsider.js';
 
 // GOOD_NOTICES are the notices that bring good news, shown calmly; every
 // other notice is a warning.

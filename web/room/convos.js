@@ -2,13 +2,13 @@
 // through the CHAT table; messages and markers are kept with caps; ended
 // chats are copied to this device so they can be read after a reload.
 
-import { debounce } from '../dom.js';
-import { chatsKey } from '../keys.js';
-import { nextState, refuse } from '../machine.js';
-import { redrawChatsSoon } from '../redraw.js';
-import { CHAT, state } from '../state.js';
-import { readJSON, writeJSON } from '../store.js';
-import { isWithinDays } from '../time.js';
+import { debounce } from '../core/dom.js';
+import { chatsKey } from '../core/keys.js';
+import { nextState, refuse } from '../core/machine.js';
+import { redrawChatsSoon } from '../core/redraw.js';
+import { CHAT, state } from '../core/state.js';
+import { readJSON, writeJSON } from '../core/store.js';
+import { isWithinDays } from '../core/time.js';
 
 // A live chat keeps its latest LIVE_MESSAGES: every draw and closeness scan
 // walks them all, and a long night must not slow the chat down. The kept

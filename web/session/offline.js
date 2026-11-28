@@ -4,9 +4,9 @@
 // from then until the socket is live again (or the session ends), and Try
 // now skips the wait between tries.
 
-import { $, h } from './dom.js';
-import { reconnectNow } from './socket.js';
-import { t } from './words.js';
+import { $, h } from '../core/dom.js';
+import { reconnectNow } from '../core/socket.js';
+import { t } from '../core/words.js';
 
 // showConnection follows the CONN machine: it draws the bar on offline,
 // marks it busy while a reconnect runs, and removes it once live or closed.

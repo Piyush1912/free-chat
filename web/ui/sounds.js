@@ -12,7 +12,7 @@
 // Bursts: a flood of messages plays one sound, then at most one more when
 // the burst window ends, always the most important kind that arrived.
 
-import { readJSON, writeJSON } from './store.js';
+import { readJSON, writeJSON } from '../core/store.js';
 
 const PRIORITY = { room: 1, tick: 2, dm: 3, door: 4, mention: 5, knock: 6 };
 const WINDOW_MS = 1200;

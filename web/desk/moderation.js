@@ -2,10 +2,10 @@
 // on a person's card, in the room feed and on the desk, so the requests,
 // their durations, their confirms and their messages are defined once here.
 
-import { api } from './api.js';
-import { confirmDialog } from './controls.js';
-import { toast } from './dom.js';
-import { asSentence, t } from './words.js';
+import { api } from '../core/api.js';
+import { confirmDialog } from '../ui/controls.js';
+import { toast } from '../core/dom.js';
+import { asSentence, t } from '../core/words.js';
 
 const MUTE_MINUTES = 30;
 const BAN_MINUTES = 1440;

@@ -3,17 +3,17 @@
 // three, solves the sign-up proof of work while the form is filled in,
 // and starts the room once signed in.
 
-import { IMAGE_TYPES, api, uploadPhoto } from './api.js';
-import { chipGroup, errorState, tabButton, tagEditor, withBusyButton } from './controls.js';
-import { $, h, icon, toast } from './dom.js';
-import { pictureStyle } from './person.js';
+import { IMAGE_TYPES, api, uploadPhoto } from '../core/api.js';
+import { chipGroup, errorState, tabButton, tagEditor, withBusyButton } from '../ui/controls.js';
+import { $, h, icon, toast } from '../core/dom.js';
+import { pictureStyle } from '../ui/person.js';
 import { createProofs } from './pow.js';
 import { returningAs } from './profile.js';
 import { startRoom } from './screens.js';
 import { setSession } from './session.js';
-import { enterDraft, screen, state } from './state.js';
-import { brand } from './topbar.js';
-import { GENDERS, t } from './words.js';
+import { enterDraft, screen, state } from '../core/state.js';
+import { brand } from '../ui/topbar.js';
+import { GENDERS, t } from '../core/words.js';
 
 // proofs solves the sign-up proof of work ahead of time (see pow.js).
 const proofs = createProofs();

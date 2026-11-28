@@ -3,17 +3,17 @@
 // all of them. Blocking lives here too: it starts from a person and
 // removes them from every pane.
 
-import { sendBlock } from '../blocks.js';
-import { dialog } from '../controls.js';
-import { $, h, icon, toast, whenIdle } from '../dom.js';
-import { forgetMentionNames } from '../mentions.js';
-import { banUser, kickUser, muteUser } from '../moderation.js';
-import { flag, pictureStyle, staffBadge, staffRole, whoName } from '../person.js';
-import { renderSide } from '../redraw.js';
-import { openReport } from '../report.js';
-import { isStaff, onlineByArrival, state } from '../state.js';
-import { hereFor } from '../time.js';
-import { STAFF_ROLES, genderLabel, t } from '../words.js';
+import { sendBlock } from '../ui/blocks.js';
+import { dialog } from '../ui/controls.js';
+import { $, h, icon, toast, whenIdle } from '../core/dom.js';
+import { forgetMentionNames } from '../ui/mentions.js';
+import { banUser, kickUser, muteUser } from '../desk/moderation.js';
+import { flag, pictureStyle, staffBadge, staffRole, whoName } from '../ui/person.js';
+import { renderSide } from '../core/redraw.js';
+import { openReport } from '../ui/report.js';
+import { isStaff, onlineByArrival, state } from '../core/state.js';
+import { hereFor } from '../core/time.js';
+import { STAFF_ROLES, genderLabel, t } from '../core/words.js';
 import { isPromised } from './closeness.js';
 import { isStarted, saveArchive } from './convos.js';
 import { isPeopleShowing, mentionInRoom, openChat, refreshCounts } from './layout.js';

@@ -2,15 +2,15 @@
 // (when, shared tags, your own note), promising to pick a chat up
 // tomorrow, an opener for a quiet start, and the glow a chat earns.
 
-import { formSheet } from '../controls.js';
-import { h, icon, toast } from '../dom.js';
-import { notesKey, PLAIN_KEY, promisesKey } from '../keys.js';
-import { redrawChatsSoon, refreshPerson } from '../redraw.js';
-import { send } from '../socket.js';
-import { state } from '../state.js';
-import { writeJSON, writeStore } from '../store.js';
-import { DAY_MS, dayLabel, isSameDay, isWithinDays } from '../time.js';
-import { t } from '../words.js';
+import { formSheet } from '../ui/controls.js';
+import { h, icon, toast } from '../core/dom.js';
+import { notesKey, PLAIN_KEY, promisesKey } from '../core/keys.js';
+import { redrawChatsSoon, refreshPerson } from '../core/redraw.js';
+import { send } from '../core/socket.js';
+import { state } from '../core/state.js';
+import { writeJSON, writeStore } from '../core/store.js';
+import { DAY_MS, dayLabel, isSameDay, isWithinDays } from '../core/time.js';
+import { t } from '../core/words.js';
 import { addMarker, isMessage } from './convos.js';
 
 // Promises to pick a chat up tomorrow last a few days, then lapse quietly.

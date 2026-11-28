@@ -2,17 +2,17 @@
 // reports, people online, banned words, staff accounts and the audit log.
 // The overview page is desk-overview.js.
 
-import { api } from './api.js';
-import { chipGroup, closeButton, confirmDialog, dialog, errorState, withBusyButton } from './controls.js';
-import { $, debounce, focusedKey, h, icon, refocus, toast } from './dom.js';
-import { deskOverview } from './desk-overview.js';
+import { api } from '../core/api.js';
+import { chipGroup, closeButton, confirmDialog, dialog, errorState, withBusyButton } from '../ui/controls.js';
+import { $, debounce, focusedKey, h, icon, refocus, toast } from '../core/dom.js';
+import { deskOverview } from './overview.js';
 import { banUser, dismissReports, kickUser, muteUser, removeMedia, removeMessage, unbanUser, unmuteUser } from './moderation.js';
-import { avatar, flag, keepPictures, staffBadge, staffRole } from './person.js';
-import { fetchImage } from './private-image.js';
-import { conn, isAdmin, onlineByArrival, screen, state } from './state.js';
-import { clock, hereFor } from './time.js';
-import { topbar } from './topbar.js';
-import { AUDIT_ACTIONS, GENDERS, KINDS, REASONS, STAFF_ROLES, asSentence, genderLabel, t } from './words.js';
+import { avatar, flag, keepPictures, staffBadge, staffRole } from '../ui/person.js';
+import { fetchImage } from '../media/private-image.js';
+import { conn, isAdmin, onlineByArrival, screen, state } from '../core/state.js';
+import { clock, hereFor } from '../core/time.js';
+import { topbar } from '../ui/topbar.js';
+import { AUDIT_ACTIONS, GENDERS, KINDS, REASONS, STAFF_ROLES, asSentence, genderLabel, t } from '../core/words.js';
 
 const DESK_PAGES = { overview: deskOverview, reports: deskReports, people: deskPeople, words: deskWords, staff: deskStaff, audit: deskAudit };
 let deskTab = 'overview';

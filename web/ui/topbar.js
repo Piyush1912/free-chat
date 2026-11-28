@@ -2,12 +2,12 @@
 // many are here, the sounds sheet, your card and Leave.
 
 import { closeButton, sheet, switchRow } from './controls.js';
-import { $, h, icon } from './dom.js';
+import { $, h, icon } from '../core/dom.js';
 import { mePill } from './me.js';
-import { endSession } from './session.js';
+import { endSession } from '../session/session.js';
 import { play, setSoundSettings, soundSettings } from './sounds.js';
-import { state } from './state.js';
-import { t } from './words.js';
+import { state } from '../core/state.js';
+import { t } from '../core/words.js';
 
 export const brand = () => h('span', { class: 'brand' }, 'Drift', h('b', {}, '.'));
 

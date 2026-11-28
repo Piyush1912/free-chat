@@ -3,12 +3,12 @@
 // pane; this module moves between them and answers "is X showing?". It
 // asks for the side pane through redraw.js, since the panes import it.
 
-import { tabButton } from '../controls.js';
-import { $, h } from '../dom.js';
-import { renderSide } from '../redraw.js';
-import { screen, state } from '../state.js';
-import { refreshHereCount } from '../topbar.js';
-import { t } from '../words.js';
+import { tabButton } from '../ui/controls.js';
+import { $, h } from '../core/dom.js';
+import { renderSide } from '../core/redraw.js';
+import { screen, state } from '../core/state.js';
+import { refreshHereCount } from '../ui/topbar.js';
+import { t } from '../core/words.js';
 import { convo } from './convos.js';
 
 const BASE_TITLE = document.title;

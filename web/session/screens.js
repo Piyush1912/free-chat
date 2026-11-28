@@ -2,19 +2,19 @@
 // (or the desk, for staff at #desk), and aside when another tab takes the
 // connection. The enter screen is enter.js; ending a session is session.js.
 
-import { $, h } from './dom.js';
-import { renderDesk } from './desk.js';
+import { $, h } from '../core/dom.js';
+import { renderDesk } from '../desk/desk.js';
 import { handleFrame } from './frames.js';
-import { blockedKey, lettersKey, notesKey, promisesKey } from './keys.js';
+import { blockedKey, lettersKey, notesKey, promisesKey } from '../core/keys.js';
 import { endSession, tabChannel } from './session.js';
-import { closeSocket, connect } from './socket.js';
-import { isStaff, screen, state } from './state.js';
-import { readJSON } from './store.js';
-import { brand } from './topbar.js';
-import { t } from './words.js';
-import { livePromises } from './room/closeness.js';
-import { isMessage, storedArchive } from './room/convos.js';
-import { renderRoom } from './room/shell.js';
+import { closeSocket, connect } from '../core/socket.js';
+import { isStaff, screen, state } from '../core/state.js';
+import { readJSON } from '../core/store.js';
+import { brand } from '../ui/topbar.js';
+import { t } from '../core/words.js';
+import { livePromises } from '../room/closeness.js';
+import { isMessage, storedArchive } from '../room/convos.js';
+import { renderRoom } from '../room/shell.js';
 
 // startRoom loads what this device kept for the account, takes the
 // connection from any other tab, and joins.

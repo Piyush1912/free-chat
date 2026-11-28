@@ -3,13 +3,13 @@
 // low in the import graph so the top bar and the frame handlers can end a
 // session without importing the screens.
 
-import { api } from './api.js';
-import { ACCOUNT_KEYS, TOKEN_KEY } from './keys.js';
+import { api } from '../core/api.js';
+import { ACCOUNT_KEYS, TOKEN_KEY } from '../core/keys.js';
 import { draftFromProfile, forgetProfile, rememberProfile } from './profile.js';
-import { renderEnter } from './redraw.js';
-import { closeSocket } from './socket.js';
-import { enterDraft, photos, state } from './state.js';
-import { writeJSON, writeStore } from './store.js';
+import { renderEnter } from '../core/redraw.js';
+import { closeSocket } from '../core/socket.js';
+import { enterDraft, photos, state } from '../core/state.js';
+import { writeJSON, writeStore } from '../core/store.js';
 
 // Tabs share one login, and the server keeps one socket per person, so two
 // live tabs would keep replacing each other. The tab used last takes the

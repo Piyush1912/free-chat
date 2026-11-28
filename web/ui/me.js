@@ -1,16 +1,16 @@
 // Drift: your own card. The pill in the top bar that shows it, and the
 // sheet that edits it: tags, about, photo, aura and privacy settings.
 
-import { api } from './api.js';
+import { api } from '../core/api.js';
 import { blockedList } from './blocks.js';
 import { chipGroup, closeButton, dialog, labelledSwitch, pickChip, tagEditor } from './controls.js';
-import { $, h, toast } from './dom.js';
-import { filePicker } from './media.js';
+import { $, h, toast } from '../core/dom.js';
+import { filePicker } from '../media/media.js';
 import { avatar, pictureStyle } from './person.js';
-import { rememberProfile } from './profile.js';
-import { renderSignedIn } from './redraw.js';
-import { photos, state } from './state.js';
-import { AURAS, KNOCKS, asSentence, t } from './words.js';
+import { rememberProfile } from '../session/profile.js';
+import { renderSignedIn } from '../core/redraw.js';
+import { photos, state } from '../core/state.js';
+import { AURAS, KNOCKS, asSentence, t } from '../core/words.js';
 
 export function mePill() {
   return h('button', { class: 'me-pill', type: 'button', onclick: openEditCard, title: t('editCard') },

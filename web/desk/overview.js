@@ -2,11 +2,11 @@
 // hour and the top countries, tags and report reasons. It refreshes
 // itself while on screen and stops once its page is gone.
 
-import { api } from './api.js';
-import { errorState } from './controls.js';
-import { h } from './dom.js';
-import { flag } from './person.js';
-import { REASONS, asSentence, t } from './words.js';
+import { api } from '../core/api.js';
+import { errorState } from '../ui/controls.js';
+import { h } from '../core/dom.js';
+import { flag } from '../ui/person.js';
+import { REASONS, asSentence, t } from '../core/words.js';
 
 const REFRESH_MS = 15000;
 const RANKED_ROWS = 8;

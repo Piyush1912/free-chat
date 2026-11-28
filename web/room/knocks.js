@@ -2,11 +2,11 @@
 // card under the top bar until it is answered, declined or put off, rather
 // than in a toast that disappears (docs/chat-states.md).
 
-import { $, h, icon } from '../dom.js';
-import { avatar, whoName } from '../person.js';
-import { send } from '../socket.js';
-import { state } from '../state.js';
-import { t } from '../words.js';
+import { $, h, icon } from '../core/dom.js';
+import { avatar, whoName } from '../ui/person.js';
+import { send } from '../core/socket.js';
+import { state } from '../core/state.js';
+import { t } from '../core/words.js';
 import { isSideShowing, isViewing, openChat, showView } from './layout.js';
 
 // The tray stacks at most this many faces, however many knocks wait.

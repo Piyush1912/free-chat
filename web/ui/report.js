@@ -1,10 +1,10 @@
 // Drift: the report form. Any message, photo or person can be reported
 // from wherever it shows, so the form lives on its own.
 
-import { api } from './api.js';
+import { api } from '../core/api.js';
 import { chipGroup, closeButton, dialog } from './controls.js';
-import { h, toast } from './dom.js';
-import { REASONS, asSentence, t } from './words.js';
+import { h, toast } from '../core/dom.js';
+import { REASONS, asSentence, t } from '../core/words.js';
 
 // openPhotoReport reports the photo itself, so staff review the image
 // rather than the message around it. Frames from before images named their

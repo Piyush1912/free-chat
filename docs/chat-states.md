@@ -32,8 +32,8 @@ from making a move the product never planned. This caused several problems:
 ## Design
 
 Every piece of UI state that changes over time is a machine. A machine is a
-table of `state -> event -> next state`. The helper is in `web/machine.js`.
-The tables `SCREEN`, `CONN`, `CHAT` and `LADDER` are in `web/state.js`.
+table of `state -> event -> next state`. The helper is in `web/core/machine.js`.
+The tables `SCREEN`, `CONN`, `CHAT` and `LADDER` are in `web/core/state.js`.
 
 If a move is not in the table, the helper refuses it and reports it. So the
 UI can never be in a state that nobody planned. On localhost, a refused
@@ -192,7 +192,7 @@ then twice as long each time, up to 15 s.
 
 ### A view-once photo (one per message, recipient side)
 
-The table is `ONCE` in `web/private-image.js`. docs/private-images.md has
+The table is `ONCE` in `web/media/private-image.js`. docs/private-images.md has
 the full design. `spent` is the last state; nothing leaves it.
 
 The server decides. Once the server has answered an open with the photo,

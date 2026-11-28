@@ -1,15 +1,15 @@
 // Drift: letters between members. A letter is written in a sheet, arrives
 // hours later, and is kept on this device, newest first.
 
-import { closeButton, formSheet, sheet } from '../controls.js';
-import { h } from '../dom.js';
-import { lettersKey } from '../keys.js';
-import { redrawChatsSoon } from '../redraw.js';
-import { sendForReply } from '../socket.js';
-import { state } from '../state.js';
-import { writeJSON } from '../store.js';
-import { dayLabel } from '../time.js';
-import { asSentence, t } from '../words.js';
+import { closeButton, formSheet, sheet } from '../ui/controls.js';
+import { h } from '../core/dom.js';
+import { lettersKey } from '../core/keys.js';
+import { redrawChatsSoon } from '../core/redraw.js';
+import { sendForReply } from '../core/socket.js';
+import { state } from '../core/state.js';
+import { writeJSON } from '../core/store.js';
+import { dayLabel } from '../core/time.js';
+import { asSentence, t } from '../core/words.js';
 
 const LETTERS_KEEP = 30;
 

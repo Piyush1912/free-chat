@@ -2,8 +2,8 @@
 // finds the form filled in and a member finds their email. Storage only;
 // the enter screen decides what to do with it.
 
-import { PROFILE_KEY } from './keys.js';
-import { readJSON, writeJSON } from './store.js';
+import { PROFILE_KEY } from '../core/keys.js';
+import { readJSON, writeJSON } from '../core/store.js';
 
 // rememberProfile keeps the card for the next visit on this device.
 export function rememberProfile(me) {

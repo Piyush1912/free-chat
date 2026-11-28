@@ -2,16 +2,16 @@
 // reader is left where they are when scrolled up, and a removed line
 // redraws the feed so groups stay right.
 
-import { $, h, icon, isNearBottom } from '../dom.js';
-import { FEATURES, messageAura } from '../features.js';
-import { isAtMe, richText } from '../mentions.js';
-import { removeMessage } from '../moderation.js';
-import { avatar, whoName } from '../person.js';
-import { openPhotoReport, openReport } from '../report.js';
-import { shot } from '../shots.js';
-import { FEED_KEEP, isStaff, state } from '../state.js';
-import { clock } from '../time.js';
-import { genderAge, t } from '../words.js';
+import { $, h, icon, isNearBottom } from '../core/dom.js';
+import { FEATURES, messageAura } from '../core/features.js';
+import { isAtMe, richText } from '../ui/mentions.js';
+import { removeMessage } from '../desk/moderation.js';
+import { avatar, whoName } from '../ui/person.js';
+import { openPhotoReport, openReport } from '../ui/report.js';
+import { shot } from '../media/shots.js';
+import { FEED_KEEP, isStaff, state } from '../core/state.js';
+import { clock } from '../core/time.js';
+import { genderAge, t } from '../core/words.js';
 import { openPerson } from './people.js';
 
 // A line continues the one before when the same person wrote it within a

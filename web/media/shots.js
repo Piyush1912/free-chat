@@ -3,17 +3,17 @@
 // save; private photos show only while held, view-once photos open once.
 // The privacy mechanics themselves live in private-image.js.
 
-import { closeButton, dialog } from './controls.js';
-import { h, icon, toast } from './dom.js';
-import { spentKey } from './keys.js';
-import { refuse } from './machine.js';
+import { closeButton, dialog } from '../ui/controls.js';
+import { h, icon, toast } from '../core/dom.js';
+import { spentKey } from '../core/keys.js';
+import { refuse } from '../core/machine.js';
 import {
   CAPTURE_SIGNS, ONCE_SECONDS, blockSaving, canAnimate, fetchImage, holdToView, onceNext, paintBlob, prefersStill,
   watchExposure, wipe,
 } from './private-image.js';
-import { state } from './state.js';
-import { writeJSON } from './store.js';
-import { t } from './words.js';
+import { state } from '../core/state.js';
+import { writeJSON } from '../core/store.js';
+import { t } from '../core/words.js';
 
 // Thumbnails are small, so they are decoded at most this many pixels on a side.
 const THUMB_MAX_SIDE = 480;

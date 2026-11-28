@@ -6,7 +6,7 @@
 // web can. Every copy the server sends carries the viewer's name for that
 // reason, and the UI never claims screenshots are blocked.
 
-import { nextState } from './machine.js';
+import { nextState } from '../core/machine.js';
 
 // ONCE is the view-once bubble (docs/chat-states.md). "spent" is final: a
 // photo that reached the screen, or that the server says was opened, never

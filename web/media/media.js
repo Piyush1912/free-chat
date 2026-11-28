@@ -2,15 +2,15 @@
 // sheet with its blur and view-once switches, the GIF picker, and the
 // recents kept on this device. Showing images in chat is shots.js.
 
-import { IMAGE_TYPES, api, uploadPhoto } from './api.js';
-import { closeButton, closeIconButton, labelledSwitch, sheet, tabButton } from './controls.js';
-import { append, debounce, h, icon, toast } from './dom.js';
-import { RECENTS_KEY, SEND_PREFS_KEY } from './keys.js';
+import { IMAGE_TYPES, api, uploadPhoto } from '../core/api.js';
+import { closeButton, closeIconButton, labelledSwitch, sheet, tabButton } from '../ui/controls.js';
+import { append, debounce, h, icon, toast } from '../core/dom.js';
+import { RECENTS_KEY, SEND_PREFS_KEY } from '../core/keys.js';
 import { blockSaving, fetchImage, wipe } from './private-image.js';
 import { paintImage } from './shots.js';
-import { state } from './state.js';
-import { readJSON, writeJSON } from './store.js';
-import { t } from './words.js';
+import { state } from '../core/state.js';
+import { readJSON, writeJSON } from '../core/store.js';
+import { t } from '../core/words.js';
 
 const RECENTS_KEEP = 30;
 const PREVIEW_MAX_SIDE = 1280;

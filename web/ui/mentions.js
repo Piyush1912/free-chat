@@ -2,10 +2,10 @@
 // is matched against the names actually present, longest first. This
 // module finds mentions, highlights them and suggests names while typing.
 
-import { h } from './dom.js';
+import { h } from '../core/dom.js';
 import { avatar, whoName } from './person.js';
-import { state } from './state.js';
-import { genderAge } from './words.js';
+import { state } from '../core/state.js';
+import { genderAge } from '../core/words.js';
 
 const MENTION_SUGGESTIONS = 6;
 

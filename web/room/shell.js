@@ -3,15 +3,15 @@
 // pane, so it is the one module that draws the side pane; lower modules
 // ask for that through redraw.js.
 
-import { submitText } from '../controls.js';
-import { $, focusedKey, h, icon, refocus } from '../dom.js';
-import { mediaButtons } from '../media.js';
-import { mentionBox } from '../mentions.js';
-import { keepPictures } from '../person.js';
-import { send } from '../socket.js';
-import { MAIN_ROOM, isStaff, screen, state } from '../state.js';
-import { topbar } from '../topbar.js';
-import { t } from '../words.js';
+import { submitText } from '../ui/controls.js';
+import { $, focusedKey, h, icon, refocus } from '../core/dom.js';
+import { mediaButtons } from '../media/media.js';
+import { mentionBox } from '../ui/mentions.js';
+import { keepPictures } from '../ui/person.js';
+import { send } from '../core/socket.js';
+import { MAIN_ROOM, isStaff, screen, state } from '../core/state.js';
+import { topbar } from '../ui/topbar.js';
+import { t } from '../core/words.js';
 import { chatsPane } from './chats.js';
 import { noteFeedScroll, redrawFeed, scrollFeedToEnd } from './feed.js';
 import { renderKnockTray } from './knocks.js';

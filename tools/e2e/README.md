@@ -106,23 +106,23 @@ None right now. Add a row here when a test is marked.
 Fixed while building this suite (each has a test that failed first):
 
 - The proof of work showed "Failed to fetch" when the challenge could not
-  be fetched (`web/pow.js`).
+  be fetched (`web/session/pow.js`).
 - A message typed while the socket was down was cleared but never sent
-  (`web/socket.js`, `web/controls.js`, `web/room/letters.js`).
+  (`web/core/socket.js`, `web/ui/controls.js`, `web/room/letters.js`).
 - A reconnect wiped the half-typed room line (`web/room/shell.js`).
 - A kept chat did not offer "Knock again" when the other person came back
-  (`web/frames.js`).
+  (`web/session/frames.js`).
 - A staff member's desk tab never stepped aside for a second tab, so two
-  tabs took the one socket in turn (`web/app.js`, `web/state.js`).
+  tabs took the one socket in turn (`web/app.js`, `web/core/state.js`).
 - No way to unblock (F4): my card now lists blocked people, with Unblock
-  and Undo (`web/blocks.js`).
+  and Undo (`web/ui/blocks.js`).
 - Nothing said "offline" when the server stayed down (F7): an offline bar
-  with Try now (`web/socket.js`, `web/offline.js`, `web/state.js`).
+  with Try now (`web/core/socket.js`, `web/session/offline.js`, `web/core/state.js`).
 - No Try again for a saved login after a network error at boot (F8)
-  (`web/app.js`, `web/enter.js`).
+  (`web/app.js`, `web/session/enter.js`).
 - A refused letter was lost (F9): the sheet now waits for the answer
-  (`web/room/letters.js`, `web/socket.js`, `web/controls.js`).
-- A failed setting save kept showing the new choice (F10) (`web/me.js`).
+  (`web/room/letters.js`, `web/core/socket.js`, `web/ui/controls.js`).
+- A failed setting save kept showing the new choice (F10) (`web/ui/me.js`).
 - "Answer newest" opened the older of two knocks in one second (F18)
   (`web/room/knocks.js`).
 

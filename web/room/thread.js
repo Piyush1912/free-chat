@@ -2,19 +2,19 @@
 // thread of bubbles and markers, the reveal ladder, and the composer or
 // the bar that replaces it once the chat has ended.
 
-import { sheet, submitText } from '../controls.js';
-import { append, h, icon } from '../dom.js';
-import { messageAura } from '../features.js';
-import { mediaButtons } from '../media.js';
-import { richText } from '../mentions.js';
-import { avatar, flag, whoName } from '../person.js';
-import { renderSide } from '../redraw.js';
-import { openPhotoReport, openReport } from '../report.js';
-import { shot } from '../shots.js';
-import { send } from '../socket.js';
-import { state } from '../state.js';
-import { clock } from '../time.js';
-import { genderLabel, t } from '../words.js';
+import { sheet, submitText } from '../ui/controls.js';
+import { append, h, icon } from '../core/dom.js';
+import { messageAura } from '../core/features.js';
+import { mediaButtons } from '../media/media.js';
+import { richText } from '../ui/mentions.js';
+import { avatar, flag, whoName } from '../ui/person.js';
+import { renderSide } from '../core/redraw.js';
+import { openPhotoReport, openReport } from '../ui/report.js';
+import { shot } from '../media/shots.js';
+import { send } from '../core/socket.js';
+import { state } from '../core/state.js';
+import { clock } from '../core/time.js';
+import { genderLabel, t } from '../core/words.js';
 import { heartFor, isPromised, memoryCard, openNote, opener, promiseTomorrow, setPlain } from './closeness.js';
 import { isEnded, isMessage, pastConvo, takeFreshMarker } from './convos.js';
 import { GROUP_SECONDS } from './feed.js';

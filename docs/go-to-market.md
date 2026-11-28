@@ -313,17 +313,17 @@ the home page and about sharing.
 
 | # | Where | Fix | Why |
 |---|---|---|---|
-| 1 | `web/index.html` | The page body is only `<div id="app"></div>`. The H1, pitch and footer links are drawn by JavaScript (`enterPage` in `web/enter.js`). Put the same hero text, the three points, the SEO paragraph and the footer links in the HTML inside `#app`, and let the app replace them | Google can run JavaScript, but later and not always. Link previews (Slack, WhatsApp, X, Discord) and Bing see nothing today |
+| 1 | `web/index.html` | The page body is only `<div id="app"></div>`. The H1, pitch and footer links are drawn by JavaScript (`enterPage` in `web/session/enter.js`). Put the same hero text, the three points, the SEO paragraph and the footer links in the HTML inside `#app`, and let the app replace them | Google can run JavaScript, but later and not always. Link previews (Slack, WhatsApp, X, Discord) and Bing see nothing today |
 | 2 | `web/index.html` | Add `<link rel="canonical" href="https://<domain>/">` | The landing pages have one; the home page does not |
 | 3 | `page.tmpl` and `index.html` | Add `og:image` (1200 by 630: a few masked faces and the line "You knock, they choose"), `og:url`, and change `twitter:card` to `summary_large_image` | Shares on X, Reddit, WhatsApp and Discord show no picture today. A picture gets more clicks |
-| 4 | `web/words.js` `seoP` | Remove "Looking for an Omegle alternative or a Y99 alternative?". Link to `/omegle-alternative` instead | A footer that lists competitor names looks like keyword stuffing. A real page does that job better |
+| 4 | `web/core/words.js` `seoP` | Remove "Looking for an Omegle alternative or a Y99 alternative?". Link to `/omegle-alternative` instead | A footer that lists competitor names looks like keyword stuffing. A real page does that job better |
 | 5 | Home H1 | Keep "Walk in. Say hi. Leave no trace." Add a short visible line under it with the main phrase, for example "Chat with strangers. No sign-up, adults 18+." | The H1 has no search words. One plain line fixes that without losing the voice |
 | 6 | `/random-chat` title | "Random text chat without the roulette \| Drift" | "Text" sets the right expectation and catches "random text chat" |
 | 7 | Every landing page | Add one picture (a card with a masked face, or the get-closer ladder) with alt text that describes it | Pages with only text look thin, and pictures can show up in image search |
 | 8 | Footer (`page.tmpl`) | Add `/safety`, `/about` and `/faces` links | Trust, and it spreads link value to the new pages |
 | 9 | FAQ blocks | Keep them for readers. Do not expect FAQ boxes in Google | Since Aug 8, 2023, Google shows FAQ rich results only for well-known government and health sites [54] |
 | 10 | Home JSON-LD | Add `Organization` (name, logo, links to social profiles) and `WebSite` next to the `WebApplication` block | Helps Google show the brand name and logo |
-| 11 | In-app words | The line "Kink-friendly, consent first" (`fine` in `web/words.js`) is drawn on the home page. Consider showing it after the visitor opens the form, not in the first view | Google may filter a whole site from SafeSearch results if it looks explicit [53]. The landing pages do not mention kink, which is right. This is a trade-off for you to decide |
+| 11 | In-app words | The line "Kink-friendly, consent first" (`fine` in `web/core/words.js`) is drawn on the home page. Consider showing it after the visitor opens the form, not in the first view | Google may filter a whole site from SafeSearch results if it looks explicit [53]. The landing pages do not mention kink, which is right. This is a trade-off for you to decide |
 
 ### Technical SEO checklist
 

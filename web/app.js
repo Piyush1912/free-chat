@@ -6,18 +6,18 @@
 // through redraw.js, wires the page-wide listeners, and resumes a saved
 // login.
 
-import { api } from './api.js';
-import { toast } from './dom.js';
-import { renderEnter } from './enter.js';
-import { FEATURES } from './features.js';
-import { onRefusal } from './machine.js';
-import { showConnection } from './offline.js';
-import { watchAttention } from './private-image.js';
-import { registerDrawers } from './redraw.js';
-import { renderSignedIn, startRoom, stepAside } from './screens.js';
-import { dropToken, endSession, tabChannel } from './session.js';
-import { conn, screen, state } from './state.js';
-import { t } from './words.js';
+import { api } from './core/api.js';
+import { toast } from './core/dom.js';
+import { renderEnter } from './session/enter.js';
+import { FEATURES } from './core/features.js';
+import { onRefusal } from './core/machine.js';
+import { showConnection } from './session/offline.js';
+import { watchAttention } from './media/private-image.js';
+import { registerDrawers } from './core/redraw.js';
+import { renderSignedIn, startRoom, stepAside } from './session/screens.js';
+import { dropToken, endSession, tabChannel } from './session/session.js';
+import { conn, screen, state } from './core/state.js';
+import { t } from './core/words.js';
 import { redrawChatsSoon } from './room/chats.js';
 import { saveArchive } from './room/convos.js';
 import { isRoomVisible, isViewing, renderMobileTabs } from './room/layout.js';
