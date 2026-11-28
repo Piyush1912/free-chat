@@ -164,13 +164,13 @@ listener's queue. The cost is one `write` system call per listener per
 ## Levers applied after this baseline
 
 1. **Presence sent in a batch once a second**
-   (`internal/websocket/presence.go`). One batch of 50 joins to 5,000
+   (`internal/chat/presence.go`). One batch of 50 joins to 5,000
    listeners takes 0.31 ms and 106 allocations (`BenchmarkFlushPresence`).
    Before, each join was sent to everyone on its own (0.25 ms per arrival
    at 1,000 online).
 2. **The write window grows with the number of people.** It is 40 ms up to
    2,000 online. Then it adds 20 µs per person. From 5,000 online it is
-   100 ms (`coalesceWindow` in `internal/websocket/client.go`). Messages
+   100 ms (`coalesceWindow` in `internal/chat/client.go`). Messages
    that arrive inside the window are sent together.
 3. Together, these raised capacity from 4,900 -> 8,900 on one core.
 

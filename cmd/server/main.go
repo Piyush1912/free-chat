@@ -19,6 +19,7 @@ import (
 	"github.com/v3danth/free-chat/internal/avatar"
 	"github.com/v3danth/free-chat/internal/block"
 	"github.com/v3danth/free-chat/internal/capacity"
+	"github.com/v3danth/free-chat/internal/chat"
 	"github.com/v3danth/free-chat/internal/config"
 	"github.com/v3danth/free-chat/internal/database"
 	"github.com/v3danth/free-chat/internal/filter"
@@ -37,7 +38,6 @@ import (
 	"github.com/v3danth/free-chat/internal/site"
 	"github.com/v3danth/free-chat/internal/static"
 	"github.com/v3danth/free-chat/internal/user"
-	"github.com/v3danth/free-chat/internal/websocket"
 )
 
 func main() {
@@ -179,7 +179,7 @@ func run() error {
 		MaxUpload: cfg.MediaMaxUploadSize, Views: hub, Audit: auditImageOpen(modStore),
 	})
 	gifs.Routes(mux, gifLib, mediaSvc, authSvc, ipOf, cfg.MediaMaxUploadSize)
-	websocket.Routes(mux, hub, authSvc, users, ipOf)
+	chat.Routes(mux, hub, authSvc, users, ipOf)
 	moderation.Routes(mux, modSvc, authSvc, ipOf)
 	// The capacity monitor compares the room with the soak-test limit and
 	// watches the same failure rate the test does.
@@ -236,7 +236,7 @@ func run() error {
 func newHub(ctx context.Context, cfg config.Config, messages *message.MySQLRepository, writer *message.Writer,
 	mediaSvc *media.Service, tickets *mediaticket.Signer, users *user.MySQLRepository, lastSeen *user.LastSeen, blocks *block.MySQLRepository, words *filter.Live,
 	letterStore *letters.MySQLStore,
-) (*websocket.Hub, error) {
+) (*chat.Hub, error) {
 	rooms, err := messages.LiveRooms(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("load rooms: %w", err)
@@ -247,7 +247,7 @@ func newHub(ctx context.Context, cfg config.Config, messages *message.MySQLRepos
 			return nil, fmt.Errorf("load history for room %d: %w", r.ID, err)
 		}
 	}
-	return websocket.NewHub(websocket.Deps{
+	return chat.NewHub(chat.Deps{
 		Writer: writer, IDs: &id.Generator{}, Media: mediaSvc, Users: lastSeen, Mutes: users, Blocks: blocks,
 		Limiter:      ratelimit.New(ratelimit.Config{Rate: cfg.MessageRateLimit, Window: cfg.MessageRateWindow}),
 		KnockLimiter: ratelimit.New(ratelimit.Config{Rate: cfg.KnockRateLimit, Window: cfg.KnockRateWindow}),
@@ -322,7 +322,7 @@ func openGeo(path string) (geo.Locator, func(), error) {
 // a request is a connection attempt or a line; a failure is a failed
 // connection, a listener dropped for falling behind, or a line the
 // database writer had to drop.
-func capacitySample(hub *websocket.Hub) func() capacity.Sample {
+func capacitySample(hub *chat.Hub) func() capacity.Sample {
 	return func() capacity.Sample {
 		c := hub.Counts()
 		return capacity.Sample{Online: c.Online,

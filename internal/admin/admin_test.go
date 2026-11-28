@@ -10,16 +10,16 @@ import (
 	"github.com/v3danth/free-chat/internal/admin"
 	"github.com/v3danth/free-chat/internal/auth"
 	"github.com/v3danth/free-chat/internal/capacity"
+	"github.com/v3danth/free-chat/internal/chat"
 	"github.com/v3danth/free-chat/internal/database"
 	"github.com/v3danth/free-chat/internal/id"
 	"github.com/v3danth/free-chat/internal/moderation"
 	"github.com/v3danth/free-chat/internal/user"
-	"github.com/v3danth/free-chat/internal/websocket"
 )
 
 type liveStub struct{}
 
-func (liveStub) Snapshot() websocket.Snapshot { return websocket.Snapshot{Online: 3} }
+func (liveStub) Snapshot() chat.Snapshot { return chat.Snapshot{Online: 3} }
 
 type creatorStub struct{ got user.Role }
 

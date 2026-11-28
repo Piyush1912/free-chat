@@ -1,4 +1,4 @@
-package websocket
+package chat
 
 import (
 	"github.com/v3danth/free-chat/internal/message"

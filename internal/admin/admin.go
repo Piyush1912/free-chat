@@ -10,21 +10,21 @@ import (
 
 	"github.com/v3danth/free-chat/internal/auth"
 	"github.com/v3danth/free-chat/internal/capacity"
+	"github.com/v3danth/free-chat/internal/chat"
 	"github.com/v3danth/free-chat/internal/id"
 	"github.com/v3danth/free-chat/internal/moderation"
 	"github.com/v3danth/free-chat/internal/user"
-	"github.com/v3danth/free-chat/internal/websocket"
 )
 
 // Overview is everything the panel's first screen shows.
 type Overview struct {
-	Now       websocket.Snapshot `json:"now"`
-	Capacity  capacity.Status    `json:"capacity"`
-	People    People             `json:"people"`
-	Messages  Messages           `json:"messages"`
-	Safety    Safety             `json:"safety"`
-	Countries []CountryCount     `json:"signup_countries_7d"`
-	At        time.Time          `json:"generated_at"`
+	Now       chat.Snapshot   `json:"now"`
+	Capacity  capacity.Status `json:"capacity"`
+	People    People          `json:"people"`
+	Messages  Messages        `json:"messages"`
+	Safety    Safety          `json:"safety"`
+	Countries []CountryCount  `json:"signup_countries_7d"`
+	At        time.Time       `json:"generated_at"`
 }
 
 // People counts sign-ups. Guests are deleted once they have been gone for
@@ -64,7 +64,7 @@ type CountryCount struct {
 
 // Live reports who is connected now.
 type Live interface {
-	Snapshot() websocket.Snapshot
+	Snapshot() chat.Snapshot
 }
 
 type Staff interface {
