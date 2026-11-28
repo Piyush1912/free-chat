@@ -67,11 +67,6 @@ func newBot(ctx context.Context, cfg config, p persona, t *tally, seed uint64, p
 	if err != nil {
 		return nil, err
 	}
-	if p.Aura != "" {
-		if err := botclient.SetAura(ctx, cfg.server, b.token, p.Aura); err != nil {
-			return nil, err
-		}
-	}
 	if photo >= 0 {
 		b.setProfilePhoto(ctx, profilePhoto(cfg.good, photo))
 	}

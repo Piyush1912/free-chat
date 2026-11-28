@@ -28,7 +28,6 @@ type Card struct {
 	// this viewer may see; everyone has one.
 	Avatar     string `json:"avatar_url"`
 	AvatarTier string `json:"avatar_tier"`
-	Aura       string `json:"aura,omitempty"`
 	// KnocksFrom lets others see before they try that this person takes
 	// no knocks, or only members' knocks. It is empty for "anyone", the
 	// usual case, so most cards stay as small as before.
@@ -63,7 +62,6 @@ func ToCard(u User, onlineSince time.Time) Card {
 		About:    u.Profile.About,
 		Location: u.Profile.Location,
 		Country:  u.Country,
-		Aura:     u.Settings.Aura,
 	}
 	if !u.Settings.HideGender {
 		c.Gender = u.Profile.Gender

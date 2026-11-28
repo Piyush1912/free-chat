@@ -21,9 +21,7 @@ CREATE TABLE users (
     -- Free-form "here to" tags.
     tags           JSON NOT NULL DEFAULT (JSON_ARRAY()),
     about          VARCHAR(140) NOT NULL DEFAULT '',
-    -- Card settings: a glow around the face, who may knock, and whether
-    -- strangers see the gender.
-    aura           VARCHAR(16) NULL,
+    -- Card settings: who may knock, and whether strangers see the gender.
     knocks_from    ENUM('anyone', 'members', 'nobody') NOT NULL DEFAULT 'anyone',
     hide_gender    BOOLEAN NOT NULL DEFAULT FALSE,
     -- Typed by the user ("Mumbai"). Optional.

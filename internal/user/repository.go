@@ -61,7 +61,7 @@ func NewRepository(db *sql.DB) *MySQLRepository {
 
 const selectUser = `
 	SELECT u.id, u.kind, u.role, u.name, u.gender, u.age, u.tags, u.about, u.location,
-	       u.aura, u.knocks_from, u.hide_gender, u.country_code, u.photo_media_id, m.file_key, u.email, u.password_hash,
+	       u.knocks_from, u.hide_gender, u.country_code, u.photo_media_id, m.file_key, u.email, u.password_hash,
 	       u.token_version, u.banned_until, u.muted_until, u.ip_hash, u.terms_version, u.last_seen_at, u.created_at
 	FROM users u
 	LEFT JOIN media m ON m.id = u.photo_media_id AND m.removed_at IS NULL `
@@ -123,8 +123,8 @@ func (r *MySQLRepository) UpdateCard(ctx context.Context, id uint64, tags []stri
 
 func (r *MySQLRepository) UpdateSettings(ctx context.Context, id uint64, s Settings) error {
 	_, err := r.db.ExecContext(ctx, `
-		UPDATE users SET aura = ?, knocks_from = ?, hide_gender = ? WHERE id = ?`,
-		nullString(s.Aura), s.KnocksFrom, s.HideGender, id)
+		UPDATE users SET knocks_from = ?, hide_gender = ? WHERE id = ?`,
+		s.KnocksFrom, s.HideGender, id)
 	return err
 }
 
@@ -248,14 +248,13 @@ func scanUser(row interface{ Scan(...any) error }) (User, error) {
 	var (
 		u             User
 		country       sql.NullString
-		aura          sql.NullString
 		terms         sql.NullString
 		banned, muted sql.NullTime
 		tags          []byte
 	)
 	err := row.Scan(
 		&u.ID, &u.Kind, &u.Role, &u.Profile.Name, &u.Profile.Gender, &u.Profile.Age,
-		&tags, &u.Profile.About, &u.Profile.Location, &aura, &u.Settings.KnocksFrom,
+		&tags, &u.Profile.About, &u.Profile.Location, &u.Settings.KnocksFrom,
 		&u.Settings.HideGender, &country, &u.PhotoID,
 		&u.PhotoKey, &u.Email, &u.PasswordHash, &u.TokenVersion, &banned, &muted,
 		&u.IPHash, &terms, &u.LastSeenAt, &u.CreatedAt,
@@ -264,7 +263,6 @@ func scanUser(row interface{ Scan(...any) error }) (User, error) {
 		err = json.Unmarshal(tags, &u.Profile.Tags)
 	}
 	u.Country = country.String
-	u.Settings.Aura = aura.String
 	u.TermsVersion = terms.String
 	u.BannedUntil = database.TimePtr(banned)
 	u.MutedUntil = database.TimePtr(muted)

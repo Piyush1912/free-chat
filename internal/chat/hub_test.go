@@ -679,18 +679,18 @@ func TestEditingSettingsKeepsTheCardAndTheOtherWayRound(t *testing.T) {
 	ravi := h.join("ravi")
 	asha.expect("presence") // ravi arriving
 
-	if self := patchMe(t, h, ravi, `{"aura":"sea"}`); self["aura"] != "sea" {
-		t.Fatalf("aura not applied: %v", self)
+	if self := patchMe(t, h, ravi, `{"knocks_from":"members"}`); self["knocks_from"] != "members" {
+		t.Fatalf("setting not applied: %v", self)
 	}
-	if ev := asha.expect("presence"); ev["user"].(map[string]any)["aura"] != "sea" {
-		t.Fatalf("others must see the new aura: %v", ev)
+	if ev := asha.expect("presence"); ev["user"].(map[string]any)["knocks_from"] != "members" {
+		t.Fatalf("others must see the new setting: %v", ev)
 	}
 	self := patchMe(t, h, ravi, `{"tags":["just talk"],"about":"hi"}`)
-	if self["aura"] != "sea" || self["about"] != "hi" {
+	if self["knocks_from"] != "members" || self["about"] != "hi" {
 		t.Fatalf("a card edit must keep settings: %v", self)
 	}
 	u, err := h.users.GetByID(context.Background(), ravi.id)
-	if err != nil || u.Settings.Aura != "sea" || u.Profile.About != "hi" {
+	if err != nil || u.Settings.KnocksFrom != user.KnocksMembers || u.Profile.About != "hi" {
 		t.Fatalf("stored: %+v, %v", u, err)
 	}
 }

@@ -110,7 +110,6 @@ update.
 
 | Setting | Values | Effect |
 |---|---|---|
-| aura | ember, rose, lantern, peach, dusk, sea, or `""` | A glow around the face. Anyone can pick any aura |
 | knocks_from | anyone (default), members, nobody | Who can start a private chat with you |
 | hide_gender | true, false | Cards that strangers see do not include `gender`. People you talk to still see it |
 
@@ -127,8 +126,7 @@ yourself.
   "has_photo": true,
   "online_since": 1791490000,
   "avatar_url": "/avatar/v3/male/rahul",
-  "avatar_tier": "adept",
-  "aura": "rose"
+  "avatar_tier": "adept"
 }
 ```
 - `avatar_url` is the person's face (V3, section 2c). The server makes it
@@ -140,7 +138,8 @@ yourself.
 - `gender` is missing when the person hides it from strangers. It comes in
   the `door` event once a chat opens. Clients colour names by gender only
   inside an open chat. This way nobody can search the room for women.
-- `aura` is missing when it is not set.
+- Clients draw a halo round the face from `gender`: blue for male, pink
+  for female, none for other genders or when `gender` is missing.
 - `knocks_from` is `members` or `nobody` when the person limits who can
   knock. It is missing when anyone can. Clients turn off Knock and say why
   ("Not taking knocks", "Takes knocks from members"), so nobody writes a

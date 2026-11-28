@@ -101,14 +101,12 @@ func (h handler) me(w http.ResponseWriter, _ *http.Request, id auth.Identity) {
 }
 
 // cardUpdate is a partial update: an absent field keeps its value. PhotoID
-// stays raw to tell "absent" (keep) from null (clear); an empty aura
-// clears it.
+// stays raw to tell "absent" (keep) from null (clear).
 type cardUpdate struct {
 	Tags       *[]string       `json:"tags"`
 	About      *string         `json:"about"`
 	Location   *string         `json:"location"`
 	PhotoID    json.RawMessage `json:"photo_id"`
-	Aura       *string         `json:"aura"`
 	KnocksFrom *string         `json:"knocks_from"`
 	HideGender *bool           `json:"hide_gender"`
 }
@@ -122,18 +120,13 @@ func (req cardUpdate) changesCard() bool {
 // changesSettings reports whether the update touches any setting, so a
 // plain card edit costs no extra write.
 func (req cardUpdate) changesSettings() bool {
-	return req.Aura != nil || req.KnocksFrom != nil || req.HideGender != nil
+	return req.KnocksFrom != nil || req.HideGender != nil
 }
 
 // applySettings merges the update into the current settings, parsing each
 // field it sets.
 func (req cardUpdate) applySettings(s user.Settings) (user.Settings, error) {
 	var err error
-	if req.Aura != nil {
-		if s.Aura, err = user.ParseAura(*req.Aura); err != nil {
-			return s, err
-		}
-	}
 	if req.KnocksFrom != nil {
 		if s.KnocksFrom, err = user.ParseKnockPolicy(*req.KnocksFrom); err != nil {
 			return s, err

@@ -18,7 +18,7 @@ func TestHelloCompressesWell(t *testing.T) {
 	for i := range 1000 {
 		u := user.User{ID: uint64(i + 1), Kind: user.KindGuest, Role: user.RoleUser,
 			Profile:  user.Profile{Name: fmt.Sprintf("person %d", i), Gender: user.GenderFemale, Age: 25, Tags: []string{"just talk", "switch"}, About: "Night owl, bad at sleeping", Location: "Lisbon"},
-			Settings: user.Settings{Aura: "rose"}}
+			Settings: user.Settings{KnocksFrom: user.KnocksMembers}}
 		cards = append(cards, encode(user.ToCard(u, time.Now())))
 	}
 	frame := helloFrame(helloEvent{Type: "hello", Doors: []doorView{}}, cards)

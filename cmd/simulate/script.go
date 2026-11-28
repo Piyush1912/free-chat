@@ -12,14 +12,13 @@ import (
 	"github.com/v3danth/free-chat/internal/botclient"
 )
 
-// persona is a bot's card plus the settings it picks after signing up.
+// persona is a bot's card.
 type persona struct {
 	botclient.Guest
-	Aura string
 }
 
-func card(name, gender string, age int, tags []string, about, location, aura string) persona {
-	return persona{Guest: botclient.Guest{Name: name, Gender: gender, Age: age, Tags: tags, About: about, Location: location}, Aura: aura}
+func card(name, gender string, age int, tags []string, about, location string) persona {
+	return persona{Guest: botclient.Guest{Name: name, Gender: gender, Age: age, Tags: tags, About: about, Location: location}}
 }
 
 // castOf is the personas a run uses, as indexes: the named ones first, in
@@ -56,21 +55,21 @@ func memberEmail(name, runTag string) string {
 	return local + ".bot." + runTag + "@localhost.test"
 }
 
-// personas cover every gender the card offers and every aura, plus a few
-// with none, so each kind of card and colour shows up on screen.
+// personas cover every gender the card offers, so each kind of card and
+// halo shows up on screen.
 var personas = []persona{
-	card("Mira", "female", 27, []string{"just talk"}, "Night owl, bad at sleeping", "Lisbon", "rose"),
-	card("Theo", "male", 31, []string{"dom", "roleplay"}, "Ask me about trains", "Leeds", "ember"),
-	card("Juno", "non-binary", 24, []string{"switch"}, "Here for the banter", "", "dusk"),
-	card("Kai", "femboy", 22, []string{"sub", "kink curious"}, "", "Osaka", "peach"),
-	card("Sam and Alex", "couple", 34, []string{"just talk"}, "Two of us, one card", "Austin", "sea"),
-	card("Rowan", "other", 29, []string{"roleplay"}, "Writer, mostly", "Dublin", ""),
-	card("Lena", "female", 38, []string{"switch", "just talk"}, "Cooking something", "Berlin", ""),
-	card("Ravi", "male", 26, []string{"kink curious"}, "First time here", "Pune", "lantern"),
-	card("Noor", "female", 30, []string{"sub"}, "", "Amman", "ember"),
-	card("Ezra", "male", 45, []string{"dom"}, "Slow replies, good ones", "Toronto", "sea"),
-	card("Ivy", "female", 21, []string{"just talk"}, "Studying, avoiding it", "Melbourne", ""),
-	card("Pax", "non-binary", 33, []string{"roleplay", "switch"}, "", "Oslo", "rose"),
+	card("Mira", "female", 27, []string{"just talk"}, "Night owl, bad at sleeping", "Lisbon"),
+	card("Theo", "male", 31, []string{"dom", "roleplay"}, "Ask me about trains", "Leeds"),
+	card("Juno", "non-binary", 24, []string{"switch"}, "Here for the banter", ""),
+	card("Kai", "femboy", 22, []string{"sub", "kink curious"}, "", "Osaka"),
+	card("Sam and Alex", "couple", 34, []string{"just talk"}, "Two of us, one card", "Austin"),
+	card("Rowan", "other", 29, []string{"roleplay"}, "Writer, mostly", "Dublin"),
+	card("Lena", "female", 38, []string{"switch", "just talk"}, "Cooking something", "Berlin"),
+	card("Ravi", "male", 26, []string{"kink curious"}, "First time here", "Pune"),
+	card("Noor", "female", 30, []string{"sub"}, "", "Amman"),
+	card("Ezra", "male", 45, []string{"dom"}, "Slow replies, good ones", "Toronto"),
+	card("Ivy", "female", 21, []string{"just talk"}, "Studying, avoiding it", "Melbourne"),
+	card("Pax", "non-binary", 33, []string{"roleplay", "switch"}, "", "Oslo"),
 }
 
 var roomLines = []string{

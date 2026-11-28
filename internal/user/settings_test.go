@@ -24,14 +24,8 @@ func TestKnockPolicyAdmits(t *testing.T) {
 }
 
 func TestSettingsParsers(t *testing.T) {
-	if _, err := ParseAura("ember"); err != nil {
-		t.Error(err)
-	}
-	if a, err := ParseAura(""); err != nil || a != "" {
-		t.Errorf("empty clears the aura: %q %v", a, err)
-	}
-	if _, err := ParseAura("neon"); err == nil {
-		t.Error("an aura outside the set must be refused")
+	if p, err := ParseKnockPolicy("members"); err != nil || p != KnocksMembers {
+		t.Errorf("members: %q %v", p, err)
 	}
 	if _, err := ParseKnockPolicy("friends"); err == nil {
 		t.Error("an unknown knock policy must be refused")
@@ -40,7 +34,7 @@ func TestSettingsParsers(t *testing.T) {
 
 func TestHiddenGenderShowsOnlyOnceKnown(t *testing.T) {
 	u := User{ID: 1, Profile: Profile{Name: "asha", Gender: GenderFemale, Age: 25},
-		Settings: Settings{HideGender: true, Aura: "rose"}}
+		Settings: Settings{HideGender: true}}
 
 	card := ToCard(u, time.Time{})
 	if card.Gender != "" {
@@ -48,7 +42,7 @@ func TestHiddenGenderShowsOnlyOnceKnown(t *testing.T) {
 	}
 	// The face is coloured by gender, so a hidden gender must not leak
 	// through the face's URL either.
-	if card.Aura != "rose" || !strings.HasPrefix(card.Avatar, "/avatar/v3/unset/") {
+	if !strings.HasPrefix(card.Avatar, "/avatar/v3/unset/") {
 		t.Fatalf("card = %+v", card)
 	}
 	if known := ToKnown(u, time.Time{}); known.Gender != GenderFemale || !strings.HasPrefix(known.Avatar, "/avatar/v3/female/") {

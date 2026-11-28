@@ -172,14 +172,6 @@ func SetPhoto(ctx context.Context, server, token string, mediaID uint64) error {
 	return nil
 }
 
-// SetAura picks a glow, as a person does in the card editor.
-func SetAura(ctx context.Context, server, token, aura string) error {
-	if err := call(ctx, http.MethodPatch, server+"/me", "", token, map[string]string{"aura": aura}, http.StatusOK, nil); err != nil {
-		return fmt.Errorf("set aura: %w", err)
-	}
-	return nil
-}
-
 // Report is what the flag button sends: what is reported and why.
 type Report struct {
 	TargetType string `json:"target_type"` // message, media or user
