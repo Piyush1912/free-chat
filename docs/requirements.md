@@ -22,13 +22,13 @@ The API itself is in [SPEC.md](../SPEC.md).
 | 3 | Hide phone numbers, UPI IDs and outside links | Partly built |
 | 4 | Ban by device | Not built |
 | 5 | VPN blocking | Built |
-| 6 | Nudity detector | Not built, needs a decision |
-| 7 | Chats that leave no record | Needs a decision |
-| 8 | Age and liveness check | Not built, needs a decision |
+| 6 | Nudity detector | Not built; decided: blur until tap |
+| 7 | Chats that leave no record | Not built; decided: memory plus copy on report |
+| 8 | Age and liveness check | On hold until the market is chosen |
 | 9 | Panic exit and Safe mode | Partly built |
 | 10 | Voice notes | Not built |
-| 11 | VIP passes (no ads, faster matching, verified only) | Not built, needs a decision |
-| 12 | Gift stickers, rooms people make, room boosts | Not built, needs a decision |
+| 11 | VIP passes (no ads, faster matching, verified only) | On hold until the market is chosen |
+| 12 | Gift stickers, rooms people make, room boosts | Rooms people make: next. Paid parts on hold |
 
 ---
 
@@ -122,6 +122,10 @@ still have not decided the nudity rule (see go-to-market.md). Choices:
 The detector can run in the face-blur sidecar, so images never leave our
 server.
 
+**Decided (2026-11-28):** blur until tap, everywhere. A detected nude
+image is never refused; it arrives blurred with a warning, and the
+viewer taps to see it.
+
 ## 2. Privacy and control
 
 ### 7. Chats that leave no record
@@ -136,6 +140,10 @@ harasser leaves no proof.
 A middle path: keep messages only in memory, and save a copy only when
 someone reports them. Private images are already view once.
 
+**Decided (2026-11-28):** memory plus a copy on report. Messages live
+only in memory and are gone when the chat ends. Reporting a message
+saves a copy of it, and the messages around it, as evidence.
+
 ### 8. Age and liveness check
 
 **Want:** an optional check (one-time code, or an age check on the
@@ -148,6 +156,9 @@ nothing checks it.
 **Needs a decision:** some places (UK, Australia) may require real age
 checks for adult sites. This is still open in go-to-market.md. The
 choice of market decides whether this is optional or required.
+
+**Decided (2026-11-28):** skip for now. Age stays self-declared until
+the first market is chosen.
 
 ### 9. Panic exit and Safe mode
 
@@ -180,6 +191,9 @@ All paid items share one open question.
 as a global, English-only app and the first market is not chosen yet.
 India first means UPI; elsewhere means cards or app-store payments. We
 also need a payment provider, refunds, and receipts.
+
+**Decided (2026-11-28):** wait. Build the free parts (rooms people make)
+now, and the paid parts after the market and gateway are chosen.
 
 ### 11. VIP passes
 
