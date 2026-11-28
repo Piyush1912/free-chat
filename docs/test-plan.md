@@ -53,7 +53,7 @@ All findings are listed together at the end.
 | 10 | UPLOAD | web/media/media.js | doc only | 5 | 14 |
 | 11 | GIF | web/media/media.js | doc only | 7 | 15 |
 | 12 | PHOTO | web/media/shots.js | doc only | 6 | 17 |
-| 13 | PEOPLE | web/room/people.js | doc only | 3 | 11 |
+| 13 | PEOPLE | web/room/people.js | doc only | 3 | 16 |
 | 14 | PERSON | web/room/people.js | doc only | 2 | 8 |
 | 15 | TRAY | web/room/knocks.js | doc only | 3 | 11 |
 | 16 | CHATS | web/room/chats.js, thread.js | doc only | 3 | 12 |
@@ -556,10 +556,10 @@ The "Here now" pane.
 | id | state | event | next | notes |
 | --- | --- | --- | --- | --- |
 | PEOPLE-1 | empty | someone joins | list | |
-| PEOPLE-2 | list | join | list | card added at the end |
+| PEOPLE-2 | list | join | list | card added at the end (Longest here) |
 | PEOPLE-3 | list | leave | list | card removed |
 | PEOPLE-4 | list | last one leaves | empty | "Nobody matches right now..." |
-| PEOPLE-5 | list | update | list | that card is redrawn (aura, tags) |
+| PEOPLE-5 | list | update | list | that card is redrawn (halo, tags) |
 | PEOPLE-6 | hidden | changes | stale | redrawn once it shows again |
 | PEOPLE-7 | list | tap a face | person sheet | |
 | PEOPLE-8 | list | Knock or Open chat | chat | |
@@ -567,6 +567,11 @@ The "Here now" pane.
 | PEOPLE-10 | list | they take no knocks | list | Knock is off and reads "Not taking knocks" (F16) |
 | PEOPLE-11 | list | they take members' knocks, I am a guest | list | Knock is off and reads "Takes knocks from members". A member sees Knock (F16) |
 | PEOPLE-12 | list | they change who can knock | list | that card's Knock turns on or off with them |
+| PEOPLE-13 | list | Men or Women | list | only that gender; a hidden gender shows only under Everyone |
+| PEOPLE-14 | list | A-Z or Longest here | list | ordered by name, or by arrival |
+| PEOPLE-15 | filtered | a card stops matching (they hide their gender) | list | that card leaves the list |
+| PEOPLE-16 | A-Z | join | list | card added in its A-Z place |
+| PEOPLE-17 | filtered | nobody matches | empty | "Nobody here matches. Try Everyone." |
 
 ```mermaid
 stateDiagram-v2
@@ -756,7 +761,7 @@ save with Save.
 | id | state | event | next | notes |
 | --- | --- | --- | --- | --- |
 | CARD-1 | closed | my pill | open | |
-| CARD-2 | open | pick an aura | saving | |
+| CARD-2 | other people | my gender | halo | blue for a man, pink for a woman; none for other genders or a hidden gender |
 | CARD-3 | open | who can knock | saving | |
 | CARD-4 | open | hide my gender | saving | |
 | CARD-5 | saving | 200 | open | toast "Saved" |
@@ -769,13 +774,13 @@ save with Save.
 | CARD-12 | open | Save | closed | toast "Saved" |
 | CARD-13 | open | Save fails | open | error in words, nothing lost |
 | CARD-14 | open | Close | closed | unsaved tags and about are dropped |
-| CARD-15 | other people | my settings | changed | knock refused, gender hidden, aura glows |
+| CARD-15 | other people | my settings | changed | knock refused, gender and halo hidden |
 
 ```mermaid
 stateDiagram-v2
     [*] --> closed
     closed --> open: pill
-    open --> saving: aura / knocks / gender
+    open --> saving: knocks / gender
     saving --> open: 200 / error
     open --> uploading: change photo
     uploading --> open: 201 / error

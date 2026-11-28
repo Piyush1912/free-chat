@@ -4,11 +4,11 @@
 // removes them from every pane.
 
 import { sendBlock } from '../ui/blocks.js';
-import { dialog } from '../ui/controls.js';
+import { chipGroup, dialog } from '../ui/controls.js';
 import { $, h, icon, toast, whenIdle } from '../core/dom.js';
 import { forgetMentionNames } from '../ui/mentions.js';
 import { banUser, kickUser, muteUser } from '../desk/moderation.js';
-import { flag, pictureStyle, staffBadge, staffRole, whoName } from '../ui/person.js';
+import { flag, haloOf, pictureStyle, staffBadge, staffRole, whoName } from '../ui/person.js';
 import { renderSide } from '../core/redraw.js';
 import { openReport } from '../ui/report.js';
 import { isStaff, onlineByArrival, state } from '../core/state.js';
@@ -39,15 +39,50 @@ const peopleQueue = new Set();
 let peopleStrip = null;
 let queueTask = false;
 
+// peopleView narrows the pane to one gender and orders it by arrival or
+// by name. It lasts for the tab: a new visit starts with everyone.
+let peopleView = Object.freeze({ gender: 'all', order: 'arrival' });
+
+// isListed: card passes the gender chip. A hidden gender has no value, so
+// those people show only under Everyone and are never guessed at.
+const isListed = (card, view) => view.gender === 'all' || card.gender === view.gender;
+
+const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+
+// listedPeople is the pane's list: everyone here, narrowed and ordered by view.
+export function listedPeople(cards, view) {
+  const listed = cards.filter((card) => isListed(card, view));
+  return view.order === 'name' ? listed.sort(byName) : listed;
+}
+
+function setPeopleView(next) {
+  peopleView = Object.freeze({ ...peopleView, ...next });
+  renderSide();
+}
+
+function peopleControls() {
+  return h('div', { class: 'people-controls' },
+    chipGroup(t('showPeople'), { all: t('everyone'), male: t('men'), female: t('women') }, peopleView.gender,
+      (gender) => setPeopleView({ gender })),
+    chipGroup(t('orderPeople'), { arrival: t('longestHere'), name: t('aToZ') }, peopleView.order,
+      (order) => setPeopleView({ order })));
+}
+
 export function peoplePane() {
   const wrap = h('div', { class: 'people' });
-  const people = onlineByArrival();
+  const everyone = onlineByArrival();
   peopleCards.clear();
   peopleQueue.clear();
   peopleStale = false;
-  if (!people.length) {
-    peopleStrip = null;
+  peopleStrip = null;
+  if (!everyone.length) {
     wrap.append(h('div', { class: 'empty' }, t('nobody')));
+    return wrap;
+  }
+  wrap.append(peopleControls());
+  const people = listedPeople(everyone, peopleView);
+  if (!people.length) {
+    wrap.append(h('div', { class: 'empty' }, t('nobodyMatches')));
     return wrap;
   }
   for (const card of people) peopleQueue.add(card.id);
@@ -110,9 +145,9 @@ export function markPeopleStale() {
 export const hasStalePeople = () => peopleStale && isPeopleShowing();
 
 // refreshPerson brings one person's card in line with state: a join adds
-// it (people are listed by arrival, so at the end), a leave removes it, any
-// other change redraws just that card. While the pane is hidden it only
-// marks the pane for one rebuild when it is shown again.
+// it in its place, a leave (or a change that no longer passes the gender
+// chip) removes it, any other change redraws just that card. While the
+// pane is hidden it only marks the pane for one rebuild when it shows.
 export function refreshPerson(id) {
   if (!isPeopleShowing()) {
     peopleStale = true;
@@ -120,26 +155,75 @@ export function refreshPerson(id) {
   }
   const strip = $('#side .strip');
   const card = state.online.get(id);
+  const shown = !!card && isListed(card, peopleView);
   const old = peopleCards.get(id);
   const listed = !!old || peopleQueue.has(id);
-  if (!strip || (!card && listed && peopleCards.size + peopleQueue.size === 1)) {
-    renderSide(); // first person in, or last one out: the pane changes shape
-    return;
-  }
-  if (!card) {
+  if (!shown) {
+    if (!listed) return;
+    if (peopleCards.size + peopleQueue.size === 1) {
+      renderSide(); // the last one out: the pane changes shape
+      return;
+    }
     old?.remove();
     peopleCards.delete(id);
     peopleQueue.delete(id);
     return;
   }
-  if (!old && peopleQueue.size) {
-    peopleQueue.add(id); // still queued, or a join that lines up behind the queue
+  if (!strip) {
+    renderSide(); // the first one in: the pane changes shape
+    return;
+  }
+  if (old) {
+    const el = personCard(card);
+    peopleCards.set(id, el);
+    old.replaceWith(el);
+    return;
+  }
+  if (peopleQueue.has(id)) return; // built from state when its turn comes
+  if (peopleQueue.size && !isBeforeLastBuilt(strip, card)) {
+    queueInOrder(id);
     return;
   }
   const el = personCard(card);
   peopleCards.set(id, el);
-  if (old) old.replaceWith(el);
-  else strip.append(el);
+  if (peopleView.order === 'name') insertByName(strip, el, card);
+  else strip.append(el); // listed by arrival, so a join goes at the end
+}
+
+// cardAt is the person shown by a card element in the strip.
+const cardAt = (el) => el && state.online.get(Number(el.dataset.person));
+
+// isBeforeLastBuilt: in an A-Z pane, card sorts before the last card on
+// screen, so it belongs among the built cards rather than in the queue.
+function isBeforeLastBuilt(strip, card) {
+  if (peopleView.order !== 'name') return false;
+  const last = cardAt(strip.lastElementChild);
+  return !last || byName(card, last) < 0;
+}
+
+// queueInOrder lines a join up behind the queue in the pane's order.
+function queueInOrder(id) {
+  peopleQueue.add(id);
+  if (peopleView.order !== 'name') return;
+  const sorted = [...peopleQueue].map((qid) => state.online.get(qid)).filter(Boolean).sort(byName);
+  peopleQueue.clear();
+  for (const card of sorted) peopleQueue.add(card.id);
+}
+
+// insertByName puts el before the first card whose name sorts after
+// card's. The strip is already in A-Z order, so a binary search finds the
+// place without reading every card in a big room.
+function insertByName(strip, el, card) {
+  const cards = strip.children;
+  let lo = 0;
+  let hi = cards.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    const other = cardAt(cards[mid]);
+    if (!other || byName(other, card) <= 0) lo = mid + 1;
+    else hi = mid;
+  }
+  strip.insertBefore(el, cards[lo] || null);
 }
 
 // startHerePills ticks the "here 5m" pills once a minute, in place.
@@ -188,7 +272,7 @@ function personCard(card) {
   const c = state.convos.get(card.id);
   const promised = isPromised(card.id);
   const role = staffRole(card);
-  return h('div', { class: 'pcard', 'data-aura': card.aura || null },
+  return h('div', { class: 'pcard', 'data-person': card.id, 'data-halo': haloOf(card) },
     h('button', {
       type: 'button', class: 'photo', 'aria-label': role ? `${card.name}, ${STAFF_ROLES[role]}` : card.name, 'data-key': `card-${card.id}`, onclick: () => openPerson(card.id),
       style: { ...cardPicture(card, c), border: 'none', width: '100%', cursor: 'pointer' },
@@ -223,7 +307,7 @@ export function openPerson(id, fallbackName) {
       h('button', { class: 'btn sm danger', type: 'button', onclick: closing(() => banUser(card, { ip: true, reason: 'from card' })) }, t('banIP'))));
 
   const d = dialog(h('div', { class: 'dlg' },
-    h('div', { class: 'sheet-photo', 'data-aura': card.aura || null, style: cardPicture(card, c) }),
+    h('div', { class: 'sheet-photo', 'data-halo': haloOf(card), style: cardPicture(card, c) }),
     c?.peer.photo_url && c.peer.photo_id
       ? h('button', { class: 'btn sm ghost sheet-report', type: 'button', 'data-key': `report-photo-${id}`, onclick: closing(() => openReport('media', c.peer.photo_id)) }, icon('flag', 14), t('reportPhoto'))
       : null,

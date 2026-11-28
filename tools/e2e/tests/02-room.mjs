@@ -293,4 +293,44 @@ export default [
     await deliverFrame(a.page, { type: 'error', code: 'INVALID', error: 'your message contains words that are not allowed' });
     await toastSeen(a.page, 'your message contains words that are not allowed');
   }),
+
+  test('people: halo by gender, Men and Women chips, A-Z order', [
+    'PEOPLE-13', 'PEOPLE-14', 'PEOPLE-15', 'PEOPLE-16', 'CARD-2',
+  ], async (t) => {
+    const a = await t.person({ label: 'Una' });
+    const man = await t.person({ label: 'Max', card: { gender: 'male' } });
+    const woman = await t.person({ label: 'Wil', card: { gender: 'female' } });
+    const pcard = (p) => `.pcard[data-person="${p.user.id}"]`;
+    const chip = (group, label) => a.page.locator(`.people-controls .chips[aria-label="${group}"] .chip`, { hasText: new RegExp(`^${label}$`) });
+    await cardOf(a.page, man.user.id);
+    await cardOf(a.page, woman.user.id);
+    t.step('the halo follows gender');
+    await seen(a.page, `${pcard(man)}[data-halo="blue"]`);
+    await seen(a.page, `${pcard(woman)}[data-halo="pink"]`);
+    t.step('Men and Women narrow the list');
+    await chip('Show', 'Men').click();
+    await seen(a.page, pcard(man));
+    await unseen(a.page, pcard(woman));
+    await chip('Show', 'Women').click();
+    await seen(a.page, pcard(woman));
+    await unseen(a.page, pcard(man));
+    t.step('a hidden gender leaves Women, shows under Everyone without a halo');
+    await woman.api('PATCH', '/me', { hide_gender: true });
+    await unseen(a.page, pcard(woman));
+    await chip('Show', 'Everyone').click();
+    await seen(a.page, pcard(woman));
+    await until(async () => (await a.page.locator(pcard(woman)).getAttribute('data-halo')) === null, 'the halo to go with the gender');
+    t.step('A-Z orders by name, and a join takes its place');
+    await chip('Order', 'A-Z').click();
+    const late = await t.person({ label: 'Mid' });
+    await seen(a.page, pcard(late));
+    const ours = [man, woman, late];
+    const order = async () => (await a.page.locator('.pcard').evaluateAll((els) => els.map((el) => el.dataset.person)))
+      .filter((id) => ours.some((p) => String(p.user.id) === id));
+    const want = [...ours].sort((x, y) => x.name.localeCompare(y.name, undefined, { sensitivity: 'base' })).map((p) => String(p.user.id));
+    await until(async () => (await order()).join() === want.join(), 'the cards to be in A-Z order');
+    t.step('Longest here goes back to arrival');
+    await chip('Order', 'Longest here').click();
+    await until(async () => (await order()).join() === ours.map((p) => String(p.user.id)).join(), 'the cards to be in arrival order');
+  }),
 ];

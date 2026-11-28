@@ -1,4 +1,4 @@
-// Your own card: settings that save at once (aura, who can knock, hide my
+// Your own card: settings that save at once (who can knock, hide my
 // gender) and what others then see; tags, about and location saved with
 // Save; a member's photo; and the sounds sheet.
 
@@ -20,21 +20,21 @@ const hideGender = (page) => page.locator(`${card} .switch-row`, { hasText: 'Hid
 
 export default [
   test('card: settings save at once, and others see them', [
-    'CARD-1', 'CARD-2', 'CARD-3', 'CARD-4', 'CARD-5', 'CARD-15', 'PEOPLE-5', 'CHATS-3', 'CARD-14',
+    'CARD-1', 'CARD-3', 'CARD-4', 'CARD-5', 'CARD-15', 'PEOPLE-5', 'CHATS-3', 'CARD-14',
   ], async (t) => {
     const a = await t.person({ label: 'Gwen' });
     const b = await t.person({ label: 'Hank' });
     await openCard(a.page);
-    t.step('aura');
-    await chip(a.page, 'Aura', 'Rose').click();
-    await toastSeen(a.page, 'Saved');
-    await seen(a.page, `${card} .sheet-photo[data-aura="rose"]`);
     await cardOf(b.page, a.user.id);
-    await seen(b.page, `.pcard[data-aura="rose"]:has([data-key="knock-${a.user.id}"])`);
-    t.step('hide my gender');
+    t.step('hide my gender, and the halo goes with it');
+    await seen(a.page, `${card} .sheet-photo[data-halo="pink"]`);
+    await seen(b.page, `.pcard[data-halo="pink"]:has([data-key="knock-${a.user.id}"])`);
     await seen(b.page, `.pcard:has([data-key="knock-${a.user.id}"]) .sub`, { text: 'Woman' });
     await hideGender(a.page).check();
+    await toastSeen(a.page, 'Saved');
     await until(async () => !(await b.page.locator(`.pcard:has([data-key="knock-${a.user.id}"]) .sub`).innerText()).includes('Woman'), 'the gender to leave their card');
+    await seen(b.page, `.pcard:not([data-halo]):has([data-key="knock-${a.user.id}"])`);
+    assert(await a.page.locator(`${card} .sheet-photo`).getAttribute('data-halo') === '', 'my preview kept a halo strangers no longer see');
     t.step('who can knock');
     await chip(a.page, 'Who can knock', 'Nobody for now').click();
     await toastSeen(a.page, 'Saved');
@@ -46,7 +46,6 @@ export default [
     await a.page.locator(`${card} button`, { hasText: 'Close' }).click();
     await unseen(a.page, 'dialog[open]');
     await openCard(a.page);
-    assert(await pressed(a.page, 'Aura') === 'Rose', 'the aura did not stick');
     assert(await pressed(a.page, 'Who can knock') === 'Nobody for now', 'who can knock did not stick');
     assert(await hideGender(a.page).isChecked(), 'hide my gender did not stick');
     assert(await a.page.inputValue(`${card} input[placeholder^="One line"]`) === '', 'an unsaved about was kept');
@@ -82,14 +81,10 @@ export default [
     await openCard(a.page);
     await a.page.route('**/me', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"internal server error"}' }));
     const failed = `${card} .error-text`;
-    t.step('aura');
-    await chip(a.page, 'Aura', 'Sea').click();
-    await seen(a.page, failed, { text: 'Not saved. Something went wrong on our side' });
-    await seen(a.page, failed, { text: 'Your old choice is back.' });
-    assert(await pressed(a.page, 'Aura') === 'None', 'the sheet shows an aura that was not saved');
-    assert(await a.page.locator(`${card} .sheet-photo`).getAttribute('data-aura') === '', 'the preview kept a glow that was not saved');
     t.step('who can knock');
     await chip(a.page, 'Who can knock', 'Members only').click();
+    await seen(a.page, failed, { text: 'Not saved. Something went wrong on our side' });
+    await seen(a.page, failed, { text: 'Your old choice is back.' });
     await until(async () => (await pressed(a.page, 'Who can knock')) === 'Anyone', 'who can knock to go back to Anyone');
     t.step('hide my gender');
     await hideGender(a.page).click();

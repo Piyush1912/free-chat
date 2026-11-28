@@ -1,16 +1,16 @@
 // Drift: your own card. The pill in the top bar that shows it, and the
-// sheet that edits it: tags, about, photo, aura and privacy settings.
+// sheet that edits it: tags, about, photo and privacy settings.
 
 import { api } from '../core/api.js';
 import { blockedList } from './blocks.js';
 import { chipGroup, closeButton, dialog, labelledSwitch, pickChip, tagEditor } from './controls.js';
 import { $, h, toast } from '../core/dom.js';
 import { filePicker } from '../media/media.js';
-import { avatar, pictureStyle } from './person.js';
+import { avatar, haloOf, pictureStyle } from './person.js';
 import { rememberProfile } from '../session/profile.js';
 import { renderSignedIn } from '../core/redraw.js';
 import { photos, state } from '../core/state.js';
-import { AURAS, KNOCKS, asSentence, t } from '../core/words.js';
+import { KNOCKS, asSentence, t } from '../core/words.js';
 
 export function mePill() {
   return h('button', { class: 'me-pill', type: 'button', onclick: openEditCard, title: t('editCard') },
@@ -19,7 +19,7 @@ export function mePill() {
 }
 
 // savedSettings are the settings the server holds for me.
-const savedSettings = (me) => ({ aura: me.aura || '', knocks_from: me.knocks_from || 'anyone', hide_gender: !!me.hide_gender });
+const savedSettings = (me) => ({ knocks_from: me.knocks_from || 'anyone', hide_gender: !!me.hide_gender });
 
 function openEditCard() {
   const me = state.me;
@@ -36,16 +36,15 @@ function openEditCard() {
       () => { err.textContent = t('photoFailed'); });
   }, (msg) => { err.textContent = msg; });
   const saved = savedSettings(me);
-  const showAura = (aura) => { preview.dataset.aura = aura; };
-  const auraLabels = Object.fromEntries(Object.entries(AURAS).map(([key, label]) => [key, [h('i', { class: 'swatch', 'data-aura': key || null }), label]]));
-  const auraChips = chipGroup(t('aura'), auraLabels, saved.aura, (v) => { showAura(v); saveSetting('aura', v); });
+  // The preview wears the halo strangers see: none while my gender is hidden.
+  const showHalo = (hidden) => { preview.dataset.halo = (!hidden && haloOf(me)) || ''; };
+  showHalo(saved.hide_gender);
   const knockChips = chipGroup(t('knocksFrom'), KNOCKS, saved.knocks_from, (v) => saveSetting('knocks_from', v));
   const genderBox = h('input', { type: 'checkbox', role: 'switch', class: 'switch', checked: saved.hide_gender, onchange: (e) => saveSetting('hide_gender', e.target.checked) });
   // showSetting puts a control back to a value, when a save of it failed.
   const showSetting = {
-    aura: (v) => { pickChip(auraChips, v); showAura(v); },
     knocks_from: (v) => pickChip(knockChips, v),
-    hide_gender: (v) => { genderBox.checked = v; },
+    hide_gender: (v) => { genderBox.checked = v; showHalo(v); },
   };
   // Settings save as they change, like any toggle: a glow that previews but
   // is lost when the sheet closes without Save reads as a broken setting.
@@ -55,6 +54,7 @@ function openEditCard() {
     err.textContent = '';
     try {
       state.me = await api('PATCH', '/me', { [key]: value });
+      showHalo(state.me.hide_gender);
       toast(t('saved'), false, 'setting');
       $('.me-pill')?.replaceWith(mePill());
     } catch (ex) {
@@ -84,7 +84,6 @@ function openEditCard() {
         h('label', { class: 'btn sm', for: 'edit-photo' }, t('changePhoto')), photoIn,
         h('button', { class: 'btn sm ghost', type: 'button', onclick: () => { photoId = null; Object.assign(preview.style, pictureStyle({ name: me.name, gender: me.gender })); } }, t('removePhoto')))
       : h('p', { class: 'fine' }, 'Guests wear the face drawn from their name. Create an account to add your own photo.'),
-    h('div', { class: 'field' }, h('span', {}, t('aura')), auraChips, h('small', { class: 'fine' }, t('auraHelp'))),
     h('div', { class: 'field' }, h('span', {}, t('knocksFrom')), knockChips),
     labelledSwitch(t('hideGender'), t('hideGenderHelp'), genderBox),
     blockedList(),

@@ -3,10 +3,10 @@
 // redraws the feed so groups stay right.
 
 import { $, h, icon, isNearBottom } from '../core/dom.js';
-import { FEATURES, messageAura } from '../core/features.js';
+import { FEATURES } from '../core/features.js';
 import { isAtMe, richText } from '../ui/mentions.js';
 import { removeMessage } from '../desk/moderation.js';
-import { avatar, whoName } from '../ui/person.js';
+import { avatar, messageHalo, whoName } from '../ui/person.js';
 import { openPhotoReport, openReport } from '../ui/report.js';
 import { shot } from '../media/shots.js';
 import { FEED_KEEP, isStaff, state } from '../core/state.js';
@@ -29,7 +29,7 @@ function feedLine(ev, prev, atMe = isAtMe(ev)) {
   if (isStaff()) acts.append(h('button', { class: 'icon-btn bare', type: 'button', title: t('remove'), 'aria-label': t('remove'), onclick: () => removeMessage(ev.id) }, icon('trash', 16)));
 
   const marks = `${mine && FEATURES.myLines ? ' mine' : ''}${atMe && FEATURES.mentionLines ? ' at-me' : ''}`;
-  return h('div', { class: `line${cont ? ' cont' : ''}${marks}`, 'data-id': ev.id, 'data-aura': messageAura(person) },
+  return h('div', { class: `line${cont ? ' cont' : ''}${marks}`, 'data-id': ev.id, 'data-halo': messageHalo(person) },
     cont ? h('span', { class: 'avatar-gap', title: clock(ev.ts) }) : avatar(person, 32),
     h('div', { class: 'body' },
       cont ? null : h('span', { class: 'meta' },

@@ -4,6 +4,7 @@
 
 import { h, icon } from '../core/dom.js';
 import { redrawChatsSoon, refreshPerson } from '../core/redraw.js';
+import { FEATURES } from '../core/features.js';
 import { photos, state } from '../core/state.js';
 import { GENDERS, STAFF_ROLES } from '../core/words.js';
 
@@ -17,6 +18,15 @@ function faceURL(person) {
   const gender = Object.hasOwn(GENDERS, person.gender ?? '') ? person.gender : 'unset';
   return `/avatar/v3/${gender}/${encodeURIComponent(key || 'stranger')}`;
 }
+
+// The halo is a gender's colour round the face: blue for men, pink for
+// women. It follows the gender this viewer may see, so a hidden gender,
+// or one without a colour of its own, shows none.
+const HALOS = Object.freeze({ male: 'blue', female: 'pink' });
+export const haloOf = (person) => (Object.hasOwn(HALOS, person?.gender ?? '') ? HALOS[person.gender] : null);
+
+// messageHalo is the halo a message shows: the sender's, while the flag is on.
+export const messageHalo = (person) => (FEATURES.messageHalos && haloOf(person)) || null;
 
 // pictureStyle shows the best image the viewer may see: a member's photo
 // once a door has opened (or their own), otherwise the masked face.
@@ -42,9 +52,9 @@ export function avatar(person, size = 32) {
   return h('span', {
     class: 'avatar',
     'aria-hidden': 'true',
-    'data-aura': person.aura || null,
-    // The aura is part of the key: a moved node must not keep an old glow.
-    'data-picture': `${size} ${person.aura || ''} ${style.backgroundImage}`,
+    'data-halo': haloOf(person),
+    // The halo is part of the key: a moved node must not keep an old glow.
+    'data-picture': `${size} ${haloOf(person) || ''} ${style.backgroundImage}`,
     style: { width: `${size}px`, height: `${size}px`, ...style },
   });
 }

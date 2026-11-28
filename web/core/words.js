@@ -1,5 +1,5 @@
 // Drift: the interface's words, looked up with t(), and the labels for the
-// values the server sends (genders, auras, knock settings, report reasons).
+// values the server sends (genders, knock settings, report reasons).
 // Kept apart so the copy reads as one voice and is reviewed in one place.
 
 const WORDS = {
@@ -24,6 +24,9 @@ const WORDS = {
   knock: 'Knock', open: 'Open chat', leave: 'Leave', you: 'you',
   noKnocks: 'Not taking knocks', membersKnock: 'Takes knocks from members',
   nobody: 'Nobody matches right now. People drift in all night, check back in a minute.',
+  nobodyMatches: 'Nobody here matches. Try Everyone.',
+  showPeople: 'Show', everyone: 'Everyone', men: 'Men', women: 'Women',
+  orderPeople: 'Order', longestHere: 'Longest here', aToZ: 'A-Z',
   noChats: 'No chats yet. Knock on someone in Here now to start one.',
   pickChat: 'Pick a chat on the left.',
   knockTitle: 'Knock on {name}',
@@ -121,7 +124,6 @@ const WORDS = {
   letterIn: 'A letter from {name} arrived', letters: 'Letters', noLetters: 'No letters yet.',
   opener: 'Need an opener?',
   plain: 'Keep it plain', glowOn: 'Bring back the glow',
-  aura: 'Aura', auraHelp: 'A soft glow around your face. Anyone can pick any colour.',
   knocksFrom: 'Who can knock', hideGender: 'Hide my gender from strangers',
   hideGenderHelp: 'People see it once you are talking.',
   seoTitle: 'Free chat with strangers',
@@ -129,7 +131,6 @@ const WORDS = {
 };
 
 export const GENDERS = { female: 'Woman', male: 'Man', 'non-binary': 'Non-binary', femboy: 'Femboy', couple: 'Couple', other: 'Other' };
-export const AURAS = { '': 'None', ember: 'Ember', rose: 'Rose', lantern: 'Lantern', peach: 'Peach', dusk: 'Dusk', sea: 'Sea' };
 export const KNOCKS = { anyone: 'Anyone', members: 'Members only', nobody: 'Nobody for now' };
 export const REASONS = { spam: 'Spam', harassment: 'Harassment', nudity: 'Nudity', violence: 'Violence', hate: 'Hate', underage: 'Under 18', scam: 'Scam', other: 'Other' };
 

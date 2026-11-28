@@ -50,8 +50,6 @@
   --ember: #E8604C;
   --rose: #C76B7E;
   --peach: #F4A988;
-  --dusk: #9C7BD8;
-  --sea: #6FBFAE;
   --radius: 14px;
   --display: 'Bricolage Grotesque', system-ui, sans-serif;
   --body: 'Instrument Sans', system-ui, sans-serif;
@@ -219,27 +217,27 @@ textarea.input { height: auto; padding: 12px 14px; resize: none; line-height: 1.
 .feed::before { content: ""; margin-top: auto; }
 /* contain: a new line cannot change the layout of the lines around it, so
    the browser lays out less in a busy room (phone CPU busy 56% -> 48%).
-   Not paint: an aura glow spills outside the line and must not be cut. */
+   Not paint: a halo glow spills outside the line and must not be cut. */
 .line { display: flex; gap: 12px; position: relative; border-radius: 12px; contain: layout style; }
 .line.cont { margin-top: -10px; }
 .avatar-gap { width: 32px; flex: none; }
-/* Each person's lines carry their aura: a rule down the left, a faint wash
+/* Each person's lines carry their halo: a rule down the left, a faint wash
    and the name in the same hue, so a voice is followed by colour. Text stays
-   cream for contrast. People without an aura stay neutral. */
-.line[data-aura] {
+   cream for contrast. People without a halo stay neutral. */
+.line[data-halo] {
   margin: 0 -10px; padding: 6px 10px;
-  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--aura) 80%, transparent);
-  background: color-mix(in srgb, var(--aura) 7%, transparent);
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--halo) 80%, transparent);
+  background: color-mix(in srgb, var(--halo) 7%, transparent);
 }
-.line[data-aura] .who-name:not([data-gender]):not([data-role]) { color: var(--aura); }
+.line[data-halo] .who-name:not([data-gender]):not([data-role]) { color: var(--halo); }
 /* My own lines use the amber of my private-chat bubbles, so my voice is
-   found at a glance in a busy room whatever my aura. The "(you)" tag on the
+   found at a glance in a busy room whatever my halo. The "(you)" tag on the
    name carries the same meaning without colour. */
 .line.mine {
   margin: 0 -10px; padding: 6px 10px; background: var(--amber-soft);
   box-shadow: inset 3px 0 0 var(--amber);
 }
-/* A line aimed at me must stand out from every aura, warm and cool alike,
+/* A line aimed at me must stand out from every halo, warm and cool alike,
    so it uses no hue at all: a lighter, raised band with a cream edge. The
    sender keeps their colour on the name and the face. */
 .line.at-me {
@@ -252,12 +250,12 @@ textarea.input { height: auto; padding: 12px 14px; resize: none; line-height: 1.
    lines (feed gap 14px, 2px padding each side of the seam). The ring of a
    line aimed at me would draw a seam, so a run drops it. */
 .line.mine + .line.mine.cont,
-.line[data-aura]:not(.mine, .at-me) + .line[data-aura]:not(.mine, .at-me).cont,
+.line[data-halo]:not(.mine, .at-me) + .line[data-halo]:not(.mine, .at-me).cont,
 .line.at-me + .line.at-me.cont {
   margin-top: -14px; padding-top: 2px; border-top-left-radius: 0; border-top-right-radius: 0;
 }
 .line.mine:has(+ .line.mine.cont),
-.line[data-aura]:not(.mine, .at-me):has(+ .line[data-aura]:not(.mine, .at-me).cont),
+.line[data-halo]:not(.mine, .at-me):has(+ .line[data-halo]:not(.mine, .at-me).cont),
 .line.at-me:has(+ .line.at-me.cont) {
   padding-bottom: 2px; border-bottom-left-radius: 0; border-bottom-right-radius: 0;
 }
@@ -302,6 +300,8 @@ textarea.input { height: auto; padding: 12px 14px; resize: none; line-height: 1.
 
 /* ---------- Here now ---------- */
 .people { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 24px 24px; display: flex; flex-direction: column; gap: 22px; }
+.people-controls { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.people-controls .chip { height: 30px; padding: 0 12px; font-size: 13px; }
 .strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: 14px; }
 .pcard {
   display: flex; flex-direction: column; border-radius: var(--radius); overflow: hidden; background: var(--card);
@@ -369,10 +369,10 @@ textarea.input { height: auto; padding: 12px 14px; resize: none; line-height: 1.
 .msg.mine .bubble { max-width: 100%; border-radius: 20px 6px 6px 20px; background: var(--amber-soft); }
 .msg.mine.first .bubble { border-top-right-radius: 20px; }
 .msg.mine.last .bubble { border-bottom-right-radius: 20px; }
-/* Private bubbles take the sender's aura as a tint mixed into the dark
+/* Private bubbles take the sender's halo as a tint mixed into the dark
    card: identity at a glance, cream text still readable on top. */
-.msg[data-aura] .bubble:not(.media-only) { background: color-mix(in srgb, var(--aura) 24%, var(--card)); }
-.msg.mine[data-aura] .bubble:not(.media-only) { background: color-mix(in srgb, var(--aura) 32%, var(--card)); }
+.msg[data-halo] .bubble:not(.media-only) { background: color-mix(in srgb, var(--halo) 24%, var(--card)); }
+.msg.mine[data-halo] .bubble:not(.media-only) { background: color-mix(in srgb, var(--halo) 32%, var(--card)); }
 .bubble.media-only { padding: 4px; background: transparent; }
 .bubble .shot { max-width: 220px; margin: 0; }
 .msg-act { width: 32px; height: 32px; color: var(--muted); }
@@ -604,13 +604,11 @@ dialog.tall { height: min(640px, calc(100vh - 32px)); }
   .composer .icon-btn:not(.send) { width: 40px; }
   .msg { max-width: 88%; }
 }
-/* ---------- Aura: a glow people choose for their face ---------- */
-[data-aura="ember"] { --aura: var(--ember); }
-[data-aura="rose"] { --aura: var(--rose); }
-[data-aura="lantern"] { --aura: var(--amber); }
-[data-aura="peach"] { --aura: var(--peach); }
-[data-aura="dusk"] { --aura: var(--dusk); }
-[data-aura="sea"] { --aura: var(--sea); }
+/* ---------- Halo: a gender's colour round the face ---------- */
+/* Blue for men, pink for women, from the name colours, so a face and its
+   name agree. A hidden gender, or one without its own colour, has none. */
+[data-halo="blue"] { --halo: var(--g-male); }
+[data-halo="pink"] { --halo: var(--g-female); }
 /* A ring, a near glow and a far halo, breathing slowly: easy to see on the
    dark room, still soft enough to read as warmth rather than a badge.
    The ring is a still shadow on the face. The glow lives on ::after with a
@@ -618,31 +616,29 @@ dialog.tall { height: min(640px, calc(100vh - 32px)); }
    runs without repainting; animating box-shadow itself repainted every
    glowing face in the room on every frame. The face shows no content of
    its own, so it can stop clipping to let the glow out. */
-.avatar[data-aura]:not([data-aura=""]) {
+.avatar[data-halo]:not([data-halo=""]) {
   position: relative; overflow: visible;
-  box-shadow: 0 0 0 3px var(--aura);
+  box-shadow: 0 0 0 3px var(--halo);
 }
-.avatar[data-aura]:not([data-aura=""])::after {
+.avatar[data-halo]:not([data-halo=""])::after {
   content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
-  box-shadow: 0 0 12px 3px color-mix(in srgb, var(--aura) 75%, transparent), 0 0 32px 9px color-mix(in srgb, var(--aura) 40%, transparent);
+  box-shadow: 0 0 12px 3px color-mix(in srgb, var(--halo) 75%, transparent), 0 0 32px 9px color-mix(in srgb, var(--halo) 40%, transparent);
   opacity: 0.8;
   animation: breathe 4s ease-in-out infinite;
 }
 /* A room line is a passing mention, not the person: its face keeps a still
    glow. A busy room adds lines many times a second, and each breathing
    face on a new line cost the compositor about 19 ms on a phone. */
-.line .avatar[data-aura]::after { animation: none; }
+.line .avatar[data-halo]::after { animation: none; }
 @keyframes breathe {
   0%, 100% { opacity: 0.65; transform: scale(0.94); }
   50% { opacity: 1; transform: scale(1.06); }
 }
-.pcard[data-aura] { border: 2px solid var(--aura); box-shadow: 0 0 22px 2px color-mix(in srgb, var(--aura) 50%, transparent); }
-.pcard[data-aura] .photo { box-shadow: inset 0 0 0 2px var(--aura), inset 0 0 40px color-mix(in srgb, var(--aura) 55%, transparent); }
-.sheet-photo[data-aura]:not([data-aura=""]) {
-  box-shadow: 0 0 0 3px var(--aura), 0 0 36px 6px color-mix(in srgb, var(--aura) 50%, transparent);
+.pcard[data-halo] { border: 2px solid var(--halo); box-shadow: 0 0 22px 2px color-mix(in srgb, var(--halo) 50%, transparent); }
+.pcard[data-halo] .photo { box-shadow: inset 0 0 0 2px var(--halo), inset 0 0 40px color-mix(in srgb, var(--halo) 55%, transparent); }
+.sheet-photo[data-halo]:not([data-halo=""]) {
+  box-shadow: 0 0 0 3px var(--halo), 0 0 36px 6px color-mix(in srgb, var(--halo) 50%, transparent);
 }
-.chip .swatch { margin-right: 6px; }
-.swatch { width: 14px; height: 14px; border-radius: 50%; display: inline-block; background: var(--aura, transparent); border: 1px solid var(--line-2); }
 .field .fine { margin: 4px 0 0; }
 
 /* ---------- Room images arrive blurred until tapped ---------- */
