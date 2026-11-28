@@ -2,7 +2,7 @@ package message
 
 import (
 	"context"
-	"log"
+	"log/slog"
 	"time"
 )
 
@@ -50,7 +50,7 @@ func (w *Writer) Enqueue(m Message) bool {
 	case w.in <- m:
 		return true
 	default:
-		log.Printf("message writer: queue full, dropped message %d", m.ID)
+		slog.Warn("message writer queue full, message dropped", "message", m.ID)
 		return false
 	}
 }
@@ -126,13 +126,13 @@ func (w *Writer) write(batch []Message) {
 	if err == nil {
 		return
 	}
-	log.Printf("message writer: batch of %d failed, retrying one by one: %v", len(batch), err)
+	slog.Warn("message batch failed, retrying one by one", "size", len(batch), "err", err)
 	// One bad row (say, its sender was purged) must not lose the others.
 	// Each retry gets its own deadline: if the batch timed out, reusing its
 	// context would fail every retry at once.
 	for _, m := range batch {
 		if err := w.insert([]Message{m}); err != nil {
-			log.Printf("message writer: dropped message %d: %v", m.ID, err)
+			slog.Error("message dropped", "message", m.ID, "err", err)
 		}
 	}
 }

@@ -5,10 +5,10 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
-	"log"
 	"log/slog"
 	"net/http"
 	"net/http/pprof"
+	"os"
 	"os/signal"
 	"syscall"
 	"time"
@@ -42,7 +42,8 @@ import (
 
 func main() {
 	if err := run(); err != nil {
-		log.Fatal(err)
+		slog.Error("server failed", "err", err)
+		os.Exit(1)
 	}
 }
 
@@ -210,7 +211,7 @@ func run() error {
 
 	serveErr := make(chan error, 1)
 	go func() {
-		log.Printf("server running on %s", server.Addr)
+		slog.Info("server running", "addr", server.Addr)
 		serveErr <- server.ListenAndServe()
 	}()
 
@@ -218,7 +219,7 @@ func run() error {
 	case err := <-serveErr:
 		return err
 	case <-ctx.Done():
-		log.Println("shutting down...")
+		slog.Info("shutting down")
 	}
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -226,7 +227,7 @@ func run() error {
 	if err := server.Shutdown(shutdownCtx); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
-	log.Println("server stopped")
+	slog.Info("server stopped")
 	return nil
 }
 
@@ -307,7 +308,7 @@ func auditImageOpen(store *moderation.MySQLRepository) media.AuditFunc {
 
 func openGeo(path string) (geo.Locator, func(), error) {
 	if path == "" {
-		log.Println("geo: GEOIP_DB_PATH not set, country flags disabled")
+		slog.Info("country flags off: GEOIP_DB_PATH not set")
 		return geo.None{}, func() {}, nil
 	}
 	db, err := geo.Open(path)

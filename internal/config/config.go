@@ -3,15 +3,16 @@ package config
 import (
 	"errors"
 	"fmt"
-	"github.com/v3danth/free-chat/internal/avatar"
-	"github.com/v3danth/free-chat/internal/database"
-	"log"
+	"log/slog"
 	"net"
 	"net/url"
 	"os"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/v3danth/free-chat/internal/avatar"
+	"github.com/v3danth/free-chat/internal/database"
 
 	"github.com/joho/godotenv"
 )
@@ -128,7 +129,7 @@ type Config struct {
 // configuration or not at all.
 func Load() (Config, error) {
 	if err := godotenv.Load(); err != nil {
-		log.Println("config: .env file not found, using process environment")
+		slog.Info(".env not found, using the process environment")
 	}
 
 	e := &env{}

@@ -3,7 +3,7 @@ package websocket
 import (
 	"encoding/json"
 	"errors"
-	"log"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -422,7 +422,7 @@ func errorFrame(err error) []byte {
 	if e, ok := apperr.As(err); ok {
 		return encode(errorEvent{Type: "error", Error: e.Msg, Code: codeByKind[e.Kind]})
 	}
-	log.Printf("websocket: internal error: %v", err)
+	slog.Error("websocket internal error", "err", err)
 	return encode(errorEvent{Type: "error", Error: "internal server error", Code: "INTERNAL"})
 }
 

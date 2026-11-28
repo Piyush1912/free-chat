@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"fmt"
-	"log"
 	"log/slog"
 	"runtime"
 	"strings"
@@ -362,6 +361,6 @@ func (s *Service) DeleteFiles(key string) { s.deleteFiles(key) }
 
 func (s *Service) deleteFiles(key string) {
 	if err := s.storage.DeleteAll(key); err != nil {
-		log.Printf("media: delete files for %s: %v", key, err)
+		slog.Error("delete media files", "key", key, "err", err)
 	}
 }

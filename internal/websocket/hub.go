@@ -2,7 +2,7 @@ package websocket
 
 import (
 	"context"
-	"log"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -222,7 +222,7 @@ func (h *Hub) run(c *Client, cmd command) error {
 
 func (h *Hub) touch(userID uint64) {
 	if err := h.withDB(func(ctx context.Context) error { return h.Users.Touch(ctx, userID) }); err != nil {
-		log.Printf("websocket: touch user %d: %v", userID, err)
+		slog.Warn("touch user", "user", userID, "err", err)
 	}
 }
 

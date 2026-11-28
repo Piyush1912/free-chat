@@ -5,7 +5,7 @@ package janitor
 import (
 	"context"
 	"database/sql"
-	"log"
+	"log/slog"
 	"time"
 
 	"github.com/v3danth/free-chat/internal/database"
@@ -48,7 +48,7 @@ type Config struct {
 
 // Run sweeps every cfg.Interval until ctx is cancelled.
 func Run(ctx context.Context, store Store, files Files, online Live, cfg Config) {
-	log.Printf("janitor started: retention=%v interval=%v", cfg.Retention, cfg.Interval)
+	slog.Info("janitor started", "retention", cfg.Retention, "interval", cfg.Interval)
 	ticker := time.NewTicker(cfg.Interval)
 	defer ticker.Stop()
 	for {
@@ -72,7 +72,7 @@ func Sweep(ctx context.Context, store Store, files Files, online Live, retention
 	for {
 		n, err := store.PurgeMessages(ctx, id.Floor(cutoff), purgeBatch)
 		if err != nil {
-			log.Printf("janitor: purge messages: %v", err)
+			slog.Error("janitor purge messages", "err", err)
 			break
 		}
 		purged += n
@@ -83,7 +83,7 @@ func Sweep(ctx context.Context, store Store, files Files, online Live, retention
 
 	guests, keys, err := store.ExpireGuests(ctx, cutoff, online.OnlineIDs())
 	if err != nil {
-		log.Printf("janitor: expire guests: %v", err)
+		slog.Error("janitor expire guests", "err", err)
 	}
 	for _, k := range keys {
 		files.DeleteFiles(k)
@@ -91,25 +91,25 @@ func Sweep(ctx context.Context, store Store, files Files, online Live, retention
 	online.Forget(id.Floor(cutoff), guests)
 
 	if _, err := store.PurgeExpiredIPBans(ctx); err != nil {
-		log.Printf("janitor: purge ip bans: %v", err)
+		slog.Error("janitor purge ip bans", "err", err)
 	}
 	if _, err := store.PurgeLetters(ctx, id.Floor(cutoff)); err != nil {
-		log.Printf("janitor: purge letters: %v", err)
+		slog.Error("janitor purge letters", "err", err)
 	}
 	if _, err := store.PurgeViews(ctx, id.Floor(cutoff)); err != nil {
-		log.Printf("janitor: purge views: %v", err)
+		slog.Error("janitor purge views", "err", err)
 	}
 	// Originals behind blurred photos are the most sensitive files on disk
 	// (they are stored unencrypted), so they never outlive the retention.
 	originals, err := store.PurgeOriginals(ctx, cutoff)
 	if err != nil {
-		log.Printf("janitor: purge originals: %v", err)
+		slog.Error("janitor purge originals", "err", err)
 	}
 	for _, k := range originals {
 		files.DeleteFiles(k)
 	}
 	if purged > 0 || len(keys) > 0 || len(originals) > 0 {
-		log.Printf("janitor: purged %d messages, %d guest images, %d blurred-photo files", purged, len(keys), len(originals))
+		slog.Info("janitor purged", "messages", purged, "guest_images", len(keys), "blurred_originals", len(originals))
 	}
 }
 

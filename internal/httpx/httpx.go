@@ -7,7 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"log"
+	"log/slog"
 	"net/http"
 
 	"github.com/v3danth/free-chat/internal/apperr"
@@ -42,7 +42,7 @@ func JSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	if err := json.NewEncoder(w).Encode(v); err != nil {
-		log.Printf("httpx: encode response: %v", err)
+		slog.Warn("encode response", "err", err)
 	}
 }
 
@@ -56,7 +56,7 @@ func Error(w http.ResponseWriter, err error) {
 	// A client that hung up cancels its request; that is not the server's
 	// fault, and under load thousands of them buried the real errors.
 	if !errors.Is(err, context.Canceled) {
-		log.Printf("httpx: internal error: %v", err)
+		slog.Error("internal error", "err", err)
 	}
 	JSON(w, http.StatusInternalServerError, errorBody{"internal server error"})
 }
