@@ -22,7 +22,7 @@ The API itself is in [SPEC.md](../SPEC.md).
 | 3 | Hide phone numbers, UPI IDs and outside links | Partly built |
 | 4 | Ban by device | Not built |
 | 5 | VPN blocking | Built |
-| 6 | Nudity detector | Not built; decided: blur until tap |
+| 6 | Nudity detector | On hold; placeholder in code; decided: blur until tap |
 | 7 | Chats that leave no record | Not built; decided: memory plus copy on report |
 | 8 | Age and liveness check | On hold until the market is chosen |
 | 9 | Panic exit and Safe mode | Partly built |
@@ -125,6 +125,11 @@ server.
 **Decided (2026-11-28):** blur until tap, everywhere. A detected nude
 image is never refused; it arrives blurred with a warning, and the
 viewer taps to see it.
+
+**On hold (2026-11-28).** The behaviour above is decided, but automatic
+detection waits. The plug-in point is `NudityDetector` in
+`internal/media/nudity.go`; nothing calls it yet. Until then, people
+report nude images by hand.
 
 ## 2. Privacy and control
 
