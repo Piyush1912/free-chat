@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"sync"
 	"time"
+
+	"github.com/v3danth/free-chat/internal/user"
 )
 
 // Presence notices (someone joined, changed their card, or left) go to
@@ -199,4 +201,39 @@ func presenceFor(c *Client, changes []presenceChange, frames [][]byte) []byte {
 		out = append(out, frames[i]...)
 	}
 	return out
+}
+
+// UpdateUser refreshes a live connection from a freshly read user row,
+// after a profile edit or role change.
+func (h *Hub) UpdateUser(u user.User) {
+	h.mu.Lock()
+	c := h.clients[u.ID]
+	if c != nil {
+		c.user = u
+		c.refreshCardLocked()
+	}
+	h.mu.Unlock()
+	if c != nil {
+		h.publishCard(c)
+	}
+}
+
+func (h *Hub) publishCard(c *Client) {
+	h.mu.RLock()
+	card := c.card
+	h.mu.RUnlock()
+	h.announce(c, "update", card)
+	c.deliver(presenceFrame("update", c.id(), card))
+}
+
+// broadcastPresence sends frame to everyone except about, skipping anyone
+// on either side of a block with them.
+func (h *Hub) broadcastPresence(about *Client, frame []byte) {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	for _, c := range h.clients {
+		if c != about && !blockedLocked(c, about) {
+			c.deliver(frame)
+		}
+	}
 }

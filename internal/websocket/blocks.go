@@ -1,0 +1,79 @@
+package websocket
+
+import (
+	"context"
+	"encoding/json"
+)
+
+// block is mutual and silent: each side simply disappears for the other.
+func (h *Hub) block(c *Client, target uint64) error {
+	if target == c.id() {
+		return errSelf
+	}
+	if err := h.withDB(func(ctx context.Context) error { return h.Blocks.Add(ctx, c.id(), target) }); err != nil {
+		return err
+	}
+
+	k := pairOf(c.id(), target)
+	h.mu.Lock()
+	c.blocked[target] = struct{}{}
+	peer := h.clients[target]
+	if peer != nil {
+		peer.blocked[c.id()] = struct{}{}
+	}
+	_, hadDoor := h.doors[k]
+	delete(h.doors, k)
+	h.mu.Unlock()
+
+	c.deliver(presenceFrame("leave", target, nil))
+	if peer != nil {
+		// A leave alone now means "away for a moment", so their chat is
+		// ended the way a real leave ends it, and the block stays silent.
+		if hadDoor {
+			peer.deliver(encode(doorClosedEvent{Type: "door_closed", With: c.id(), Reason: "left"}))
+		}
+		peer.deliver(presenceFrame("leave", c.id(), nil))
+	}
+	return nil
+}
+
+func (h *Hub) unblock(c *Client, target uint64) error {
+	var mine, theirs map[uint64]struct{}
+	err := h.withDB(func(ctx context.Context) (err error) {
+		if err = h.Blocks.Remove(ctx, c.id(), target); err != nil {
+			return err
+		}
+		if mine, err = h.Blocks.Between(ctx, c.id()); err != nil {
+			return err
+		}
+		theirs, err = h.Blocks.Between(ctx, target)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+
+	h.mu.Lock()
+	c.blocked = mine
+	peer := h.clients[target]
+	var visible bool
+	var cCard, pCard json.RawMessage
+	if peer != nil {
+		peer.blocked = theirs
+		visible = !blockedLocked(c, peer)
+		cCard, pCard = c.card, peer.card
+	}
+	h.mu.Unlock()
+
+	if visible {
+		c.deliver(presenceFrame("join", target, pCard))
+		peer.deliver(presenceFrame("join", c.id(), cCard))
+	}
+	return nil
+}
+
+func blockedLocked(a, b *Client) bool {
+	_, ab := a.blocked[b.id()]
+	_, ba := b.blocked[a.id()]
+	return ab || ba
+}
