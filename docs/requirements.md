@@ -1,0 +1,259 @@
+# Drift: requirements
+
+This is the list of features we want. Each one says what it is, whether
+it is built, and what is still open.
+
+Status words:
+
+- **Built**: it works today.
+- **Partly built**: some of it works; the rest is listed.
+- **Not built**: nothing yet.
+- **Needs a decision**: it clashes with an earlier choice, so someone has
+  to pick before we build it.
+
+The API itself is in [SPEC.md](../SPEC.md).
+
+## Summary
+
+| # | Feature | Status |
+|---|---|---|
+| 1 | Karma (trust score) | Partly built |
+| 2 | Knock first before a private chat | Built |
+| 3 | Hide phone numbers, UPI IDs and outside links | Partly built |
+| 4 | Ban by device | Not built |
+| 5 | VPN blocking | Built |
+| 6 | Nudity detector | Not built, needs a decision |
+| 7 | Chats that leave no record | Needs a decision |
+| 8 | Age and liveness check | Not built, needs a decision |
+| 9 | Panic exit and Safe mode | Partly built |
+| 10 | Voice notes | Not built |
+| 11 | Voice calls | Not built |
+| 12 | VIP passes (no ads, faster matching, verified only) | Not built, needs a decision |
+| 13 | Gift stickers, rooms people make, room boosts | Not built, needs a decision |
+
+---
+
+## 1. Trust and spam
+
+### 1. Karma (trust score)
+
+**Want:** good behaviour raises a person's trust score. People with a low
+score (spammers, abusive people) are quietly moved into their own pool,
+where they mostly meet each other.
+
+**Status: partly built.**
+
+- Built: a "trusted person" is a member, or a guest whose account is at
+  least 30 minutes old. Only trusted people's reports can hide a message
+  on their own.
+- Built: sending the same line more than 3 times mutes for 10 minutes.
+- Not built: a score that goes up and down, and the separate pool.
+
+**Open:**
+
+- What raises the score (long chats, being thanked, accepted knocks) and
+  what lowers it (reports a moderator agreed with, mutes, blocks).
+- Moderators must be able to see the score and why it changed.
+- A moved person should not be able to tell from the app that they were
+  moved. Moderators can undo it.
+
+### 2. Knock first before a private chat
+
+**Want:** a stranger sends one short request before a 1-on-1 chat opens.
+This stops inbox spam.
+
+**Status: built.** Knocks have a rate limit (6 per 10 minutes by
+default). See "Knocking" in SPEC.md.
+
+### 3. Hide phone numbers, UPI IDs and outside links
+
+**Want:** for new accounts, hide phone numbers, UPI IDs and links to
+other apps (Telegram, WhatsApp) so scammers cannot move people off Drift.
+
+**Status: partly built.**
+
+- Built: other apps' names (Instagram, Snapchat, Telegram, WhatsApp and
+  more, including tricky spellings) become `[hidden]`. This applies to
+  everyone, not only new accounts. It is allowed only in a private chat
+  where both people chose to get closer.
+- Not built: phone numbers, UPI IDs (like `name@okbank`), email
+  addresses and web links.
+
+**Open:** use the same rule as app names (hidden for everyone until both
+chose to get closer), or only for new accounts as asked? Using the same
+rule is simpler and safer.
+
+### 4. Ban by device
+
+**Want:** recognise a banned person's browser or device, so they cannot
+come back after changing network or using a VPN.
+
+**Status: not built.** Today bans are by account. VPNs are already
+blocked (item 5).
+
+**Open:**
+
+- Browser fingerprints can be beaten (private window, another browser),
+  and they can wrongly match two people on the same phone model. Use it
+  as one signal for moderators, not as an automatic ban on its own.
+- Privacy law (for example in the EU and UK) may need it named in the
+  privacy page. Store only a hash, never the raw values.
+
+### 5. VPN blocking
+
+**Status: built.** VPNs, proxies, Tor and data-centre addresses are
+blocked for everyone at sign-up, sign-in and on every request. iCloud
+Private Relay is allowed.
+
+### 6. Nudity detector
+
+**Want:** find nude images automatically.
+
+**Status: not built.** Today people can report an image for "nudity",
+and faces can be blurred before sending.
+
+**Needs a decision:** the app says it is "kink-friendly" for adults. We
+still have not decided the nudity rule (see go-to-market.md). Choices:
+
+- block nude images everywhere;
+- allow them only in private chats where both people chose to get
+  closer, and block them in public rooms;
+- only warn and blur them until the viewer taps.
+
+The detector can run in the face-blur sidecar, so images never leave our
+server.
+
+## 2. Privacy and control
+
+### 7. Chats that leave no record
+
+**Want:** chats live only in memory and are gone when the session ends.
+
+**Needs a decision.** Today messages are kept for 7 days
+(`DATA_RETENTION`) and then deleted. They are kept so that reports have
+evidence a moderator can check. If chats vanish at once, a reported
+harasser leaves no proof.
+
+A middle path: keep messages only in memory, and save a copy only when
+someone reports them. Private images are already view once.
+
+### 8. Age and liveness check
+
+**Want:** an optional check (one-time code, or an age check on the
+person's own device) that keeps minors out and unlocks "Verified only"
+rooms, without storing ID documents.
+
+**Status: not built.** Today people type their own age (18 to 99), and
+nothing checks it.
+
+**Needs a decision:** some places (UK, Australia) may require real age
+checks for adult sites. This is still open in go-to-market.md. The
+choice of market decides whether this is optional or required.
+
+### 9. Panic exit and Safe mode
+
+**Want:**
+
+- A button that is always visible. One tap clears the chat and blocks
+  the person.
+- A Safe mode switch: meet only verified, high-trust people.
+
+**Status: partly built.** Block and report work. Not built: the
+one-tap panic button and Safe mode. Safe mode needs items 1 and 8 first.
+
+## 3. Voice
+
+### 10. Voice notes
+
+**Want:** record and send short voice messages.
+
+**Status: not built.**
+
+**Open:** keep them private like images (no public link, play once in
+private chats?), a length limit (for example 60 seconds), and how
+moderators review reported ones.
+
+### 11. Voice calls
+
+**Want:** live voice calls between two people.
+
+**Status: not built.**
+
+**Open:** allow calls only after both people chose to get closer. Calls
+go person to person (WebRTC) and need a relay server (TURN) for some
+networks, which costs money. Calls cannot be checked by moderators, so
+reports rely on what people tell us.
+
+## 4. Money and engagement
+
+All paid items share one open question.
+
+**Needs a decision: how people pay.** UPI is India only. Drift is planned
+as a global, English-only app and the first market is not chosen yet.
+India first means UPI; elsewhere means cards or app-store payments. We
+also need a payment provider, refunds, and receipts.
+
+### 12. VIP passes
+
+**Want:** a cheap weekly pass, paid with UPI. It gives:
+
+- **12a. No ads.** There are no ads today, so this only matters if ads
+  are added. Ads would also need a decision.
+- **12b. Faster matching.** VIP people are shown first in the people
+  list and their knocks are seen sooner. This must not get round knock
+  limits, blocks or the trust pool (item 1).
+- **12c. "Verified only" filter.** Meet only people who passed the age
+  check. Needs item 8 first.
+
+**Status: not built.**
+
+**How paying with UPI works (popup):**
+
+1. The person taps "Get VIP".
+2. Our server asks a payment gateway (Razorpay, Cashfree, PhonePe PG or
+   similar) for a new order with the price.
+3. A popup opens:
+   - on a computer: a QR code made for this one order, with the amount
+     filled in, to scan with GPay, PhonePe or Paytm;
+   - on a phone: a "Pay with UPI app" button that opens the person's UPI
+     app (you cannot scan your own screen).
+4. The gateway tells our server when the payment succeeds. Only then
+   does VIP switch on and the popup close. The page never decides that a
+   payment worked.
+
+**Do not** use one fixed QR to a personal UPI ID. The server cannot tell
+who paid, people can fake a payment screenshot, banks can freeze a
+personal account used for business, and there are no refunds or
+receipts.
+
+**Open:**
+
+- Gateway approval: gateways check what the business does, and many
+  refuse adult content. Our "kink-friendly" wording may get Drift turned
+  down. Check each gateway's rules before building.
+- Renewal: start with paying once each week. UPI AutoPay (a weekly
+  mandate the person approves once) can come later.
+- Price, what happens when a pass runs out (features switch off; chats
+  stay), and whether VIP shows on a person's card.
+
+### 13. Gifts and room boosts
+
+**Want:**
+
+- **13a. Gift stickers.** Paid stickers sent inside a chat.
+- **13b. Rooms people make.** Anyone can create a public room. Today
+  only the built-in rooms exist, so this comes first.
+- **13c. Room boosts.** Pay to show your public room to more people for
+  a set time.
+
+**Status: not built.**
+
+**Open:**
+
+- Rooms people make need rules: a name filter, an owner who can remove
+  people, a cap on rooms per person, and moderator tools to close them.
+- Whether the person who gets a gift receives anything (money, points,
+  karma). Paying out money to users brings tax and fraud work; points
+  or karma are simpler.
+- A boost must not lift a room that breaks the rules or has open
+  reports.

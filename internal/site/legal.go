@@ -77,7 +77,7 @@ func terms() Page {
 
 func privacy() Page {
 	return Page{
-		Path: "/privacy", Nav: "Privacy policy", Legal: true, Updated: "2026-11-19",
+		Path: "/privacy", Nav: "Privacy policy", Legal: true, Updated: "2026-11-28",
 		Title:       "Privacy policy | Drift",
 		Description: "What Drift collects, why, how long it keeps it, who can see it, and how to ask for your data to be deleted.",
 		H1:          "Privacy policy",
@@ -89,17 +89,30 @@ func privacy() Page {
 				"What you send: room messages, private messages, letters and images, so they can be delivered and moderated.",
 				"Your IP address, used when you connect to check bans, refuse VPNs and proxies, and look up your country for the flag on your card. We store only a keyed hash of it, never the address itself.",
 				"Reports you make or that are made about you, and the actions moderators take.",
+				"We do not ask for your real name, phone number, date of birth or ID.",
+			}},
+			{H2: "Why we use it", Items: []string{
+				"To run Drift: show your card, deliver what you send, and keep you signed in.",
+				"To keep Drift safe: every message, card and letter passes an automatic word filter, and moderators review reports, bans and repeat spam.",
+				"Where laws such as the GDPR apply, we rely on providing the service you asked for and on our legitimate interest in keeping people safe. We never use your data for advertising.",
 			}},
 			{H2: "How long we keep it", Items: []string{
 				"Messages, letters and images: deleted automatically after {retention}.",
 				"Guest cards: deleted after {retention} without a visit.",
 				"Member accounts: kept until you ask us to delete yours.",
 				"Reports and moderation records: kept as long as needed to keep Drift safe, including evidence attached to a report.",
+				"Bans by network: only the keyed hash of the IP address, until the ban ends. These bans are always short, because many people can share one address.",
+				"A removed image: we keep a fingerprint (a hash, not the image) so it cannot be uploaded again.",
 			}},
 			{H2: "Who can see what", Body: []string{
 				"Everyone in the room sees your card and your room messages. Private messages go only to the person you send them to. Your profile photo is shown only to people who both chose to get closer with you.",
 				"Drift's moderators can see reported content and, for safety reviews, private images; every time staff open someone else's image, it is recorded.",
+				"Anyone you talk to can copy or screenshot what you send, and no website can stop that. Every image is marked with the account of the person viewing it, so a leaked copy points back to them.",
 				"We do not sell your data, show ads, or use trackers.",
+			}},
+			{H2: "The law and serious harm", Body: []string{
+				"We share data with the police or courts only when the law requires it, or when we believe someone is in immediate danger. We share only what the request needs.",
+				"We report child sexual abuse material to the authorities, remove it, and keep the evidence they need.",
 			}},
 			{H2: "Other services involved", Items: []string{
 				"Fonts are loaded from Google Fonts, so your browser contacts Google to download them.",
@@ -111,7 +124,7 @@ func privacy() Page {
 				"Drift keeps your session and a few settings (sounds, what you have opened) in your browser's local storage. There are no advertising or tracking cookies.",
 			}},
 			{H2: "Your choices and rights", Body: []string{
-				"You can edit your card at any time, hide your gender from strangers, and choose who may knock. You can ask for a copy of your data, a correction, or for your account and data to be deleted by writing to {contact}. Depending on where you live, you may have further rights under laws such as the GDPR, and you may complain to your data protection authority.",
+				"You can edit your card at any time, hide your gender from strangers, and choose who may knock. You can ask for a copy of your data, a correction, or for your account and data to be deleted by writing to {contact}. When we delete an account on request, we remove its card, messages and images; only evidence attached to open reports and active bans stays, for as long as they are needed. Depending on where you live, you may have further rights under laws such as the GDPR, and you may complain to your data protection authority.",
 			}},
 			{H2: "Adults only", Body: []string{
 				"Drift is for people aged 18 and over. If we learn that someone under 18 is using Drift, we remove their account and data.",
