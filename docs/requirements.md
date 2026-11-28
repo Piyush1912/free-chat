@@ -27,9 +27,8 @@ The API itself is in [SPEC.md](../SPEC.md).
 | 8 | Age and liveness check | Not built, needs a decision |
 | 9 | Panic exit and Safe mode | Partly built |
 | 10 | Voice notes | Not built |
-| 11 | Voice calls | Not built |
-| 12 | VIP passes (no ads, faster matching, verified only) | Not built, needs a decision |
-| 13 | Gift stickers, rooms people make, room boosts | Not built, needs a decision |
+| 11 | VIP passes (no ads, faster matching, verified only) | Not built, needs a decision |
+| 12 | Gift stickers, rooms people make, room boosts | Not built, needs a decision |
 
 ---
 
@@ -173,17 +172,6 @@ one-tap panic button and Safe mode. Safe mode needs items 1 and 8 first.
 private chats?), a length limit (for example 60 seconds), and how
 moderators review reported ones.
 
-### 11. Voice calls
-
-**Want:** live voice calls between two people.
-
-**Status: not built.**
-
-**Open:** allow calls only after both people chose to get closer. Calls
-go person to person (WebRTC) and need a relay server (TURN) for some
-networks, which costs money. Calls cannot be checked by moderators, so
-reports rely on what people tell us.
-
 ## 4. Money and engagement
 
 All paid items share one open question.
@@ -193,16 +181,16 @@ as a global, English-only app and the first market is not chosen yet.
 India first means UPI; elsewhere means cards or app-store payments. We
 also need a payment provider, refunds, and receipts.
 
-### 12. VIP passes
+### 11. VIP passes
 
 **Want:** a cheap weekly pass, paid with UPI. It gives:
 
-- **12a. No ads.** There are no ads today, so this only matters if ads
+- **11a. No ads.** There are no ads today, so this only matters if ads
   are added. Ads would also need a decision.
-- **12b. Faster matching.** VIP people are shown first in the people
+- **11b. Faster matching.** VIP people are shown first in the people
   list and their knocks are seen sooner. This must not get round knock
   limits, blocks or the trust pool (item 1).
-- **12c. "Verified only" filter.** Meet only people who passed the age
+- **11c. "Verified only" filter.** Meet only people who passed the age
   check. Needs item 8 first.
 
 **Status: not built.**
@@ -236,14 +224,14 @@ receipts.
 - Price, what happens when a pass runs out (features switch off; chats
   stay), and whether VIP shows on a person's card.
 
-### 13. Gifts and room boosts
+### 12. Gifts and room boosts
 
 **Want:**
 
-- **13a. Gift stickers.** Paid stickers sent inside a chat.
-- **13b. Rooms people make.** Anyone can create a public room. Today
+- **12a. Gift stickers.** Paid stickers sent inside a chat.
+- **12b. Rooms people make.** Anyone can create a public room. Today
   only the built-in rooms exist, so this comes first.
-- **13c. Room boosts.** Pay to show your public room to more people for
+- **12c. Room boosts.** Pay to show your public room to more people for
   a set time.
 
 **Status: not built.**
