@@ -27,15 +27,15 @@ type Repository interface {
 	ClaimView(ctx context.Context, messageID, viewer uint64) (bool, error)
 }
 
-type MySQLRepository struct {
+type SQLiteRepository struct {
 	db *sql.DB
 }
 
-func NewRepository(db *sql.DB) *MySQLRepository {
-	return &MySQLRepository{db: db}
+func NewRepository(db *sql.DB) *SQLiteRepository {
+	return &SQLiteRepository{db: db}
 }
 
-func (r *MySQLRepository) Create(ctx context.Context, m Media) (Media, error) {
+func (r *SQLiteRepository) Create(ctx context.Context, m Media) (Media, error) {
 	res, err := r.db.ExecContext(ctx, `
 		INSERT INTO media (owner_id, source_id, file_key, sha256, width, height, bytes)
 		VALUES (?, NULLIF(?, 0), ?, ?, ?, ?, ?)`, m.OwnerID, m.SourceID, m.Key, m.SHA256, m.Width, m.Height, m.Bytes)
@@ -51,14 +51,14 @@ func (r *MySQLRepository) Create(ctx context.Context, m Media) (Media, error) {
 
 const mediaColumns = `id, owner_id, COALESCE(source_id, 0), file_key, sha256, width, height, bytes, removed_at, created_at`
 
-func (r *MySQLRepository) GetByID(ctx context.Context, id uint64) (Media, error) {
+func (r *SQLiteRepository) GetByID(ctx context.Context, id uint64) (Media, error) {
 	var m Media
 	err := scanMedia(r.db.QueryRowContext(ctx, `SELECT `+mediaColumns+` FROM media WHERE id = ?`, id), &m)
 	return m, err
 }
 
 // GetShared reads the image and its message's state in one round trip.
-func (r *MySQLRepository) GetShared(ctx context.Context, id, messageID uint64) (Media, bool, error) {
+func (r *SQLiteRepository) GetShared(ctx context.Context, id, messageID uint64) (Media, bool, error) {
 	var (
 		m      Media
 		hidden bool
@@ -85,28 +85,27 @@ func scanMedia(row *sql.Row, m *Media, extra ...any) error {
 	return nil
 }
 
-func (r *MySQLRepository) MarkRemoved(ctx context.Context, id uint64) (Media, error) {
+func (r *SQLiteRepository) MarkRemoved(ctx context.Context, id uint64) (Media, error) {
 	m, err := r.GetByID(ctx, id)
 	if err != nil {
 		return Media{}, err
 	}
-	_, err = r.db.ExecContext(ctx, `UPDATE media SET removed_at = NOW() WHERE id = ? AND removed_at IS NULL`, id)
+	_, err = r.db.ExecContext(ctx, `UPDATE media SET removed_at = CURRENT_TIMESTAMP WHERE id = ? AND removed_at IS NULL`, id)
 	return m, err
 }
 
-func (r *MySQLRepository) ClearRemoved(ctx context.Context, id uint64) error {
+func (r *SQLiteRepository) ClearRemoved(ctx context.Context, id uint64) error {
 	_, err := r.db.ExecContext(ctx, `UPDATE media SET removed_at = NULL WHERE id = ?`, id)
 	return err
 }
 
-func (r *MySQLRepository) BanHash(ctx context.Context, sha []byte, actorID uint64) error {
+func (r *SQLiteRepository) BanHash(ctx context.Context, sha []byte, actorID uint64) error {
 	_, err := r.db.ExecContext(ctx, `
-		INSERT INTO banned_media_hashes (sha256, created_by) VALUES (?, NULLIF(?, 0))
-		ON DUPLICATE KEY UPDATE sha256 = sha256`, sha, actorID)
+		INSERT OR IGNORE INTO banned_media_hashes (sha256, created_by) VALUES (?, NULLIF(?, 0))`, sha, actorID)
 	return err
 }
 
-func (r *MySQLRepository) IsHashBanned(ctx context.Context, sha []byte) (bool, error) {
+func (r *SQLiteRepository) IsHashBanned(ctx context.Context, sha []byte) (bool, error) {
 	var banned bool
 	err := r.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM banned_media_hashes WHERE sha256 = ?)`, sha).Scan(&banned)
 	return banned, err
@@ -114,8 +113,8 @@ func (r *MySQLRepository) IsHashBanned(ctx context.Context, sha []byte) (bool, e
 
 // ClaimView relies on the primary key: of two racing opens, exactly one
 // inserts the row.
-func (r *MySQLRepository) ClaimView(ctx context.Context, messageID, viewer uint64) (bool, error) {
-	res, err := r.db.ExecContext(ctx, `INSERT IGNORE INTO message_views (message_id, viewer_id) VALUES (?, ?)`, messageID, viewer)
+func (r *SQLiteRepository) ClaimView(ctx context.Context, messageID, viewer uint64) (bool, error) {
+	res, err := r.db.ExecContext(ctx, `INSERT OR IGNORE INTO message_views (message_id, viewer_id) VALUES (?, ?)`, messageID, viewer)
 	if err != nil {
 		return false, err
 	}

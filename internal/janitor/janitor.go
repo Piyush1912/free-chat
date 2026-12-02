@@ -113,15 +113,15 @@ func Sweep(ctx context.Context, store Store, files Files, online Live, retention
 	}
 }
 
-// MySQLStore implements Store.
-type MySQLStore struct {
+// SQLiteStore implements Store.
+type SQLiteStore struct {
 	db *sql.DB
 }
 
-func NewMySQLStore(db *sql.DB) *MySQLStore { return &MySQLStore{db: db} }
+func NewSQLiteStore(db *sql.DB) *SQLiteStore { return &SQLiteStore{db: db} }
 
-func (s *MySQLStore) PurgeMessages(ctx context.Context, cutoff uint64, batch int) (int64, error) {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM messages WHERE id < ? ORDER BY id LIMIT ?`, cutoff, batch)
+func (s *SQLiteStore) PurgeMessages(ctx context.Context, cutoff uint64, batch int) (int64, error) {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM messages WHERE id IN (SELECT id FROM messages WHERE id < ? ORDER BY id LIMIT ?)`, cutoff, batch)
 	if err != nil {
 		return 0, err
 	}
@@ -129,8 +129,8 @@ func (s *MySQLStore) PurgeMessages(ctx context.Context, cutoff uint64, batch int
 }
 
 // ExpireGuests reads the image keys and deletes the users in one
-// transaction, under row locks, so no key is lost to the cascade.
-func (s *MySQLStore) ExpireGuests(ctx context.Context, cutoff time.Time, online []uint64) ([]uint64, []string, error) {
+// transaction, which holds the write lock from the start, so no key is lost to the cascade.
+func (s *SQLiteStore) ExpireGuests(ctx context.Context, cutoff time.Time, online []uint64) ([]uint64, []string, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, nil, err
@@ -138,13 +138,13 @@ func (s *MySQLStore) ExpireGuests(ctx context.Context, cutoff time.Time, online 
 	defer tx.Rollback()
 
 	query := `SELECT id FROM users WHERE kind = 'guest' AND last_seen_at < ?`
-	args := []any{cutoff}
+	args := []any{database.Time(cutoff)}
 	if len(online) > 0 {
 		in, ids := database.In(online)
 		query += ` AND id NOT IN ` + in
 		args = append(args, ids...)
 	}
-	guests, err := database.Collect[uint64](ctx, tx, query+` LIMIT 1000 FOR UPDATE`, args...)
+	guests, err := database.Collect[uint64](ctx, tx, query+` LIMIT 1000`, args...)
 	if err != nil || len(guests) == 0 {
 		return nil, nil, err
 	}
@@ -160,7 +160,7 @@ func (s *MySQLStore) ExpireGuests(ctx context.Context, cutoff time.Time, online 
 	return guests, keys, tx.Commit()
 }
 
-func (s *MySQLStore) PurgeLetters(ctx context.Context, cutoff uint64) (int64, error) {
+func (s *SQLiteStore) PurgeLetters(ctx context.Context, cutoff uint64) (int64, error) {
 	res, err := s.db.ExecContext(ctx, `DELETE FROM letters WHERE id < ?`, cutoff)
 	if err != nil {
 		return 0, err
@@ -168,7 +168,7 @@ func (s *MySQLStore) PurgeLetters(ctx context.Context, cutoff uint64) (int64, er
 	return res.RowsAffected()
 }
 
-func (s *MySQLStore) PurgeViews(ctx context.Context, cutoff uint64) (int64, error) {
+func (s *SQLiteStore) PurgeViews(ctx context.Context, cutoff uint64) (int64, error) {
 	res, err := s.db.ExecContext(ctx, `DELETE FROM message_views WHERE message_id < ?`, cutoff)
 	if err != nil {
 		return 0, err
@@ -176,10 +176,10 @@ func (s *MySQLStore) PurgeViews(ctx context.Context, cutoff uint64) (int64, erro
 	return res.RowsAffected()
 }
 
-// PurgeOriginals reads the keys and deletes under row locks in one
-// transaction, so no key is lost to the cascade onto blurred copies. An
+// PurgeOriginals reads the keys and deletes in one transaction, which
+// holds the write lock from the start, so no key is lost to the cascade onto blurred copies. An
 // original someone still uses as their profile photo is kept.
-func (s *MySQLStore) PurgeOriginals(ctx context.Context, cutoff time.Time) ([]string, error) {
+func (s *SQLiteStore) PurgeOriginals(ctx context.Context, cutoff time.Time) ([]string, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -190,13 +190,13 @@ func (s *MySQLStore) PurgeOriginals(ctx context.Context, cutoff time.Time) ([]st
 		SELECT DISTINCT o.id FROM media o
 		JOIN media b ON b.source_id = o.id
 		WHERE o.created_at < ? AND NOT EXISTS (SELECT 1 FROM users u WHERE u.photo_media_id = o.id)
-		LIMIT 1000 FOR UPDATE`, cutoff)
+		LIMIT 1000`, database.Time(cutoff))
 	if err != nil || len(originals) == 0 {
 		return nil, err
 	}
 	in, ids := database.In(originals)
 	keys, err := database.Collect[string](ctx, tx,
-		`SELECT file_key FROM media WHERE id IN `+in+` OR source_id IN `+in+` FOR UPDATE`, append(ids, ids...)...)
+		`SELECT file_key FROM media WHERE id IN `+in+` OR source_id IN `+in+``, append(ids, ids...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -206,8 +206,8 @@ func (s *MySQLStore) PurgeOriginals(ctx context.Context, cutoff time.Time) ([]st
 	return keys, tx.Commit()
 }
 
-func (s *MySQLStore) PurgeExpiredIPBans(ctx context.Context) (int64, error) {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM ip_bans WHERE expires_at <= NOW()`)
+func (s *SQLiteStore) PurgeExpiredIPBans(ctx context.Context) (int64, error) {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM ip_bans WHERE expires_at <= CURRENT_TIMESTAMP`)
 	if err != nil {
 		return 0, err
 	}

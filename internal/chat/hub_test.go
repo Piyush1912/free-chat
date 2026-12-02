@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -15,6 +16,7 @@ import (
 	gws "github.com/gorilla/websocket"
 
 	"github.com/v3danth/free-chat/internal/auth"
+	"github.com/v3danth/free-chat/internal/fanout"
 	"github.com/v3danth/free-chat/internal/filter"
 	"github.com/v3danth/free-chat/internal/geo"
 	"github.com/v3danth/free-chat/internal/httpx"
@@ -124,6 +126,10 @@ type harness struct {
 	wsURL   string
 }
 
+// testSendModes are DRIFT_TEST_SEND's values: set it to run every hub test
+// on the shared sender ("ring" or "writes").
+var testSendModes = map[string]fanout.Mode{"ring": fanout.Ring, "writes": fanout.Writes}
+
 func newHarness(t *testing.T) *harness {
 	return newHarnessWithGrace(t, 0)
 }
@@ -144,6 +150,7 @@ func newHarnessWithGrace(t *testing.T, grace time.Duration) *harness {
 		Filter:       words, HistoryLimit: 20,
 		Letters: box, LetterDelay: time.Hour,
 		Tickets: testTickets, RejoinGrace: grace,
+		Fanout: os.Getenv("DRIFT_TEST_SEND") != "", FanoutMode: testSendModes[os.Getenv("DRIFT_TEST_SEND")],
 	}, []rooms.Room{{ID: rooms.Main, Slug: "main", Name: "Main Room"}},
 		map[uint64][]message.Entry{1: {{Message: seed}}})
 	authSvc := auth.NewService(users, auth.NewTokens("secret-secret-secret-secret-secret"), noBans{}, hub, geo.None{}, words, auth.Guards{}, "k")

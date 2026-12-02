@@ -101,7 +101,7 @@ const TermsVersion = "2026-11-19"
 
 func (u User) BannedAt(now time.Time) bool { return u.BannedUntil != nil && now.Before(*u.BannedUntil) }
 
-// Limits mirror the column sizes in schema.sql.
+// Limits mirror the column checks in internal/database/schema.sql.
 const (
 	minAge      = 18
 	maxAge      = 99

@@ -5,7 +5,7 @@ the room. To start a private chat with someone, you knock on them. Guests do
 not need to sign up. A guest's data is gone when they leave. Every name gets
 its own pixel-art animal face.
 
-It uses Go, MySQL and WebSockets. The frontend is plain HTML and JavaScript.
+It uses Go, SQLite and WebSockets. The frontend is plain HTML and JavaScript.
 It has no build step. You edit a file in `web/` and reload the page.
 
 On a live site, the server joins `web/app.js` and all the files it imports
@@ -18,17 +18,20 @@ again within a second. If the code has an error, the server will not start.
 
 ## Run it locally
 
-You need Go 1.26+, MySQL 8+ (the Homebrew version works) and curl.
+You need Go 1.26+ with a C compiler (SQLite is built in through cgo; on a
+Mac, the Xcode command line tools) and curl. There is no database server:
+the app keeps everything in one SQLite file, `data/drift.db`, and makes it
+on first start.
 
 ```sh
-cp .env.example .env      # then fill in the MySQL login and JWT_SECRET
-make db-create migrate    # create the databases and tables
+cp .env.example .env      # then fill in JWT_SECRET
 make geoip                # optional: country flags
 make start                # http://localhost:8080
 ```
 
-`make start` first checks MySQL, the database tables and the port. Then it
-builds and runs the server. `make help` lists every command.
+`make start` first checks the settings and the port. Then it builds and
+runs the server. `make db-reset` deletes the database file, and `make
+db-shell` opens it in the sqlite3 shell. `make help` lists every command.
 
 To create the admin account at startup, set `ADMIN_EMAIL` and
 `ADMIN_PASSWORD` in `.env`. Sign in with them on the "Sign in" tab, then
@@ -47,7 +50,8 @@ can add moderators, in the control panel.
 - [SPEC.md](SPEC.md): the HTTP and WebSocket API.
 - [docs/naming.md](docs/naming.md): the brand name, domains and the search
   data we used to choose them.
-- [schema.sql](schema.sql): the whole database (every table) in one file.
+- [internal/database/schema.sql](internal/database/schema.sql): the whole
+  database (every table) in one file.
 
 ## Code layout
 

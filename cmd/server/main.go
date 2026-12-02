@@ -22,6 +22,7 @@ import (
 	"github.com/v3danth/free-chat/internal/chat"
 	"github.com/v3danth/free-chat/internal/config"
 	"github.com/v3danth/free-chat/internal/database"
+	"github.com/v3danth/free-chat/internal/fanout"
 	"github.com/v3danth/free-chat/internal/filter"
 	"github.com/v3danth/free-chat/internal/geo"
 	"github.com/v3danth/free-chat/internal/gifs"
@@ -76,14 +77,17 @@ func run() error {
 		return err
 	}
 
-	db, err := database.Open(ctx, database.Config{
-		Host: cfg.MySQLHost, Port: cfg.MySQLPort, User: cfg.MySQLUser,
-		Password: cfg.MySQLPassword, Name: cfg.MySQLDatabase, MaxConns: cfg.MySQLMaxConns,
-	})
+	db, err := database.Open(ctx, database.Config{Path: cfg.DatabasePath, MaxConns: cfg.DatabaseConns})
 	if err != nil {
 		return err
 	}
 	defer db.Close()
+	// Checkpoints stop after everything else that writes, just before the
+	// database closes, and leave the log empty.
+	ckptCtx, stopCkpt := context.WithCancel(context.Background())
+	ckptDone := make(chan struct{})
+	go func() { database.RunCheckpoints(ckptCtx, db, time.Second); close(ckptDone) }()
+	defer func() { stopCkpt(); <-ckptDone }()
 
 	locator, closeGeo, err := openGeo(cfg.GeoIPPath)
 	if err != nil {
@@ -193,7 +197,7 @@ func run() error {
 	}
 	admin.Routes(mux, admin.NewService(db, hub, users, authSvc, modStore, monitor, roomStore), authSvc, ipOf)
 
-	go janitor.Run(ctx, janitor.NewMySQLStore(db), mediaSvc, hub, janitor.Config{
+	go janitor.Run(ctx, janitor.NewSQLiteStore(db), mediaSvc, hub, janitor.Config{
 		Retention: cfg.Retention, Interval: cfg.JanitorInterval,
 	})
 
@@ -233,11 +237,14 @@ func run() error {
 	return nil
 }
 
+// fanoutModes maps SEND_MODE to the shared sender's mode.
+var fanoutModes = map[string]fanout.Mode{"auto": fanout.Auto, "ring": fanout.Ring, "writes": fanout.Writes}
+
 // newHub loads the live rooms and their recent messages once, so joining a
 // room is served from memory.
-func newHub(ctx context.Context, cfg config.Config, roomStore *rooms.MySQLStore, messages *message.MySQLRepository, writer *message.Writer,
-	mediaSvc *media.Service, tickets *mediaticket.Signer, users *user.MySQLRepository, lastSeen *user.LastSeen, blocks *block.MySQLRepository, words *filter.Live,
-	letterStore *letters.MySQLStore,
+func newHub(ctx context.Context, cfg config.Config, roomStore *rooms.SQLiteStore, messages *message.SQLiteRepository, writer *message.Writer,
+	mediaSvc *media.Service, tickets *mediaticket.Signer, users *user.SQLiteRepository, lastSeen *user.LastSeen, blocks *block.SQLiteRepository, words *filter.Live,
+	letterStore *letters.SQLiteStore,
 ) (*chat.Hub, error) {
 	live, err := roomStore.Live(ctx)
 	if err != nil {
@@ -258,6 +265,8 @@ func newHub(ctx context.Context, cfg config.Config, roomStore *rooms.MySQLStore,
 		Letters:      letterStore,
 		LetterDelay:  cfg.LetterDelay,
 		RejoinGrace:  cfg.RejoinGrace,
+		Fanout:       cfg.SendMode != "goroutines",
+		FanoutMode:   fanoutModes[cfg.SendMode],
 		Tickets:      tickets,
 		// A second is quick enough to see someone arrive, and long enough
 		// that a crowd joining at once costs each listener one write.
@@ -298,7 +307,7 @@ func newObscurer(blurURL string) media.Obscurer {
 
 // auditImageOpen records staff opening someone else's image, so looking
 // at a private photo or an original behind a blurred one is never silent.
-func auditImageOpen(store *moderation.MySQLRepository) media.AuditFunc {
+func auditImageOpen(store *moderation.SQLiteRepository) media.AuditFunc {
 	return func(ctx context.Context, actor uint64, m media.Media) error {
 		slog.Info("staff opened image", "actor", actor, "media", m.ID, "owner", m.OwnerID)
 		return store.Log(ctx, moderation.Action{

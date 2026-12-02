@@ -32,22 +32,22 @@ type Letter struct {
 // SentAt is when the letter was written; ids are time-ordered.
 func (l Letter) SentAt() time.Time { return id.Time(l.ID) }
 
-type MySQLStore struct {
+type SQLiteStore struct {
 	db *sql.DB
 }
 
-func NewStore(db *sql.DB) *MySQLStore { return &MySQLStore{db: db} }
+func NewStore(db *sql.DB) *SQLiteStore { return &SQLiteStore{db: db} }
 
 // Send stores l unless the sender already has one on its way to the same
 // person. The check and the insert are one statement, so two quick sends
 // cannot both get through.
-func (s *MySQLStore) Send(ctx context.Context, l Letter) error {
+func (s *SQLiteStore) Send(ctx context.Context, l Letter) error {
 	res, err := s.db.ExecContext(ctx, `
 		INSERT INTO letters (id, sender_id, recipient_id, sender_name, body, deliver_at)
-		SELECT ?, ?, ?, ?, ?, ? FROM DUAL
+		SELECT ?, ?, ?, ?, ?, ?
 		WHERE NOT EXISTS (
 			SELECT 1 FROM letters WHERE sender_id = ? AND recipient_id = ? AND delivered_at IS NULL)`,
-		l.ID, l.SenderID, l.RecipientID, l.SenderName, l.Body, l.DeliverAt.UTC(), l.SenderID, l.RecipientID)
+		l.ID, l.SenderID, l.RecipientID, l.SenderName, l.Body, database.Time(l.DeliverAt), l.SenderID, l.RecipientID)
 	if err != nil {
 		return err
 	}
@@ -65,12 +65,12 @@ func (s *MySQLStore) Send(ctx context.Context, l Letter) error {
 // recipients, oldest first. Asking only for people online means letters to
 // the offline are not read every pass, and cannot fill the batch and hold
 // back letters for people who are here.
-func (s *MySQLStore) Due(ctx context.Context, now time.Time, recipients []uint64, limit int) ([]Letter, error) {
+func (s *SQLiteStore) Due(ctx context.Context, now time.Time, recipients []uint64, limit int) ([]Letter, error) {
 	if len(recipients) == 0 {
 		return nil, nil
 	}
 	in, args := database.In(recipients)
-	args = append(args, now.UTC(), limit)
+	args = append(args, database.Time(now), limit)
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id, sender_id, recipient_id, sender_name, body, deliver_at
 		FROM letters WHERE recipient_id IN `+in+` AND delivered_at IS NULL AND deliver_at <= ?
@@ -91,12 +91,12 @@ func (s *MySQLStore) Due(ctx context.Context, now time.Time, recipients []uint64
 }
 
 // MarkDelivered records that the letters reached their recipients.
-func (s *MySQLStore) MarkDelivered(ctx context.Context, ids []uint64) error {
+func (s *SQLiteStore) MarkDelivered(ctx context.Context, ids []uint64) error {
 	if len(ids) == 0 {
 		return nil
 	}
 	in, args := database.In(ids)
-	_, err := s.db.ExecContext(ctx, `UPDATE letters SET delivered_at = NOW() WHERE id IN `+in, args...)
+	_, err := s.db.ExecContext(ctx, `UPDATE letters SET delivered_at = CURRENT_TIMESTAMP WHERE id IN `+in, args...)
 	return err
 }
 

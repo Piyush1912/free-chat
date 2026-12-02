@@ -3,39 +3,16 @@ package rooms
 import (
 	"context"
 	"errors"
-	"os"
 	"strconv"
-	"strings"
 	"testing"
 
-	"github.com/v3danth/free-chat/internal/database"
+	"github.com/v3danth/free-chat/internal/database/dbtest"
 )
 
-// TestStore runs the room SQL against a real test database. It needs
-// TEST_MYSQL_DATABASE (ending in _test) plus MYSQL_HOST, _PORT, _USER and
-// _PASSWORD; `make test` passes them from .env.
+// TestStore runs the room SQL against a fresh database.
 func TestStore(t *testing.T) {
-	name := os.Getenv("TEST_MYSQL_DATABASE")
-	if !strings.HasSuffix(name, "_test") {
-		t.Skip("set TEST_MYSQL_DATABASE to a *_test database to run")
-	}
 	ctx := context.Background()
-	db, err := database.Open(ctx, database.Config{
-		Host: os.Getenv("MYSQL_HOST"), Port: os.Getenv("MYSQL_PORT"), User: os.Getenv("MYSQL_USER"),
-		Password: os.Getenv("MYSQL_PASSWORD"), Name: name,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	reset := func() {
-		if _, err := db.ExecContext(ctx, `DELETE FROM rooms WHERE id <> ?`, Main); err != nil {
-			t.Fatal(err)
-		}
-	}
-	reset()
-	t.Cleanup(reset)
-	s := NewStore(db)
+	s := NewStore(dbtest.Open(t))
 
 	cricket, err := s.Open(ctx, "Cricket", 0)
 	if err != nil || cricket.Slug != "cricket" {

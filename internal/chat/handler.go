@@ -73,9 +73,12 @@ func (h handler) serveWS(w http.ResponseWriter, r *http.Request, ipOf httpx.IPRe
 		return
 	}
 	c := newClient(u, blocked, conn, &h.hub.stats)
+	fanned := c.attachFanout(h.hub.sender, conn, r)
 	h.hub.register(c)
 
-	go c.writePump()
+	if !fanned {
+		go c.writePump()
+	}
 	go c.readPump(h.hub)
 }
 

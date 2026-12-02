@@ -3,20 +3,14 @@
 # =============================================================================
 
 .PHONY: start build run dev test test-coverage fmt lint vet tidy \
-        db-create db-drop db-reset migrate migrate-test geoip clean help
+        db-reset db-shell geoip clean help
 
 # Database settings come from .env (the same ones the server uses).
 -include .env
 
 BUILD_DIR      := ./bin
 APP            := $(BUILD_DIR)/server
-MYSQL_HOST     ?= localhost
-MYSQL_PORT     ?= 3306
-MYSQL_USER     ?= root
-MYSQL_DATABASE ?= chat_db
-DB_TEST        ?= chat_db_test
-# The password goes through the environment, never the command line.
-MYSQL          := MYSQL_PWD='$(MYSQL_PASSWORD)' mysql -h $(MYSQL_HOST) -P $(MYSQL_PORT) -u $(MYSQL_USER)
+DATABASE_PATH  ?= ./data/drift.db
 
 GREEN  := \033[0;32m
 YELLOW := \033[0;33m
@@ -47,10 +41,8 @@ dev: ## Run with go run
 # Quality
 # -----------------------------------------------------------------------------
 
-test: ## Run all tests with the race detector (database tests use $(DB_TEST))
-	@echo "go test -race -count=1 ./...  (database tests on $(DB_TEST))"
-	@TEST_MYSQL_DATABASE=$(DB_TEST) MYSQL_HOST=$(MYSQL_HOST) MYSQL_PORT=$(MYSQL_PORT) MYSQL_USER=$(MYSQL_USER) \
-	 MYSQL_PASSWORD='$(MYSQL_PASSWORD)' go test -race -count=1 ./...
+test: ## Run all tests with the race detector (each database test makes its own SQLite file)
+	go test -race -count=1 ./...
 
 test-coverage: ## Write coverage.html
 	go test -race -coverprofile=coverage.out ./...
@@ -74,23 +66,12 @@ tidy: ## Tidy go.mod
 # Database
 # -----------------------------------------------------------------------------
 
-db-create: ## Create the app and test databases
-	@$(MYSQL) -e "CREATE DATABASE IF NOT EXISTS $(MYSQL_DATABASE) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci; CREATE DATABASE IF NOT EXISTS $(DB_TEST) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;"
-	$(call done,Databases ready)
+db-reset: ## Delete the database file (all data). The server makes a fresh one on start
+	rm -f $(DATABASE_PATH) $(DATABASE_PATH)-wal $(DATABASE_PATH)-shm
+	$(call done,Database deleted; the next start makes it again)
 
-db-drop: ## Drop the app and test databases (deletes all data)
-	@$(MYSQL) -e "DROP DATABASE IF EXISTS $(MYSQL_DATABASE); DROP DATABASE IF EXISTS $(DB_TEST);"
-	$(call done,Databases dropped)
-
-db-reset: db-drop db-create migrate migrate-test ## Drop both databases and make them again from schema.sql
-
-migrate: ## Load schema.sql into the app database (an empty one)
-	@$(MYSQL) $(MYSQL_DATABASE) < schema.sql
-	$(call done,Tables made)
-
-migrate-test: ## Load schema.sql into the test database (an empty one)
-	@$(MYSQL) $(DB_TEST) < schema.sql
-	$(call done,Test tables made)
+db-shell: ## Open the database in the sqlite3 shell
+	sqlite3 $(DATABASE_PATH)
 
 # -----------------------------------------------------------------------------
 # Other

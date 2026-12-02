@@ -3,8 +3,6 @@ package admin_test
 import (
 	"context"
 	"errors"
-	"os"
-	"strings"
 	"testing"
 	"time"
 
@@ -12,7 +10,7 @@ import (
 	"github.com/v3danth/free-chat/internal/auth"
 	"github.com/v3danth/free-chat/internal/capacity"
 	"github.com/v3danth/free-chat/internal/chat"
-	"github.com/v3danth/free-chat/internal/database"
+	"github.com/v3danth/free-chat/internal/database/dbtest"
 	"github.com/v3danth/free-chat/internal/id"
 	"github.com/v3danth/free-chat/internal/moderation"
 	"github.com/v3danth/free-chat/internal/rooms"
@@ -58,23 +56,10 @@ func TestCreateStaffIsAudited(t *testing.T) {
 	}
 }
 
-// TestOverviewQueries runs the stats SQL against a real test database.
-// It needs TEST_MYSQL_DATABASE (ending in _test) plus MYSQL_HOST, _PORT,
-// _USER and _PASSWORD; `make test` passes them from .env.
+// TestOverviewQueries runs the stats SQL against a fresh database.
 func TestOverviewQueries(t *testing.T) {
-	name := os.Getenv("TEST_MYSQL_DATABASE")
-	if !strings.HasSuffix(name, "_test") {
-		t.Skip("set TEST_MYSQL_DATABASE to a *_test database to run")
-	}
 	ctx := context.Background()
-	db, err := database.Open(ctx, database.Config{
-		Host: os.Getenv("MYSQL_HOST"), Port: os.Getenv("MYSQL_PORT"), User: os.Getenv("MYSQL_USER"),
-		Password: os.Getenv("MYSQL_PASSWORD"), Name: name,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+	db := dbtest.Open(t)
 
 	exec := func(q string, args ...any) int64 {
 		t.Helper()
@@ -85,13 +70,9 @@ func TestOverviewQueries(t *testing.T) {
 		n, _ := res.LastInsertId()
 		return n
 	}
-	for _, table := range []string{"reports", "mod_actions", "messages", "blocks", "ip_bans", "media", "users"} {
-		exec("DELETE FROM " + table)
-	}
-
-	member := exec(`INSERT INTO users (kind, name, gender, age, email, password_hash, country_code) VALUES ('member', 'm1', 'other', 30, 'm1@example.com', 'x', 'IN')`)
-	guest := exec(`INSERT INTO users (kind, name, gender, age, country_code) VALUES ('guest', 'g1', 'male', 20, 'IN')`)
-	exec(`INSERT INTO users (kind, name, gender, age, banned_until) VALUES ('guest', 'g2', 'female', 22, NOW() + INTERVAL 1 DAY)`)
+	member := exec(`INSERT INTO users (kind, name, name_key, gender, age, email, password_hash, country_code) VALUES ('member', 'm1', 'm1', 'other', 30, 'm1@example.com', 'x', 'IN')`)
+	guest := exec(`INSERT INTO users (kind, name, name_key, gender, age, country_code) VALUES ('guest', 'g1', 'g1', 'male', 20, 'IN')`)
+	exec(`INSERT INTO users (kind, name, name_key, gender, age, banned_until) VALUES ('guest', 'g2', 'g2', 'female', 22, datetime('now', '+1 day'))`)
 
 	ids := &id.Generator{}
 	roomMsg := ids.Next()

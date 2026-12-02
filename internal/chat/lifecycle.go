@@ -93,6 +93,9 @@ func (h *Hub) unregister(c *Client) {
 // peers see them leave the room at once, but the chats wait RejoinGrace
 // for them to reconnect. The caller holds h.mu.
 func (h *Hub) holdChatsLocked(c *Client) {
+	if h.closed {
+		return
+	}
 	uid := c.id()
 	repeating := c.repeats.count > 0 && time.Since(c.repeats.last) < repeatWindow
 	if !repeating && !h.hasChatsLocked(uid) {
@@ -179,8 +182,12 @@ func (h *Hub) endChatsLocked(uid uint64) []*Client {
 
 // Close disconnects everyone; used on server shutdown.
 func (h *Hub) Close() {
+	if h.sender != nil {
+		defer h.sender.Close() // after the close frames are queued
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	h.closed = true
 	for _, c := range h.clients {
 		h.detachLocked(c)
 	}

@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -19,7 +20,7 @@ import (
 
 // defaultCapacity is the soak-test result on the reference machine: an
 // 8-core Apple laptop with the server held to one core (GOMAXPROCS=1),
-// MySQL and the load generator on the same machine. 8,900 people stayed
+// MySQL (since replaced by SQLite) and the load generator on the same machine. 8,900 people stayed
 // 5 minutes with 0.15% failing; at 9,000, 2% failed (connects timing out
 // during the ramp). Measure again on the machine Drift runs on and set
 // CAPACITY_USERS; see CapacityUsers and docs/perf.
@@ -32,14 +33,11 @@ type Config struct {
 	// BehindProxy trusts X-Forwarded-For; enable only behind your own proxy.
 	BehindProxy bool
 
-	MySQLHost     string
-	MySQLPort     string
-	MySQLUser     string
-	MySQLPassword string
-	MySQLDatabase string
-	// MySQLMaxConns caps the connection pool. A few connections kept busy
-	// beat many that queue inside MySQL for the same cores.
-	MySQLMaxConns int
+	// DatabasePath is the SQLite file; it is made, with the schema, if missing.
+	DatabasePath string
+	// DatabaseConns caps the connection pool. Readers run beside the one
+	// writer; more only queue on the write lock.
+	DatabaseConns int
 
 	JWTSecret string
 
@@ -70,6 +68,11 @@ type Config struct {
 	// RejoinGrace is how long private chats wait for someone who dropped
 	// off (see websocket.Deps).
 	RejoinGrace time.Duration
+	// SendMode is how sockets are written: one shared sender using "writes"
+	// (plain non-blocking writes, the default and the best measured), "auto"
+	// (the recommended backend, writes today) or "ring" (io_uring, Linux
+	// 5.11+, experimental); or "goroutines", a writer goroutine each.
+	SendMode string
 
 	MediaStoragePath   string
 	MediaMaxUploadSize int64
@@ -138,12 +141,8 @@ func Load() (Config, error) {
 		AvatarStyle: get(e, "AVATAR_STYLE", avatar.StylePoly, avatar.ParseStyle),
 		BehindProxy: get(e, "BEHIND_PROXY", false, strconv.ParseBool),
 
-		MySQLHost:     e.required("MYSQL_HOST"),
-		MySQLPort:     e.required("MYSQL_PORT"),
-		MySQLUser:     e.required("MYSQL_USER"),
-		MySQLPassword: e.required("MYSQL_PASSWORD"),
-		MySQLDatabase: e.required("MYSQL_DATABASE"),
-		MySQLMaxConns: get(e, "MYSQL_MAX_CONNS", database.DefaultMaxConns, strconv.Atoi),
+		DatabasePath:  get(e, "DATABASE_PATH", "./data/drift.db", text),
+		DatabaseConns: get(e, "DATABASE_CONNS", database.DefaultMaxConns, strconv.Atoi),
 
 		JWTSecret: e.required("JWT_SECRET"),
 
@@ -165,6 +164,7 @@ func Load() (Config, error) {
 		KnockRateWindow: get(e, "KNOCK_RATE_WINDOW", 10*time.Minute, seconds),
 		LetterDelay:     get(e, "LETTER_DELAY", 6*time.Hour, seconds),
 		RejoinGrace:     get(e, "REJOIN_GRACE", 45*time.Second, seconds),
+		SendMode:        get(e, "SEND_MODE", "writes", text),
 
 		MediaStoragePath:   get(e, "MEDIA_STORAGE_PATH", "./uploads", text),
 		MediaMaxUploadSize: get(e, "MEDIA_MAX_UPLOAD_SIZE", int64(10<<20), int64s),
@@ -197,6 +197,7 @@ func Load() (Config, error) {
 	e.check(cfg.MessageRateLimit > 0 && cfg.MessageRateWindow > 0, "MESSAGE_RATE_LIMIT and MESSAGE_RATE_WINDOW must be positive")
 	e.check(cfg.KnockRateLimit > 0 && cfg.KnockRateWindow > 0, "KNOCK_RATE_LIMIT and KNOCK_RATE_WINDOW must be positive")
 	e.check(cfg.LetterDelay >= time.Minute && cfg.LetterDelay < cfg.Retention, "LETTER_DELAY must be at least 60 seconds and shorter than DATA_RETENTION")
+	e.check(slices.Contains([]string{"goroutines", "auto", "ring", "writes"}, cfg.SendMode), "SEND_MODE must be goroutines, auto, ring or writes")
 	e.check(cfg.RejoinGrace >= time.Second && cfg.RejoinGrace <= 10*time.Minute, "REJOIN_GRACE must be 1-600 seconds")
 	e.check(cfg.Retention >= time.Hour, "DATA_RETENTION must be at least 3600 seconds")
 	e.check(cfg.JanitorInterval > 0, "JANITOR_INTERVAL must be positive")

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/v3danth/free-chat/internal/apperr"
+	"github.com/v3danth/free-chat/internal/fanout"
 	"github.com/v3danth/free-chat/internal/filter"
 	"github.com/v3danth/free-chat/internal/id"
 	"github.com/v3danth/free-chat/internal/letters"
@@ -100,6 +101,12 @@ type Deps struct {
 	// RejoinGrace is how long a person's private chats wait for them after
 	// their last socket closes. Zero uses defaultRejoinGrace.
 	RejoinGrace time.Duration
+	// Fanout writes every socket from one shared goroutine (fanout.go)
+	// instead of a writer goroutine each; FanoutMode picks io_uring or plain
+	// writes. If the sender cannot start, the hub logs why and uses a
+	// writer per socket.
+	Fanout     bool
+	FanoutMode fanout.Mode
 }
 
 // defaultRejoinGrace covers a reload (a second or two) and a dropped
@@ -115,6 +122,7 @@ type Hub struct {
 
 	stats    hubStats
 	presence presenceQueue
+	sender   *fanout.Sender // nil: a writer goroutine per socket
 
 	mu      sync.RWMutex
 	clients map[uint64]*Client
@@ -131,6 +139,9 @@ type Hub struct {
 	// ago and who still have chats, keyed by user id. Every door's two
 	// people are each in clients or in absent.
 	absent map[uint64]*absence
+	// closed is set by Close: sockets that end during shutdown start no grace
+	// period, or they would outlive the hub as timers.
+	closed bool
 }
 
 // absence keeps what a person left behind while they may still come back:
@@ -160,6 +171,9 @@ func NewHub(d Deps, live []rooms.Room, recent map[uint64][]message.Entry) *Hub {
 	}
 	if h.RejoinGrace <= 0 {
 		h.RejoinGrace = defaultRejoinGrace
+	}
+	if d.Fanout {
+		h.sender = newFanout(&h.stats, d.FanoutMode)
 	}
 	for _, r := range live {
 		rm := newRoom(r)

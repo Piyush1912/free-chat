@@ -1,0 +1,236 @@
+// Package database opens the app's SQLite database and holds the small
+// helpers every repository shares.
+package database
+
+import (
+	"context"
+	"database/sql"
+	_ "embed" // schema.sql
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/mattn/go-sqlite3"
+)
+
+//go:embed schema.sql
+var schema string
+
+// schemaVersion is stored in PRAGMA user_version once schema.sql is loaded.
+const schemaVersion = 1
+
+// DefaultMaxConns sizes the pool. WAL lets readers run beside the one
+// writer; more connections than this only queue on SQLite's write lock.
+const DefaultMaxConns = 8
+
+// driverName is mattn's driver with Drift's per-connection settings.
+const driverName = "sqlite3_drift"
+
+var registerOnce sync.Once
+
+// connPragmas run on every new connection. The DSN cannot set these.
+//   - temp_store=MEMORY: sorts and temporary tables never touch the disk.
+//   - mmap_size=0: in WAL mode a page-cache hit beats an mmap read, which
+//     also probes the WAL index (optimize skill, techniques.md §3).
+//   - wal_autocheckpoint=0: checkpoints run on their own goroutine
+//     (RunCheckpoints), so no write waits for one.
+const connPragmas = `PRAGMA temp_store = MEMORY; PRAGMA mmap_size = 0; PRAGMA wal_autocheckpoint = 0;`
+
+func register() {
+	sql.Register(driverName, &sqlite3.SQLiteDriver{
+		ConnectHook: func(c *sqlite3.SQLiteConn) error {
+			_, err := c.Exec(connPragmas, nil)
+			return err
+		},
+	})
+}
+
+type Config struct {
+	// Path is the database file. It is made, with the schema, if missing.
+	Path string
+	// MaxConns caps the pool; zero means DefaultMaxConns.
+	MaxConns int
+}
+
+// Open opens (and on first use, creates) the database. The settings are the
+// ones the fastest one-box servers use (optimize skill, techniques.md §4):
+//   - WAL with synchronous=NORMAL: a commit is one append to the log, with
+//     no fsync; a power cut can lose the last commits, never corrupt the file.
+//   - _txlock=immediate: every transaction takes the write lock when it
+//     begins, so two transactions never deadlock trying to upgrade, and a
+//     read-then-write transaction is as safe as MySQL's SELECT ... FOR UPDATE.
+//   - busy_timeout: a writer waits up to 5 s for the lock instead of failing.
+//   - a 64 MB page cache per connection, and foreign keys on.
+func Open(ctx context.Context, cfg Config) (*sql.DB, error) {
+	registerOnce.Do(register)
+	q := url.Values{}
+	q.Set("_journal_mode", "WAL")
+	q.Set("_synchronous", "NORMAL")
+	q.Set("_busy_timeout", "5000")
+	q.Set("_foreign_keys", "on")
+	q.Set("_txlock", "immediate")
+	q.Set("_cache_size", "-65536") // KiB, so 64 MB
+	db, err := sql.Open(driverName, "file:"+cfg.Path+"?"+q.Encode())
+	if err != nil {
+		return nil, err
+	}
+	conns := cfg.MaxConns
+	if conns <= 0 {
+		conns = DefaultMaxConns
+	}
+	// Connections are never closed for age: each one keeps its page cache
+	// and prepared statements warm.
+	db.SetMaxOpenConns(conns)
+	db.SetMaxIdleConns(conns)
+	if err := migrate(ctx, db); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return db, nil
+}
+
+// migrate loads schema.sql into an empty database. There is one schema
+// version: before launch, changes go into schema.sql and dev databases are
+// made again.
+func migrate(ctx context.Context, db *sql.DB) error {
+	var version int
+	if err := db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil {
+		return fmt.Errorf("read schema version: %w", err)
+	}
+	switch version {
+	case schemaVersion:
+		return nil
+	case 0:
+	default:
+		return fmt.Errorf("database has schema version %d, this build knows %d", version, schemaVersion)
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin schema: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, schema); err != nil {
+		return fmt.Errorf("load schema: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, fmt.Sprintf(`PRAGMA user_version = %d`, schemaVersion)); err != nil {
+		return fmt.Errorf("set schema version: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit schema: %w", err)
+	}
+	slog.Info("database created", "version", schemaVersion)
+	return nil
+}
+
+// checkpointFrames is how big the log may grow before a checkpoint copies
+// it back into the database: 4,096 pages of 4 KB, 16 MB.
+const checkpointFrames = 4096
+
+// RunCheckpoints copies the write-ahead log back into the database on its
+// own connection until ctx ends. Automatic checkpoints are off, so a write
+// never waits for this fsync. A PASSIVE checkpoint never waits for readers
+// or the writer; it copies what it can and the next round does the rest.
+func RunCheckpoints(ctx context.Context, db *sql.DB, every time.Duration) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			checkpoint(context.Background(), db, "TRUNCATE")
+			return
+		case <-t.C:
+			checkpoint(ctx, db, "PASSIVE")
+		}
+	}
+}
+
+// checkpoint runs one checkpoint of the given mode. A log far past the
+// limit (a long-running reader kept PASSIVE from finishing) gets a RESTART,
+// which waits for readers once so the log can start over.
+func checkpoint(ctx context.Context, db *sql.DB, mode string) {
+	var busy, logFrames, done int
+	err := db.QueryRowContext(ctx, `PRAGMA wal_checkpoint(`+mode+`)`).Scan(&busy, &logFrames, &done)
+	if err != nil {
+		if ctx.Err() == nil {
+			slog.Warn("checkpoint", "mode", mode, "err", err)
+		}
+		return
+	}
+	if mode == "PASSIVE" && logFrames > 16*checkpointFrames {
+		checkpoint(ctx, db, "RESTART")
+	}
+}
+
+// Time is t as the database stores it: UTC, to the second, in the format
+// of CURRENT_TIMESTAMP. Times are compared as text, so every time written
+// must go through this.
+func Time(t time.Time) string {
+	return t.UTC().Format(time.DateTime)
+}
+
+// NullTime is Time for an optional time: nil stays NULL.
+func NullTime(t *time.Time) any {
+	if t == nil {
+		return nil
+	}
+	return Time(*t)
+}
+
+// SecondsAgo is SQL for "now minus ? seconds" in the stored time format;
+// pass the number of seconds as the argument.
+const SecondsAgo = `datetime('now', '-' || ? || ' seconds')`
+
+// IsDuplicateKey reports a UNIQUE or PRIMARY KEY conflict.
+func IsDuplicateKey(err error) bool {
+	var se sqlite3.Error
+	return errors.As(err, &se) &&
+		(se.ExtendedCode == sqlite3.ErrConstraintUnique || se.ExtendedCode == sqlite3.ErrConstraintPrimaryKey)
+}
+
+// IsDuplicateKeyOn reports a UNIQUE conflict on the named column
+// ("users.member_key").
+func IsDuplicateKeyOn(err error, column string) bool {
+	return IsDuplicateKey(err) && strings.Contains(err.Error(), column)
+}
+
+// In builds "(?, ?, ...)" and its args for a non-empty slice.
+func In[T any](vals []T) (string, []any) {
+	args := make([]any, len(vals))
+	for i, v := range vals {
+		args[i] = v
+	}
+	return "(" + strings.TrimSuffix(strings.Repeat("?, ", len(vals)), ", ") + ")", args
+}
+
+// Collect scans a single-column result set.
+func Collect[T any](ctx context.Context, q interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}, query string, args ...any) ([]T, error) {
+	rows, err := q.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []T
+	for rows.Next() {
+		var v T
+		if err := rows.Scan(&v); err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+// TimePtr converts a nullable time for scanning targets.
+func TimePtr(t sql.NullTime) *time.Time {
+	if !t.Valid {
+		return nil
+	}
+	return &t.Time
+}

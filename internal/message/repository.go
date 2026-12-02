@@ -18,12 +18,12 @@ type Repository interface {
 	Hide(ctx context.Context, id uint64) error
 }
 
-type MySQLRepository struct {
+type SQLiteRepository struct {
 	db *sql.DB
 }
 
-func NewRepository(db *sql.DB) *MySQLRepository {
-	return &MySQLRepository{db: db}
+func NewRepository(db *sql.DB) *SQLiteRepository {
+	return &SQLiteRepository{db: db}
 }
 
 const selectMessage = `
@@ -32,7 +32,7 @@ const selectMessage = `
 
 // InsertBatch writes every message in one statement: one round trip and
 // one commit for the whole batch.
-func (r *MySQLRepository) InsertBatch(ctx context.Context, msgs []Message) error {
+func (r *SQLiteRepository) InsertBatch(ctx context.Context, msgs []Message) error {
 	if len(msgs) == 0 {
 		return nil
 	}
@@ -50,7 +50,7 @@ func (r *MySQLRepository) InsertBatch(ctx context.Context, msgs []Message) error
 	return err
 }
 
-func (r *MySQLRepository) Recent(ctx context.Context, roomID uint64, limit int) ([]Entry, error) {
+func (r *SQLiteRepository) Recent(ctx context.Context, roomID uint64, limit int) ([]Entry, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT m.id, m.room_id, m.sender_id, m.sender_name, m.body, COALESCE(m.media_id, 0), m.view_once, COALESCE(md.file_key, '')
 		FROM messages m
@@ -74,7 +74,7 @@ func (r *MySQLRepository) Recent(ctx context.Context, roomID uint64, limit int) 
 	return out, rows.Err()
 }
 
-func (r *MySQLRepository) Get(ctx context.Context, id uint64) (Message, error) {
+func (r *SQLiteRepository) Get(ctx context.Context, id uint64) (Message, error) {
 	msgs, err := r.list(ctx, selectMessage+`WHERE id = ?`, id)
 	if err != nil {
 		return Message{}, err
@@ -85,7 +85,7 @@ func (r *MySQLRepository) Get(ctx context.Context, id uint64) (Message, error) {
 	return msgs[0], nil
 }
 
-func (r *MySQLRepository) Before(ctx context.Context, m Message, n int) ([]Message, error) {
+func (r *SQLiteRepository) Before(ctx context.Context, m Message, n int) ([]Message, error) {
 	if !m.IsDirect() {
 		return r.list(ctx, selectMessage+`WHERE room_id = ? AND id < ? ORDER BY id DESC LIMIT ?`, m.RoomID, m.ID, n)
 	}
@@ -94,12 +94,12 @@ func (r *MySQLRepository) Before(ctx context.Context, m Message, n int) ([]Messa
 		ORDER BY id DESC LIMIT ?`, m.SenderID, m.RecipientID, m.RecipientID, m.SenderID, m.ID, n)
 }
 
-func (r *MySQLRepository) BySender(ctx context.Context, senderID uint64, limit int) ([]Message, error) {
+func (r *SQLiteRepository) BySender(ctx context.Context, senderID uint64, limit int) ([]Message, error) {
 	return r.list(ctx, selectMessage+`WHERE sender_id = ? ORDER BY id DESC LIMIT ?`, senderID, limit)
 }
 
-func (r *MySQLRepository) Hide(ctx context.Context, id uint64) error {
-	res, err := r.db.ExecContext(ctx, `UPDATE messages SET hidden_at = COALESCE(hidden_at, NOW()) WHERE id = ?`, id)
+func (r *SQLiteRepository) Hide(ctx context.Context, id uint64) error {
+	res, err := r.db.ExecContext(ctx, `UPDATE messages SET hidden_at = COALESCE(hidden_at, CURRENT_TIMESTAMP) WHERE id = ?`, id)
 	if err != nil {
 		return err
 	}
@@ -112,7 +112,7 @@ func (r *MySQLRepository) Hide(ctx context.Context, id uint64) error {
 }
 
 // Unhide undoes Hide, for a message restored after its reports are dismissed.
-func (r *MySQLRepository) Unhide(ctx context.Context, id uint64) error {
+func (r *SQLiteRepository) Unhide(ctx context.Context, id uint64) error {
 	res, err := r.db.ExecContext(ctx, `UPDATE messages SET hidden_at = NULL WHERE id = ?`, id)
 	if err != nil {
 		return err
@@ -127,7 +127,7 @@ func (r *MySQLRepository) Unhide(ctx context.Context, id uint64) error {
 
 // MediaSeenBy reports whether viewer could have seen an image in a message:
 // posted to a room, or sent to or by them privately.
-func (r *MySQLRepository) MediaSeenBy(ctx context.Context, mediaID, viewer uint64) (bool, error) {
+func (r *SQLiteRepository) MediaSeenBy(ctx context.Context, mediaID, viewer uint64) (bool, error) {
 	var seen bool
 	err := r.db.QueryRowContext(ctx, `
 		SELECT EXISTS (SELECT 1 FROM messages
@@ -136,7 +136,7 @@ func (r *MySQLRepository) MediaSeenBy(ctx context.Context, mediaID, viewer uint6
 	return seen, err
 }
 
-func (r *MySQLRepository) list(ctx context.Context, query string, args ...any) ([]Message, error) {
+func (r *SQLiteRepository) list(ctx context.Context, query string, args ...any) ([]Message, error) {
 	rows, err := r.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err

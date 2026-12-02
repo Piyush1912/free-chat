@@ -299,7 +299,7 @@ any --expired--> expired
 claimed (the network refused the request before it reached the server).
 Once the server returns 200, the photo is spent, even if drawing it fails.
 
-## Data changes (now in schema.sql)
+## Data changes (now in internal/database/schema.sql)
 
 ```sql
 ALTER TABLE media

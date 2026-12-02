@@ -14,14 +14,14 @@ import (
 // table now and then, stays exact for this process. Its size is the
 // number of active bans.
 type BanCache struct {
-	*MySQLRepository
+	*SQLiteRepository
 
 	mu    sync.RWMutex
 	until map[string]time.Time // IP hash -> ban expiry
 }
 
-func NewBanCache(repo *MySQLRepository) *BanCache {
-	return &BanCache{MySQLRepository: repo, until: map[string]time.Time{}}
+func NewBanCache(repo *SQLiteRepository) *BanCache {
+	return &BanCache{SQLiteRepository: repo, until: map[string]time.Time{}}
 }
 
 // IsIPBanned answers from memory; it never fails.
@@ -34,7 +34,7 @@ func (c *BanCache) IsIPBanned(_ context.Context, ipHash []byte) (bool, error) {
 
 // BanIP saves the ban, then makes it take effect at once.
 func (c *BanCache) BanIP(ctx context.Context, ipHash []byte, until time.Time, reason string, actor uint64) error {
-	if err := c.MySQLRepository.BanIP(ctx, ipHash, until, reason, actor); err != nil {
+	if err := c.SQLiteRepository.BanIP(ctx, ipHash, until, reason, actor); err != nil {
 		return err
 	}
 	c.mu.Lock()

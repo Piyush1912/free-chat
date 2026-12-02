@@ -20,7 +20,8 @@ var (
 	ErrPhotoNotYours = apperr.New(apperr.Forbidden, "you can only use a photo you uploaded")
 )
 
-const memberNameIndex = "uniq_member_name"
+// memberKeyColumn is named in SQLite's error when a member name is taken.
+const memberKeyColumn = "users.member_key"
 
 type Repository interface {
 	// Create inserts u and returns the stored row, including DB defaults.
@@ -51,12 +52,12 @@ type Repository interface {
 	AcceptTerms(ctx context.Context, id uint64, version string) error
 }
 
-type MySQLRepository struct {
+type SQLiteRepository struct {
 	db *sql.DB
 }
 
-func NewRepository(db *sql.DB) *MySQLRepository {
-	return &MySQLRepository{db: db}
+func NewRepository(db *sql.DB) *SQLiteRepository {
+	return &SQLiteRepository{db: db}
 }
 
 const selectUser = `
@@ -66,18 +67,18 @@ const selectUser = `
 	FROM users u
 	LEFT JOIN media m ON m.id = u.photo_media_id AND m.removed_at IS NULL `
 
-func (r *MySQLRepository) Create(ctx context.Context, u User) (User, error) {
+func (r *SQLiteRepository) Create(ctx context.Context, u User) (User, error) {
 	const query = `
-		INSERT INTO users (kind, role, name, gender, age, tags, about, location,
+		INSERT INTO users (kind, role, name, name_key, gender, age, tags, about, location,
 		                   country_code, email, password_hash, ip_hash, terms_version, terms_accepted_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, IF(? IS NULL, NULL, CURRENT_TIMESTAMP))`
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? IS NULL THEN NULL ELSE CURRENT_TIMESTAMP END)`
 
 	p := u.Profile
 	terms := nullString(u.TermsVersion)
-	res, err := r.db.ExecContext(ctx, query, u.Kind, u.Role, p.Name, p.Gender, p.Age, tagsJSON(p.Tags),
+	res, err := r.db.ExecContext(ctx, query, u.Kind, u.Role, p.Name, NameKey(p.Name), p.Gender, p.Age, tagsJSON(p.Tags),
 		p.About, p.Location, nullString(u.Country), u.Email, u.PasswordHash, u.IPHash, terms, terms)
 	switch {
-	case database.IsDuplicateKeyOn(err, memberNameIndex):
+	case database.IsDuplicateKeyOn(err, memberKeyColumn):
 		return User{}, ErrNameTaken
 	case database.IsDuplicateKey(err):
 		return User{}, ErrEmailTaken
@@ -92,15 +93,15 @@ func (r *MySQLRepository) Create(ctx context.Context, u User) (User, error) {
 	return r.GetByID(ctx, uint64(id))
 }
 
-func (r *MySQLRepository) GetByID(ctx context.Context, id uint64) (User, error) {
+func (r *SQLiteRepository) GetByID(ctx context.Context, id uint64) (User, error) {
 	return r.one(ctx, selectUser+`WHERE u.id = ?`, id)
 }
 
-func (r *MySQLRepository) GetByEmail(ctx context.Context, email string) (User, error) {
+func (r *SQLiteRepository) GetByEmail(ctx context.Context, email string) (User, error) {
 	return r.one(ctx, selectUser+`WHERE u.email = ?`, email)
 }
 
-func (r *MySQLRepository) UpdateCard(ctx context.Context, id uint64, tags []string, about, location string, photoID *uint64) error {
+func (r *SQLiteRepository) UpdateCard(ctx context.Context, id uint64, tags []string, about, location string, photoID *uint64) error {
 	const query = `
 		UPDATE users SET tags = ?, about = ?, location = ?, photo_media_id = ?
 		WHERE id = ? AND (? IS NULL OR EXISTS (
@@ -121,7 +122,7 @@ func (r *MySQLRepository) UpdateCard(ctx context.Context, id uint64, tags []stri
 	return nil
 }
 
-func (r *MySQLRepository) UpdateSettings(ctx context.Context, id uint64, s Settings) error {
+func (r *SQLiteRepository) UpdateSettings(ctx context.Context, id uint64, s Settings) error {
 	_, err := r.db.ExecContext(ctx, `
 		UPDATE users SET knocks_from = ?, hide_gender = ? WHERE id = ?`,
 		s.KnocksFrom, s.HideGender, id)
@@ -131,14 +132,14 @@ func (r *MySQLRepository) UpdateSettings(ctx context.Context, id uint64, s Setti
 // touchChunk bounds one TouchMany statement's IN list.
 const touchChunk = 500
 
-func (r *MySQLRepository) TouchMany(ctx context.Context, ids []uint64) error {
+func (r *SQLiteRepository) TouchMany(ctx context.Context, ids []uint64) error {
 	var q strings.Builder
 	args := make([]any, 0, min(len(ids), touchChunk))
 	for start := 0; start < len(ids); start += touchChunk {
 		chunk := ids[start:min(start+touchChunk, len(ids))]
 		q.Reset()
 		q.Grow(64 + 2*len(chunk))
-		q.WriteString(`UPDATE users SET last_seen_at = NOW() WHERE id IN (`)
+		q.WriteString(`UPDATE users SET last_seen_at = CURRENT_TIMESTAMP WHERE id IN (`)
 		args = args[:0]
 		for i, id := range chunk {
 			if i > 0 {
@@ -155,53 +156,47 @@ func (r *MySQLRepository) TouchMany(ctx context.Context, ids []uint64) error {
 	return nil
 }
 
-func (r *MySQLRepository) SetRole(ctx context.Context, id uint64, role Role) error {
+func (r *SQLiteRepository) SetRole(ctx context.Context, id uint64, role Role) error {
 	return r.exec(ctx, `UPDATE users SET role = ? WHERE id = ? AND kind = 'member'`, role, id)
 }
 
-func (r *MySQLRepository) SetBan(ctx context.Context, id uint64, until *time.Time) error {
+func (r *SQLiteRepository) SetBan(ctx context.Context, id uint64, until *time.Time) error {
 	return r.exec(ctx, `
 		UPDATE users SET banned_until = ?,
-		       token_version = token_version + IF(? IS NULL, 0, 1)
-		WHERE id = ?`, until, until, id)
+		       token_version = token_version + (? IS NOT NULL)
+		WHERE id = ?`, database.NullTime(until), database.NullTime(until), id)
 }
 
 // RevokeGuestsNamed hands a guest name to whoever claims it after its owner
 // left: the old owner's token stops working, so two people never answer to
-// one name. Names match ignoring case and accents (sameName), the rule
-// NameKey applies in memory.
-func (r *MySQLRepository) RevokeGuestsNamed(ctx context.Context, name string, keep uint64) error {
+// one name. Names match by NameKey (case and accents ignored), the rule
+// the hub applies in memory.
+func (r *SQLiteRepository) RevokeGuestsNamed(ctx context.Context, name string, keep uint64) error {
 	_, err := r.db.ExecContext(ctx, `
 		UPDATE users SET token_version = token_version + 1
-		WHERE kind = 'guest' AND `+sameName+` AND id <> ?`, name, keep)
+		WHERE kind = 'guest' AND name_key = ? AND id <> ?`, NameKey(name), keep)
 	return err
 }
 
-// sameName compares the name column with an argument under the one rule
-// for names: case and accents ignored. It names the collation instead of
-// trusting the column's, so the rule cannot drift from NameKey if the
-// table changes. The idx_guest_name index is still used.
-const sameName = "name = ? COLLATE utf8mb4_0900_ai_ci"
-
 // IsGuestNameClaimedSince tells a returning guest why their session ended.
 // Ids only grow, so a newer guest with the name is the one who took it.
-func (r *MySQLRepository) IsGuestNameClaimedSince(ctx context.Context, name string, id uint64) (bool, error) {
+func (r *SQLiteRepository) IsGuestNameClaimedSince(ctx context.Context, name string, id uint64) (bool, error) {
 	var claimed bool
 	err := r.db.QueryRowContext(ctx, `
-		SELECT EXISTS (SELECT 1 FROM users WHERE kind = 'guest' AND `+sameName+` AND id > ?)`,
-		name, id).Scan(&claimed)
+		SELECT EXISTS (SELECT 1 FROM users WHERE kind = 'guest' AND name_key = ? AND id > ?)`,
+		NameKey(name), id).Scan(&claimed)
 	return claimed, err
 }
 
-func (r *MySQLRepository) SetMute(ctx context.Context, id uint64, until *time.Time) error {
-	return r.exec(ctx, `UPDATE users SET muted_until = ? WHERE id = ?`, until, id)
+func (r *SQLiteRepository) SetMute(ctx context.Context, id uint64, until *time.Time) error {
+	return r.exec(ctx, `UPDATE users SET muted_until = ? WHERE id = ?`, database.NullTime(until), id)
 }
 
-func (r *MySQLRepository) RevokeTokens(ctx context.Context, id uint64) error {
+func (r *SQLiteRepository) RevokeTokens(ctx context.Context, id uint64) error {
 	return r.exec(ctx, `UPDATE users SET token_version = token_version + 1 WHERE id = ?`, id)
 }
 
-func (r *MySQLRepository) ListStaff(ctx context.Context) ([]User, error) {
+func (r *SQLiteRepository) ListStaff(ctx context.Context) ([]User, error) {
 	rows, err := r.db.QueryContext(ctx, selectUser+`WHERE u.role IN ('admin', 'moderator') ORDER BY u.role = 'admin' DESC, u.id`)
 	if err != nil {
 		return nil, err
@@ -218,7 +213,7 @@ func (r *MySQLRepository) ListStaff(ctx context.Context) ([]User, error) {
 	return staff, rows.Err()
 }
 
-func (r *MySQLRepository) exec(ctx context.Context, query string, args ...any) error {
+func (r *SQLiteRepository) exec(ctx context.Context, query string, args ...any) error {
 	res, err := r.db.ExecContext(ctx, query, args...)
 	if err != nil {
 		return err
@@ -231,12 +226,12 @@ func (r *MySQLRepository) exec(ctx context.Context, query string, args ...any) e
 	return nil
 }
 
-func (r *MySQLRepository) AcceptTerms(ctx context.Context, id uint64, version string) error {
+func (r *SQLiteRepository) AcceptTerms(ctx context.Context, id uint64, version string) error {
 	_, err := r.db.ExecContext(ctx, `UPDATE users SET terms_version = ?, terms_accepted_at = CURRENT_TIMESTAMP WHERE id = ?`, version, id)
 	return err
 }
 
-func (r *MySQLRepository) one(ctx context.Context, query string, args ...any) (User, error) {
+func (r *SQLiteRepository) one(ctx context.Context, query string, args ...any) (User, error) {
 	u, err := scanUser(r.db.QueryRowContext(ctx, query, args...))
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, ErrNotFound

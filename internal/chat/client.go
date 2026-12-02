@@ -7,6 +7,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"github.com/v3danth/free-chat/internal/fanout"
 	"github.com/v3danth/free-chat/internal/user"
 )
 
@@ -48,6 +49,9 @@ type Client struct {
 
 	mu     sync.Mutex // guards closed and the close of send
 	closed bool
+	// fan writes this socket from the hub's shared sender (fanout.go)
+	// instead of send and writePump; nil on the goroutine path.
+	fan *fanout.Conn
 
 	// Guarded by Hub.mu.
 	user  user.User
@@ -93,6 +97,10 @@ func (c *Client) deliver(frame []byte) {
 	if c.closed {
 		return
 	}
+	if c.fan != nil {
+		c.fan.Send(frame) // a full queue drops the socket; the sender counts it
+		return
+	}
 	select {
 	case c.send <- frame:
 		if len(c.send) >= hurryAt {
@@ -117,11 +125,18 @@ func (c *Client) close() {
 	c.closeLocked()
 }
 
+// On the fan-out path the sender sends what is queued, then a close
+// frame, then closes the socket.
 func (c *Client) closeLocked() {
-	if !c.closed {
-		c.closed = true
-		close(c.send)
+	if c.closed {
+		return
 	}
+	c.closed = true
+	if c.fan != nil {
+		c.fan.Close()
+		return
+	}
+	close(c.send)
 }
 
 // readPump owns all reads. Deadlines are refreshed by pongs, so a dead peer

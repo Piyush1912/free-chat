@@ -1,0 +1,90 @@
+package chat
+
+import (
+	"bytes"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	gws "github.com/gorilla/websocket"
+)
+
+// newRingHarness is newHarness with the shared sender on io_uring. It
+// skips where io_uring does not exist. DRIFT_TEST_SEND=ring (or writes)
+// puts the whole hub suite on the shared sender.
+func newRingHarness(t *testing.T) *harness {
+	t.Setenv("DRIFT_TEST_SEND", "ring")
+	h := newHarness(t)
+	if h.hub.sender == nil {
+		t.Skip("io_uring is not available here")
+	}
+	return h
+}
+
+// TestRingFramesDecode checks the shared sender with Drift's settings and a
+// real client that negotiated compression: a hello big enough to be deflated,
+// then lines that arrive together and go out as one message.
+func TestRingFramesDecode(t *testing.T) {
+	h := newRingHarness(t)
+	const crowd = 20 // about 130 bytes a card, so the hello passes compressFrom and is deflated
+	// Kept reachable: Go closes a socket nobody references when it is
+	// garbage collected.
+	people := make([]*peer, 0, crowd)
+	for i := range crowd {
+		people = append(people, h.join("crowd"+string(rune('a'+i))))
+	}
+	defer runtime.KeepAlive(people)
+
+	asha := h.join("asha")
+	dialer := gws.Dialer{EnableCompression: true}
+	conn, _, err := dialer.Dial(h.wsURL+asha.token, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	_, hello, err := conn.ReadMessage()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.HasPrefix(hello, []byte(`{"type":"hello"`)) || bytes.Count(hello, []byte(`"name":"crowd`)) != crowd || len(hello) < compressFrom {
+		t.Fatalf("hello (%d bytes) did not decode whole: %.200q", len(hello), hello)
+	}
+
+	if err := conn.WriteJSON(map[string]any{"type": "join", "room_id": 1}); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{"one", "two", "three"} {
+		if err := conn.WriteJSON(map[string]any{"type": "chat", "room_id": 1, "content": s}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var seen []string
+	for len(seen) < 3 {
+		_, msg, err := conn.ReadMessage()
+		if err != nil {
+			t.Fatalf("after %v: %v", seen, err)
+		}
+		for line := range bytes.SplitSeq(msg, []byte("\n")) {
+			for _, s := range []string{"one", "two", "three"} {
+				if bytes.Contains(line, []byte(`"content":"`+s+`"`)) {
+					seen = append(seen, s)
+				}
+			}
+		}
+	}
+	if strings.Join(seen, ",") != "one,two,three" {
+		t.Fatalf("lines arrived as %v", seen)
+	}
+
+	h.hub.Kick(asha.id, "kicked", "bye", time.Time{})
+	for {
+		if _, _, err := conn.ReadMessage(); err != nil {
+			if !gws.IsCloseError(err, gws.CloseNoStatusReceived) && !strings.Contains(err.Error(), "EOF") {
+				t.Logf("closed with %v", err)
+			}
+			break
+		}
+	}
+}

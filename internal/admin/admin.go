@@ -125,10 +125,10 @@ func (s *Service) people(ctx context.Context) (People, error) {
 	var p People
 	err := s.db.QueryRowContext(ctx, `
 		SELECT COALESCE(SUM(kind = 'member'), 0),
-		       COALESCE(SUM(kind = 'guest'  AND created_at >= NOW() - INTERVAL 1 DAY), 0),
-		       COALESCE(SUM(kind = 'member' AND created_at >= NOW() - INTERVAL 1 DAY), 0),
-		       COALESCE(SUM(kind = 'guest'  AND created_at >= NOW() - INTERVAL 7 DAY), 0),
-		       COALESCE(SUM(kind = 'member' AND created_at >= NOW() - INTERVAL 7 DAY), 0)
+		       COALESCE(SUM(kind = 'guest'  AND created_at >= datetime('now', '-1 day')), 0),
+		       COALESCE(SUM(kind = 'member' AND created_at >= datetime('now', '-1 day')), 0),
+		       COALESCE(SUM(kind = 'guest'  AND created_at >= datetime('now', '-7 days')), 0),
+		       COALESCE(SUM(kind = 'member' AND created_at >= datetime('now', '-7 days')), 0)
 		FROM users`).Scan(&p.Members, &p.Guests24h, &p.Members24h, &p.Guests7d, &p.Members7d)
 	return p, err
 }
@@ -142,7 +142,7 @@ func (s *Service) messages(ctx context.Context, now time.Time) (Messages, error)
 		m.PerHour[i].Hour = first.Add(time.Duration(i) * time.Hour).Unix()
 	}
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT (id >> 12) DIV 3600000 AS h,
+		SELECT (id >> 12) / 3600000 AS h,
 		       SUM(recipient_id IS NULL), SUM(recipient_id IS NOT NULL)
 		FROM messages WHERE id >= ? GROUP BY h`, id.Floor(first))
 	if err != nil {
@@ -169,16 +169,16 @@ func (s *Service) safety(ctx context.Context) (Safety, error) {
 	sf := Safety{Reasons7d: map[string]int{}}
 	err := s.db.QueryRowContext(ctx, `
 		SELECT (SELECT COUNT(*) FROM reports WHERE status = 'open'),
-		       (SELECT COUNT(*) FROM users WHERE banned_until > NOW()),
-		       (SELECT COUNT(*) FROM users WHERE muted_until > NOW()),
-		       (SELECT COUNT(*) FROM ip_bans WHERE expires_at > NOW())`).
+		       (SELECT COUNT(*) FROM users WHERE banned_until > CURRENT_TIMESTAMP),
+		       (SELECT COUNT(*) FROM users WHERE muted_until > CURRENT_TIMESTAMP),
+		       (SELECT COUNT(*) FROM ip_bans WHERE expires_at > CURRENT_TIMESTAMP)`).
 		Scan(&sf.OpenReports, &sf.Banned, &sf.Muted, &sf.IPBans)
 	if err != nil {
 		return sf, err
 	}
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT reason, COUNT(*) FROM reports
-		WHERE created_at >= NOW() - INTERVAL 7 DAY GROUP BY reason`)
+		WHERE created_at >= datetime('now', '-7 days') GROUP BY reason`)
 	if err != nil {
 		return sf, err
 	}
@@ -197,7 +197,7 @@ func (s *Service) safety(ctx context.Context) (Safety, error) {
 func (s *Service) countries(ctx context.Context) ([]CountryCount, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT COALESCE(country_code, ''), COUNT(*) FROM users
-		WHERE created_at >= NOW() - INTERVAL 7 DAY
+		WHERE created_at >= datetime('now', '-7 days')
 		GROUP BY 1 ORDER BY 2 DESC LIMIT 10`)
 	if err != nil {
 		return nil, err
@@ -228,7 +228,7 @@ const maxMutes = 1000
 // a person's card.
 func (s *Service) Mutes(ctx context.Context) ([]Mute, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, muted_until FROM users WHERE muted_until > NOW()
+		SELECT id, muted_until FROM users WHERE muted_until > CURRENT_TIMESTAMP
 		ORDER BY muted_until LIMIT ?`, maxMutes)
 	if err != nil {
 		return nil, fmt.Errorf("list mutes: %w", err)

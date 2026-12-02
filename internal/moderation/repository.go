@@ -10,17 +10,17 @@ import (
 	"github.com/v3danth/free-chat/internal/filter"
 )
 
-type MySQLRepository struct {
+type SQLiteRepository struct {
 	db *sql.DB
 }
 
-func NewRepository(db *sql.DB) *MySQLRepository {
-	return &MySQLRepository{db: db}
+func NewRepository(db *sql.DB) *SQLiteRepository {
+	return &SQLiteRepository{db: db}
 }
 
 // --- banned words ---
 
-func (r *MySQLRepository) ListWords(ctx context.Context) ([]Word, error) {
+func (r *SQLiteRepository) ListWords(ctx context.Context) ([]Word, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT id, word, action, created_at FROM banned_words ORDER BY word`)
 	if err != nil {
 		return nil, err
@@ -37,7 +37,7 @@ func (r *MySQLRepository) ListWords(ctx context.Context) ([]Word, error) {
 	return out, rows.Err()
 }
 
-func (r *MySQLRepository) AddWord(ctx context.Context, word string, action filter.Action, actor uint64) error {
+func (r *SQLiteRepository) AddWord(ctx context.Context, word string, action filter.Action, actor uint64) error {
 	_, err := r.db.ExecContext(ctx, `INSERT INTO banned_words (word, action, created_by) VALUES (?, ?, NULLIF(?, 0))`, word, action, actor)
 	if database.IsDuplicateKey(err) {
 		return ErrWordExists
@@ -45,7 +45,7 @@ func (r *MySQLRepository) AddWord(ctx context.Context, word string, action filte
 	return err
 }
 
-func (r *MySQLRepository) RemoveWord(ctx context.Context, id uint64) (string, error) {
+func (r *SQLiteRepository) RemoveWord(ctx context.Context, id uint64) (string, error) {
 	var word string
 	err := r.db.QueryRowContext(ctx, `SELECT word FROM banned_words WHERE id = ?`, id).Scan(&word)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -60,24 +60,24 @@ func (r *MySQLRepository) RemoveWord(ctx context.Context, id uint64) (string, er
 
 // --- IP bans ---
 
-func (r *MySQLRepository) BanIP(ctx context.Context, ipHash []byte, until time.Time, reason string, actor uint64) error {
+func (r *SQLiteRepository) BanIP(ctx context.Context, ipHash []byte, until time.Time, reason string, actor uint64) error {
 	_, err := r.db.ExecContext(ctx, `
 		INSERT INTO ip_bans (ip_hash, expires_at, reason, created_by) VALUES (?, ?, ?, NULLIF(?, 0))
-		ON DUPLICATE KEY UPDATE expires_at = GREATEST(expires_at, VALUES(expires_at)), reason = VALUES(reason)`,
-		ipHash, until, reason, actor)
+		ON CONFLICT (ip_hash) DO UPDATE SET expires_at = MAX(expires_at, excluded.expires_at), reason = excluded.reason`,
+		ipHash, database.Time(until), reason, actor)
 	return err
 }
 
-func (r *MySQLRepository) IsIPBanned(ctx context.Context, ipHash []byte) (bool, error) {
+func (r *SQLiteRepository) IsIPBanned(ctx context.Context, ipHash []byte) (bool, error) {
 	var banned bool
 	err := r.db.QueryRowContext(ctx,
-		`SELECT EXISTS (SELECT 1 FROM ip_bans WHERE ip_hash = ? AND expires_at > NOW())`, ipHash).Scan(&banned)
+		`SELECT EXISTS (SELECT 1 FROM ip_bans WHERE ip_hash = ? AND expires_at > CURRENT_TIMESTAMP)`, ipHash).Scan(&banned)
 	return banned, err
 }
 
 // activeIPBans is every unexpired ban, keyed by IP hash.
-func (r *MySQLRepository) activeIPBans(ctx context.Context) (map[string]time.Time, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT ip_hash, expires_at FROM ip_bans WHERE expires_at > NOW()`)
+func (r *SQLiteRepository) activeIPBans(ctx context.Context) (map[string]time.Time, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT ip_hash, expires_at FROM ip_bans WHERE expires_at > CURRENT_TIMESTAMP`)
 	if err != nil {
 		return nil, err
 	}
@@ -101,7 +101,7 @@ const selectReport = `
 	       status, handled_by, handled_at, created_at
 	FROM reports `
 
-func (r *MySQLRepository) CreateReport(ctx context.Context, rep Report) error {
+func (r *SQLiteRepository) CreateReport(ctx context.Context, rep Report) error {
 	_, err := r.db.ExecContext(ctx, `
 		INSERT INTO reports (reporter_id, target_type, target_id, target_user_id, reason, note, evidence)
 		VALUES (?, ?, ?, ?, ?, ?, ?)`,
@@ -112,7 +112,7 @@ func (r *MySQLRepository) CreateReport(ctx context.Context, rep Report) error {
 	return err
 }
 
-func (r *MySQLRepository) CountOpen(ctx context.Context, t TargetType, targetID uint64) (int, error) {
+func (r *SQLiteRepository) CountOpen(ctx context.Context, t TargetType, targetID uint64) (int, error) {
 	var n int
 	err := r.db.QueryRowContext(ctx,
 		`SELECT COUNT(*) FROM reports WHERE target_type = ? AND target_id = ? AND status = 'open'`, t, targetID).Scan(&n)
@@ -121,18 +121,18 @@ func (r *MySQLRepository) CountOpen(ctx context.Context, t TargetType, targetID 
 
 // CountTrustedOpen leaves out reports from guests younger than minAge, so a
 // burst of throwaway guests cannot hide content (see trustedReporterAge).
-func (r *MySQLRepository) CountTrustedOpen(ctx context.Context, t TargetType, targetID uint64, minAge time.Duration) (int, error) {
+func (r *SQLiteRepository) CountTrustedOpen(ctx context.Context, t TargetType, targetID uint64, minAge time.Duration) (int, error) {
 	var n int
 	err := r.db.QueryRowContext(ctx, `
 		SELECT COUNT(*) FROM reports r JOIN users u ON u.id = r.reporter_id
 		WHERE r.target_type = ? AND r.target_id = ? AND r.status = 'open'
-		  AND (u.kind = 'member' OR u.created_at <= NOW() - INTERVAL ? SECOND)`,
+		  AND (u.kind = 'member' OR u.created_at <= `+database.SecondsAgo+`)`,
 		t, targetID, int64(minAge/time.Second)).Scan(&n)
 	return n, err
 }
 
 // ListReports returns reports with status, oldest first (a queue).
-func (r *MySQLRepository) ListReports(ctx context.Context, status Status, limit int) ([]Report, error) {
+func (r *SQLiteRepository) ListReports(ctx context.Context, status Status, limit int) ([]Report, error) {
 	// The open queue is worked oldest first; closed reports are history,
 	// where the latest matter most.
 	order := "id"
@@ -155,9 +155,9 @@ func (r *MySQLRepository) ListReports(ctx context.Context, status Status, limit 
 	return out, rows.Err()
 }
 
-func (r *MySQLRepository) SetReportStatus(ctx context.Context, id uint64, status Status, actor uint64) error {
+func (r *SQLiteRepository) SetReportStatus(ctx context.Context, id uint64, status Status, actor uint64) error {
 	res, err := r.db.ExecContext(ctx, `
-		UPDATE reports SET status = ?, handled_by = NULLIF(?, 0), handled_at = NOW()
+		UPDATE reports SET status = ?, handled_by = NULLIF(?, 0), handled_at = CURRENT_TIMESTAMP
 		WHERE id = ? AND status = 'open'`, status, actor, id)
 	if err != nil {
 		return err
@@ -170,7 +170,7 @@ func (r *MySQLRepository) SetReportStatus(ctx context.Context, id uint64, status
 	return nil
 }
 
-func (r *MySQLRepository) GetReport(ctx context.Context, id uint64) (Report, error) {
+func (r *SQLiteRepository) GetReport(ctx context.Context, id uint64) (Report, error) {
 	rep := Report{ID: id}
 	err := r.db.QueryRowContext(ctx, `SELECT target_type, target_id, status FROM reports WHERE id = ?`, id).
 		Scan(&rep.TargetType, &rep.TargetID, &rep.Status)
@@ -180,7 +180,7 @@ func (r *MySQLRepository) GetReport(ctx context.Context, id uint64) (Report, err
 	return rep, err
 }
 
-func (r *MySQLRepository) WasActioned(ctx context.Context, t TargetType, targetID uint64) (bool, error) {
+func (r *SQLiteRepository) WasActioned(ctx context.Context, t TargetType, targetID uint64) (bool, error) {
 	var done bool
 	err := r.db.QueryRowContext(ctx, `
 		SELECT EXISTS (SELECT 1 FROM reports WHERE target_type = ? AND target_id = ? AND status = 'actioned')`,
@@ -189,9 +189,9 @@ func (r *MySQLRepository) WasActioned(ctx context.Context, t TargetType, targetI
 }
 
 // ResolveTarget closes every open report about one target and returns the
-// reporters. The read locks the rows it returns, so a report closed by a
-// concurrent action is never thanked twice.
-func (r *MySQLRepository) ResolveTarget(ctx context.Context, t TargetType, targetID uint64, status Status, actor uint64) ([]uint64, error) {
+// reporters. The transaction holds the write lock from its start, so a report
+// closed by a concurrent action is never thanked twice.
+func (r *SQLiteRepository) ResolveTarget(ctx context.Context, t TargetType, targetID uint64, status Status, actor uint64) ([]uint64, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -199,13 +199,12 @@ func (r *MySQLRepository) ResolveTarget(ctx context.Context, t TargetType, targe
 	defer func() { _ = tx.Rollback() }() // a no-op once committed
 	reporters, err := database.Collect[uint64](ctx, tx, `
 		SELECT reporter_id FROM reports
-		WHERE target_type = ? AND target_id = ? AND status = 'open' AND reporter_id IS NOT NULL
-		FOR UPDATE`, t, targetID)
+		WHERE target_type = ? AND target_id = ? AND status = 'open' AND reporter_id IS NOT NULL`, t, targetID)
 	if err != nil {
 		return nil, err
 	}
 	if _, err := tx.ExecContext(ctx, `
-		UPDATE reports SET status = ?, handled_by = NULLIF(?, 0), handled_at = NOW()
+		UPDATE reports SET status = ?, handled_by = NULLIF(?, 0), handled_at = CURRENT_TIMESTAMP
 		WHERE target_type = ? AND target_id = ? AND status = 'open'`, status, actor, t, targetID); err != nil {
 		return nil, err
 	}
@@ -227,7 +226,7 @@ func scanReport(row interface{ Scan(...any) error }) (Report, error) {
 
 // --- audit log ---
 
-func (r *MySQLRepository) Log(ctx context.Context, a Action) error {
+func (r *SQLiteRepository) Log(ctx context.Context, a Action) error {
 	_, err := r.db.ExecContext(ctx, `
 		INSERT INTO mod_actions (actor_id, action, target_user_id, target_name, target_id, detail)
 		VALUES (NULLIF(?, 0), ?, NULLIF(?, 0), ?, NULLIF(?, 0), ?)`,
@@ -235,7 +234,7 @@ func (r *MySQLRepository) Log(ctx context.Context, a Action) error {
 	return err
 }
 
-func (r *MySQLRepository) ListActions(ctx context.Context, limit int) ([]Action, error) {
+func (r *SQLiteRepository) ListActions(ctx context.Context, limit int) ([]Action, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT a.id, COALESCE(a.actor_id, 0), COALESCE(u.name, ''), a.action, COALESCE(a.target_user_id, 0),
 		       a.target_name, COALESCE(a.target_id, 0), a.detail, a.created_at

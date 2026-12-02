@@ -2,7 +2,7 @@
 // them in the room, and the moves a test repeats (knock, reply, open a
 // chat). Selectors live here, so a markup change is fixed in one place.
 
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { assert, seen, until } from './check.mjs';
 import { photoFile } from './images.mjs';
 
@@ -42,8 +42,9 @@ export const RUN = randomBytes(3).toString('hex');
 export const said = (text) => `${text} ${RUN}`;
 
 // uniqueName is a name nobody else in the shared database has: member
-// names are kept for good.
-export const uniqueName = (prefix) => `${prefix}_${randomBytes(4).toString('hex')}`;
+// names are kept for good. The random part is digits only: hex letters
+// once spelled "fb", which the name filter rightly refuses as an app name.
+export const uniqueName = (prefix) => `${prefix}_${randomInt(1e9).toString().padStart(9, '0')}`;
 
 const card = (over) => ({ gender: 'female', age: 25, tags: [], about: '', location: '', ...over });
 

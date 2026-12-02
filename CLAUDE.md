@@ -86,7 +86,7 @@ business logic inside one.
 - Log at the edge where the error is handled, once. Do not log and
   return the same error.
 - Never log secrets or personal data: passwords, JWTs, API keys, session
-  cookies, `MYSQL_PASSWORD`, raw IPs (log the hash), email addresses,
+  cookies, database contents, raw IPs (log the hash), email addresses,
   message bodies, uploaded file contents. Log IDs instead.
 - Do not log inside hot loops; log counts and durations after them.
 

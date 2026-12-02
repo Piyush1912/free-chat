@@ -14,6 +14,48 @@ To open a profile as a flame graph (a picture of where CPU time goes):
 go tool pprof -http=localhost:0 docs/perf/profiles/flame-room-final.pb.gz
 ```
 
+## One shared sender (2026-12-02, Linux)
+
+These trials ran on Linux (an Ubuntu VM on the same laptop, kernel 7.2),
+with SQLite, the server held to one core, and the load generator on the
+other cores. It is the same soak test as below: people join at 100 a
+second, then stay 90 seconds while 100 of them talk. Only the way sockets
+are written changes (`SEND_MODE`):
+
+- **goroutines**: a writer goroutine for each socket (the old way).
+- **writes**: one shared goroutine writes every socket, with plain writes
+  (`internal/fanout`). This is now the default.
+- **ring**: the same shared sender, but each batch goes to the kernel in
+  one io_uring call ([gouring](https://github.com/v3danth/gouring)).
+
+| People | goroutines | writes | ring |
+|---|---|---|---|
+| 8,000 | fail, 6.7% | **pass**, 0% | **pass**, 0% |
+| CPU while holding 8,000 | 70-80% | **35%** | 36% |
+| Memory at 8,000 | 1.2 GB | **about 295 MB** | about 290 MB |
+| 10,000 | fail, 3.6% | **pass**, 0.45% | fail, 47.6% |
+| 12,000 | fail, 11% | fail, 60% | fail, 41% |
+
+What we learned:
+
+- **One shared sender is the big win.** It removes a goroutine, a channel
+  and a timer for every socket. That halves the CPU and cuts memory to a
+  quarter.
+- **io_uring is not faster for this.** On Linux, a system call is cheap,
+  and most of a send is the kernel's own TCP work. A benchmark of 1,000
+  sockets measured the two within about 7%. Under overload, io_uring did
+  worse, so it stays an experiment (`SEND_MODE=ring`).
+- **The shared sender fails all at once.** When the one core is full (too
+  many people joining), every socket falls behind together. Past its limit
+  it drops most people at once, while the old way failed a few at a time.
+  A deeper queue (2,048 messages for each socket) moved this limit from
+  about 8,000 to past 10,000.
+- **Joining is now the limit.** Every newcomer gets the list of everyone
+  online (about 1.5 MB at 12,000 people). Making that list smaller, or
+  sending it in parts, is the next thing to try.
+
+How to run these trials: `docs/perf/design-sqlite-and-event-loop.md`.
+
 ## Capacity (one core): 8,900 after batching, 4,900 before
 
 These results are after two changes: presence updates are sent in batches,

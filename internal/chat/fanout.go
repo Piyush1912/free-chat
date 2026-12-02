@@ -1,0 +1,60 @@
+package chat
+
+import (
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/gorilla/websocket"
+
+	"github.com/v3danth/free-chat/internal/fanout"
+)
+
+// fanoutQueue is how many frames may wait for one socket on the fan-out
+// path. It is far deeper than sendBuffer because one goroutine writes every
+// socket: when the core is busy (a crowd joining), every socket falls
+// behind at once, and a shallow queue dropped 9,208 of 12,000 people
+// together in the load test. A queued frame is a shared slice (24 bytes),
+// and the backlog per socket is still capped in bytes (MaxPending).
+const fanoutQueue = 2048
+
+// newFanout starts the shared sender: every socket written from one
+// goroutine, each pass's sends handed to the kernel in one io_uring call or
+// as one non-blocking write per socket (docs/perf/design-sqlite-and-event-loop.md). It keeps this package's
+// batching: frames joined one per line, the write window that grows with
+// the crowd, deflate from compressFrom, pings and writeWait. It returns
+// nil, after saying why, when it cannot start (Ring mode without io_uring);
+// sockets then get a writer goroutine each.
+func newFanout(stats *hubStats, mode fanout.Mode) *fanout.Sender {
+	s, err := fanout.New(fanout.Options{
+		Mode:         mode,
+		Window:       func() time.Duration { return coalesceWindow(stats.online.Load()) },
+		Separator:    []byte("\n"),
+		MaxBatch:     maxBatch,
+		MaxQueue:     fanoutQueue,
+		CompressFrom: compressFrom,
+		PingEvery:    pingPeriod,
+		CloseWait:    writeWait,
+	})
+	if err != nil {
+		slog.Warn("shared sender off, using a writer per socket", "err", err)
+		return nil
+	}
+	slog.Info("shared sender on", "mode", mode)
+	return s
+}
+
+// attachFanout moves c onto the shared sender before it is registered, so
+// its hello goes the same way. It reports false when c must keep the
+// goroutine path (no sender, or a socket without a descriptor).
+func (c *Client) attachFanout(s *fanout.Sender, conn *websocket.Conn, r *http.Request) bool {
+	if s == nil {
+		return false
+	}
+	fc, err := s.Attach(conn, fanout.OffersDeflate(r))
+	if err != nil {
+		return false
+	}
+	c.fan, c.send = fc, nil
+	return true
+}

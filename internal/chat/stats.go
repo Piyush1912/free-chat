@@ -25,9 +25,15 @@ type Counts struct {
 }
 
 // Counts takes no hub lock, so the monitor never waits behind a broadcast.
+// Slow drops include the shared sender's: sockets it dropped for a full
+// queue or a backlog, and send errors.
 func (h *Hub) Counts() Counts {
+	slow := h.stats.slowDrops.Load()
+	if h.sender != nil {
+		slow += h.sender.Stats().Drops
+	}
 	return Counts{Online: int(h.stats.online.Load()), Connects: h.stats.connects.Load(), UpgradeFailures: h.stats.upgradeFailures.Load(),
-		SlowDrops: h.stats.slowDrops.Load(), Lines: h.stats.lines.Load(), StoreDrops: h.stats.storeDrops.Load()}
+		SlowDrops: slow, Lines: h.stats.lines.Load(), StoreDrops: h.stats.storeDrops.Load()}
 }
 
 // store queues m for the database and counts it, and counts it again when
