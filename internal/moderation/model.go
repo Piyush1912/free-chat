@@ -109,6 +109,9 @@ const (
 	ActDismiss       ActionKind = "dismiss_report"
 	ActAutoHide      ActionKind = "auto_hide"
 	ActViewMedia     ActionKind = "view_media"
+	ActOpenRoom      ActionKind = "open_room"
+	ActRenameRoom    ActionKind = "rename_room"
+	ActCloseRoom     ActionKind = "close_room"
 )
 
 // Action is one audit-log row. ActorID 0 means the system did it.

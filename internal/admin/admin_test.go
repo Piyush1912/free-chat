@@ -2,6 +2,7 @@ package admin_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -14,12 +15,20 @@ import (
 	"github.com/v3danth/free-chat/internal/database"
 	"github.com/v3danth/free-chat/internal/id"
 	"github.com/v3danth/free-chat/internal/moderation"
+	"github.com/v3danth/free-chat/internal/rooms"
 	"github.com/v3danth/free-chat/internal/user"
 )
 
-type liveStub struct{}
+type liveStub struct{ opened, renamed, closed []uint64 }
 
-func (liveStub) Snapshot() chat.Snapshot { return chat.Snapshot{Online: 3} }
+func (*liveStub) Snapshot() chat.Snapshot          { return chat.Snapshot{Online: 3} }
+func (l *liveStub) OpenRoom(r rooms.Room)          { l.opened = append(l.opened, r.ID) }
+func (l *liveStub) RenameRoom(id uint64, _ string) { l.renamed = append(l.renamed, id) }
+func (l *liveStub) RoomSizes() map[uint64]int      { return map[uint64]int{rooms.Main: 4} }
+func (l *liveStub) CloseRoom(id uint64) (name string) {
+	l.closed = append(l.closed, id)
+	return "Cricket"
+}
 
 type creatorStub struct{ got user.Role }
 
@@ -37,7 +46,7 @@ func (a *auditStub) Log(_ context.Context, act moderation.Action) error {
 
 func TestCreateStaffIsAudited(t *testing.T) {
 	creator, audit := &creatorStub{}, &auditStub{}
-	svc := admin.NewService(nil, liveStub{}, nil, creator, audit, capacity.New(0, nil))
+	svc := admin.NewService(nil, &liveStub{}, nil, creator, audit, capacity.New(0, nil), nil)
 	reg := auth.Registration{Profile: user.Profile{Name: "mod_alex", Gender: user.GenderOther, Age: 30}, Email: "alex@example.com"}
 
 	m, err := svc.CreateStaff(context.Background(), auth.Identity{UserID: 1}, admin.NewStaff{Registration: reg, Role: user.RoleModerator})
@@ -90,7 +99,7 @@ func TestOverviewQueries(t *testing.T) {
 	exec(`INSERT INTO messages (id, recipient_id, sender_id, sender_name, body) VALUES (?, ?, ?, 'g1', 'psst')`, ids.Next(), member, guest)
 	exec(`INSERT INTO reports (reporter_id, target_type, target_id, target_user_id, reason, evidence) VALUES (?, 'message', ?, ?, 'spam', '{}')`, member, roomMsg, guest)
 
-	o, err := admin.NewService(db, liveStub{}, nil, nil, nil, capacity.New(0, nil)).Overview(ctx)
+	o, err := admin.NewService(db, &liveStub{}, nil, nil, nil, capacity.New(0, nil), nil).Overview(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,5 +121,61 @@ func TestOverviewQueries(t *testing.T) {
 	}
 	if len(o.Countries) == 0 || o.Countries[0] != (admin.CountryCount{Country: "IN", Signups: 2}) {
 		t.Errorf("countries: %+v", o.Countries)
+	}
+}
+
+type roomStoreStub struct {
+	live []rooms.Room
+	err  error
+}
+
+func (s *roomStoreStub) Live(context.Context) ([]rooms.Room, error) { return s.live, s.err }
+func (s *roomStoreStub) Open(_ context.Context, name string, _ uint64) (rooms.Room, error) {
+	return rooms.Room{ID: 7, Slug: "cricket", Name: name}, s.err
+}
+func (s *roomStoreStub) Rename(_ context.Context, id uint64, name string) (rooms.Room, error) {
+	return rooms.Room{ID: id, Name: name}, s.err
+}
+func (s *roomStoreStub) Close(context.Context, uint64) error { return s.err }
+
+// TestRoomChangesReachTheHub checks each room change is saved, shown live
+// and audited, and that a refused change touches neither the hub nor the log.
+func TestRoomChangesReachTheHub(t *testing.T) {
+	ctx, actor := context.Background(), auth.Identity{UserID: 1}
+	live, audit, store := &liveStub{}, &auditStub{}, &roomStoreStub{live: []rooms.Room{{ID: rooms.Main, Name: "Main Room"}}}
+	svc := admin.NewService(nil, live, nil, nil, audit, capacity.New(0, nil), store)
+
+	list, err := svc.Rooms(ctx)
+	if err != nil || len(list) != 1 || list[0].People != 4 {
+		t.Fatalf("Rooms = %+v, %v", list, err)
+	}
+	if r, err := svc.OpenRoom(ctx, actor, "Cricket"); err != nil || r.ID != 7 {
+		t.Fatalf("OpenRoom = %+v, %v", r, err)
+	}
+	if _, err := svc.RenameRoom(ctx, actor, 7, "Football"); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.CloseRoom(ctx, actor, 7); err != nil {
+		t.Fatal(err)
+	}
+	if len(live.opened) != 1 || len(live.renamed) != 1 || len(live.closed) != 1 {
+		t.Fatalf("hub saw %+v", live)
+	}
+	kinds := []moderation.ActionKind{moderation.ActOpenRoom, moderation.ActRenameRoom, moderation.ActCloseRoom}
+	for i, act := range audit.logged {
+		if act.Action != kinds[i] || act.TargetID != 7 || act.ActorID != 1 {
+			t.Errorf("audit %d = %+v", i, act)
+		}
+	}
+	if audit.logged[2].Detail != "closed Cricket" {
+		t.Errorf("close detail = %q", audit.logged[2].Detail)
+	}
+
+	store.err = rooms.ErrExists
+	if _, err := svc.OpenRoom(ctx, actor, "Cricket"); !errors.Is(err, rooms.ErrExists) {
+		t.Fatalf("OpenRoom on a taken name = %v", err)
+	}
+	if len(live.opened) != 1 || len(audit.logged) != 3 {
+		t.Fatalf("a refused open reached the hub or the log: %+v %d", live, len(audit.logged))
 	}
 }

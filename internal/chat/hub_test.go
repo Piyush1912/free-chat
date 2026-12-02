@@ -24,6 +24,7 @@ import (
 	"github.com/v3danth/free-chat/internal/mediaticket"
 	"github.com/v3danth/free-chat/internal/message"
 	"github.com/v3danth/free-chat/internal/ratelimit"
+	"github.com/v3danth/free-chat/internal/rooms"
 	"github.com/v3danth/free-chat/internal/user"
 	"github.com/v3danth/free-chat/internal/user/usertest"
 )
@@ -143,7 +144,7 @@ func newHarnessWithGrace(t *testing.T, grace time.Duration) *harness {
 		Filter:       words, HistoryLimit: 20,
 		Letters: box, LetterDelay: time.Hour,
 		Tickets: testTickets, RejoinGrace: grace,
-	}, []message.Room{{ID: 1, Slug: "main", Name: "Main Room"}},
+	}, []rooms.Room{{ID: rooms.Main, Slug: "main", Name: "Main Room"}},
 		map[uint64][]message.Entry{1: {{Message: seed}}})
 	authSvc := auth.NewService(users, auth.NewTokens("secret-secret-secret-secret-secret"), noBans{}, hub, geo.None{}, words, auth.Guards{}, "k")
 

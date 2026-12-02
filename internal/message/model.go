@@ -37,10 +37,4 @@ type Entry struct {
 	MediaKey string
 }
 
-type Room struct {
-	ID   uint64
-	Slug string
-	Name string
-}
-
 var ErrNotFound = apperr.New(apperr.NotFound, "message not found")

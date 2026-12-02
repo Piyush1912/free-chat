@@ -9,7 +9,7 @@ import { mediaButtons } from '../media/media.js';
 import { mentionBox } from '../ui/mentions.js';
 import { keepPictures } from '../ui/person.js';
 import { send } from '../core/socket.js';
-import { MAIN_ROOM, isStaff, screen, state } from '../core/state.js';
+import { isStaff, screen, state } from '../core/state.js';
 import { topbar } from '../ui/topbar.js';
 import { t } from '../core/words.js';
 import { chatsPane } from './chats.js';
@@ -17,6 +17,7 @@ import { noteFeedScroll, redrawFeed, scrollFeedToEnd } from './feed.js';
 import { renderKnockTray } from './knocks.js';
 import { renderMobileTabs, sideTabs } from './layout.js';
 import { fillPeopleTo, peoplePane } from './people.js';
+import { roomHead } from './rooms.js';
 
 export function renderRoom() {
   if (!screen.send('room')) return;
@@ -30,8 +31,8 @@ export function renderRoom() {
     onscroll: () => noteFeedScroll(feed),
   });
   const input = h('input', { class: 'input', id: 'room-input', maxlength: 1000, value: draft, placeholder: t('sayRoom'), autocomplete: 'off', 'aria-label': t('sayRoom') });
-  const sendMedia = (m, opts = {}) => send({ type: 'chat', room_id: MAIN_ROOM, media_id: m.id, view_once: !!opts.once });
-  const composer = h('form', { class: 'composer', onsubmit: submitText(input, (content) => send({ type: 'chat', room_id: MAIN_ROOM, content })) },
+  const sendMedia = (m, opts = {}) => send({ type: 'chat', room_id: state.roomId, media_id: m.id, view_once: !!opts.once });
+  const composer = h('form', { class: 'composer', onsubmit: submitText(input, (content) => send({ type: 'chat', room_id: state.roomId, content })) },
     mediaButtons('room', sendMedia, t('sendToRoom')),
     h('div', { class: 'input-wrap' }, input, mentionBox(input)),
     h('button', { class: 'icon-btn send', type: 'submit', 'aria-label': t('send') }, icon('send')));
@@ -41,7 +42,7 @@ export function renderRoom() {
     onclick: () => scrollFeedToEnd(feed),
   });
   const main = h('section', { class: 'pane main' },
-    h('div', { class: 'pane-head' }, h('h2', {}, t('room')), h('small', {}, t('lastLines'))),
+    h('div', { class: 'pane-head' }, roomHead(), h('small', {}, t('lastLines'))),
     feed, jump, composer);
 
   const side = h('section', { class: 'pane side', id: 'side' });

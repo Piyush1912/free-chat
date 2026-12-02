@@ -66,11 +66,12 @@ All findings are listed together at the end.
 | 23 | REPORT | web/ui/report.js | doc only | 5 | 15 |
 | 24 | BLOCK | web/room/people.js, web/ui/blocks.js | doc only | 3 | 7 |
 | 25 | SESSION | web/session/session.js, app.js | doc only | 4 | 10 |
-| 26 | DESK | web/desk/desk.js, desk-overview.js | doc only | 5 | 24 |
+| 26 | DESK | web/desk/desk.js, overview.js | doc only | 5 | 30 |
 | 27 | PUBLIC | internal/site, web/faces.* | doc only | 2 | 14 |
 | 28 | PHONE | web/room/layout.js | doc only | 3 | 10 |
+| 29 | ROOM | web/room/rooms.js | doc only | 3 | 8 |
 
-28 machines, 108 states, 338 moves. Each move has an id below.
+29 machines, 111 states, 352 moves. Each move has an id below.
 
 ---
 
@@ -924,6 +925,12 @@ The control panel for staff. Every page loads the same way.
 | DESK-22 | audit | Unban | audit | reloaded |
 | DESK-23 | people | Mute 30 min | people | the row says "Muted until" and offers Unmute |
 | DESK-24 | people (muted) | Unmute | people | toast "can write again", Mute is back |
+| DESK-25 | rooms | moderator | hidden | admin only |
+| DESK-26 | rooms | Open room | rooms | reloaded, toast; everyone gets the new list |
+| DESK-27 | rooms | open a name that is taken or not allowed | rooms | the server's words in the form |
+| DESK-28 | rooms | Rename | sheet | a refused name keeps the sheet open and says why |
+| DESK-29 | rooms | Close | confirm | says who moves to the main room; the main room has no Close |
+| DESK-30 | confirm | Close room | rooms | reloaded, toast; the room leaves every picker |
 
 ```mermaid
 stateDiagram-v2
@@ -989,6 +996,33 @@ stateDiagram-v2
     people --> room: tab
     people --> chats: knock / tab
     chats --> room: tab
+```
+
+---
+
+## 29. ROOM (doc only)
+
+Which public room this device is in. Admins open and close rooms on the
+desk. The server sends the new list to everyone at once. With one room the
+pane's title reads "The Room"; with more it is a picker.
+
+| id | state | event | next | notes |
+| --- | --- | --- | --- | --- |
+| ROOM-1 | single | hello with one room | single | title only, no picker |
+| ROOM-2 | single | a room opens | picker | the picker lists every open room |
+| ROOM-3 | picker | pick another room | picker | leave the old room, join the new one; the feed shows only its lines; new lines go to it |
+| ROOM-4 | picker | the room is renamed | picker | the new name shows; the person stays |
+| ROOM-5 | picker, in a room that closes | room closes | single or picker | back in the main room, toast "X closed. You are back in Y." |
+| ROOM-6 | picker | reload | picker | back in the same room |
+| ROOM-7 | any | hello, and the saved room has closed | single or picker | the main room |
+| ROOM-8 | picker | rooms close until one is left | single | the picker goes |
+
+```mermaid
+stateDiagram-v2
+    [*] --> single
+    single --> picker: a room opens
+    picker --> picker: pick / rename / reload
+    picker --> single: down to one room
 ```
 
 ---

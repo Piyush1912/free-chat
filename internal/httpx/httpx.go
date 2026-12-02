@@ -9,6 +9,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
 
 	"github.com/v3danth/free-chat/internal/apperr"
 )
@@ -63,4 +64,16 @@ func Error(w http.ResponseWriter, err error) {
 
 type errorBody struct {
 	Error string `json:"error"`
+}
+
+var errBadID = apperr.New(apperr.Invalid, "invalid id")
+
+// PathID is the {id} path value as a positive number, so every handler
+// that names a row in its path refuses a bad one the same way.
+func PathID(r *http.Request) (uint64, error) {
+	id, err := strconv.ParseUint(r.PathValue("id"), 10, 64)
+	if err != nil || id == 0 {
+		return 0, errBadID
+	}
+	return id, nil
 }

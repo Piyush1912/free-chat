@@ -191,12 +191,14 @@ CREATE TABLE reports (
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci;
 
 -- A log of every moderation action. Rows are only added, never changed.
--- view_media: staff opened someone else's image.
+-- view_media: staff opened someone else's image. The room actions keep the
+-- room id in target_id.
 CREATE TABLE mod_actions (
     id             BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
     actor_id       BIGINT UNSIGNED NULL,
     action         ENUM('remove_message', 'remove_media', 'kick', 'mute', 'ban', 'unban', 'set_role',
-                        'add_word', 'remove_word', 'dismiss_report', 'auto_hide', 'view_media', 'unmute') NOT NULL,
+                        'add_word', 'remove_word', 'dismiss_report', 'auto_hide', 'view_media', 'unmute',
+                        'open_room', 'rename_room', 'close_room') NOT NULL,
     target_user_id BIGINT UNSIGNED NULL,
     target_name    VARCHAR(32) NOT NULL DEFAULT '',
     target_id      BIGINT UNSIGNED NULL,

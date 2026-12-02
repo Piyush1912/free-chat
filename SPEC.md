@@ -374,6 +374,7 @@ sends that `join` first.
 | type | When | Payload |
 |---|---|---|
 | `hello` | on connect | `you` (Self), `online` (Cards), `rooms` (`[{id, name}]`), `rate_limit` (`{remaining, reset_in_seconds}`: seconds left in the current window), `doors` (`[{with, open, knocked_by_me?, knock?{id, from, content, ts}, asked_by_me?, asked_by_them?, close?, peer?, away?, card?}]`). `doors` lists your private chats that are still open or knocking, the waiting knock, and how far you are on the reveal ladder. Once close, `peer` is the other's Card plus `photo_url` and `photo_id`. `away` means they dropped off and the chat is waiting for them; `card` is their Card, since they are not in `online`. After a reconnect, rebuild the chat state from this |
+| `rooms` | an admin opened, renamed or closed a room | `rooms` (`[{id, name}]`): every open room, in order. If your room is gone, the server has already taken you out of it; join another (the main room) |
 | `presence` | someone joins, edits, leaves (sent in a batch each second) | `event`: `join` (also a reconnect), `update`, `leave`; `user_id`; `user` (Card, not on leave) |
 | `history` | after `join` | `room_id`, `messages`: up to 20 chat events, **newest first** |
 | `chat` | a room message | `id, room_id, sender_id, name, content, image?{media_id, url, thumb_url?, once?, animated?}, ts, filtered?` |
@@ -393,7 +394,7 @@ sends that `join` first.
 
 | type | Fields | Notes |
 |---|---|---|
-| `join` / `leave` | `room_id` | Room 1 is the main room |
+| `join` / `leave` | `room_id` | Room 1 is the main room, and it cannot be closed. The app is in one room at a time: it leaves the old one before joining the next. A room that is not open answers NOT_FOUND |
 | `chat` | `room_id`, `content` and/or `media_id`, `view_once?`, `confirm?` | You must join the room first. `view_once` needs `media_id` |
 | `dm` | `to`, `content` and/or `media_id`, `view_once?`, `confirm?` | See Knocking |
 | `closer` | `user_id` | Ask to go one step up the reveal ladder. Needs an open chat |
@@ -530,6 +531,10 @@ lists open reports oldest first, and closed reports newest first.
 | GET /admin/mutes | moderator, admin | Everyone muted now: `[{"user_id": 7, "until": "..."}]`. Only staff see mutes; Cards never show them |
 | GET /admin/staff | admin | Every moderator and admin, with email |
 | POST /admin/staff | admin | Creates a staff account. Body: the member sign-up fields plus `"role": "moderator"` or `"admin"`. Written to the audit log |
+| GET /admin/rooms | admin | Open rooms: `[{"id": 1, "slug": "main", "name": "Main Room", "people": 12}]`. `people` is how many are in it now |
+| POST /admin/rooms | admin | `{"name": "Night owls"}` opens a room for everyone at once. A name is 2 to 32 letters, numbers, spaces or & ' -. Two names that differ only in case or punctuation are the same room (409). Opening the name of a closed room brings that room back. At most 30 open rooms. Written to the audit log |
+| PATCH /admin/rooms/{id} | admin | `{"name": "..."}` renames it, same rules. Written to the audit log |
+| DELETE /admin/rooms/{id} | admin | Closes it; the people in it move to the main room. The main room cannot be closed (403). Written to the audit log |
 
 Staff cannot sign themselves up: `/auth/register` always creates a normal
 member. To remove someone from staff, set their role to `user` with

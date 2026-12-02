@@ -28,7 +28,7 @@ The API itself is in [SPEC.md](../SPEC.md).
 | 9 | Panic exit and Safe mode | Partly built |
 | 10 | Voice notes | Not built |
 | 11 | VIP passes (no ads, faster matching, verified only) | On hold until the market is chosen |
-| 12 | Rooms admins make, rooms people make, gift stickers, room boosts | Admin rooms: next. Paid parts on hold |
+| 12 | Rooms admins make, rooms people make, gift stickers, room boosts | Admin rooms: built. Rooms people make: next. Paid parts on hold |
 
 ---
 
@@ -248,19 +248,25 @@ receipts.
 **Want:**
 
 - **12a. Gift stickers.** Paid stickers sent inside a chat.
-- **12a2. Rooms admins make (build first).** An admin creates, renames
-  and closes chat rooms (for example by topic or language) from the desk.
-  New rooms appear for everyone at once, without a restart. Only admins
-  can do this; moderators moderate inside rooms.
+- **12a2. Rooms admins make (built).** An admin opens, renames
+  and closes chat rooms (for example by topic or language) from the
+  desk (Rooms page). New rooms appear for everyone at once, without a
+  restart. Only admins can do this; moderators moderate inside rooms.
+  People pick a room at the top of the room pane; their device remembers
+  it. When a room closes, the people in it move to the main room. At most
+  30 rooms are open. The "Here now" list still shows everyone online,
+  not only the people in your room.
 - **12b. Rooms people make.** Anyone can create a public room. Today
   only the built-in rooms exist, so this comes first.
 - **12c. Room boosts.** Pay to show your public room to more people for
   a set time.
 
-**Status: not built.**
+**Status:** rooms admins make are built. The rest is not built.
 
 **Open:**
 
+- Should "Here now" show only the people in your room? Today it shows
+  everyone online, which keeps a quiet room from feeling empty.
 - Rooms people make need rules: a name filter, an owner who can remove
   people, a cap on rooms per person, and moderator tools to close them.
 - Whether the person who gets a gift receives anything (money, points,

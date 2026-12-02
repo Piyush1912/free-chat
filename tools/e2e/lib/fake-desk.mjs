@@ -31,6 +31,7 @@ export function freshDesk(role) {
     staff: [{ ...me }, { id: 90, kind: 'member', role: 'moderator', name: 'mod_dana', gender: 'non-binary', age: 41, tags: [], email: 'dana@example.test', avatar_url: '', avatar_tier: 'common' }],
     audit: [{ id: 3, actor_id: 1, action: 'ban', target_user_id: 30, target_name: 'troll', detail: 'until tomorrow; spam', created_at: iso(NOW - 4000) }],
     mutes: [], // { user_id, until }
+    rooms: [{ id: 1, slug: 'the-room', name: 'The Room', people: 3 }],
     nextId: 1000,
     fail: {}, // path prefix -> 500 | 'empty'
     requests: [],
@@ -68,6 +69,7 @@ function answerAdmin(d, route, method, path, body, deliver) {
   if (key === 'GET /admin/audit') return json(route, 200, d.audit);
   if (key === 'GET /admin/mutes') return json(route, 200, d.mutes);
   if (key === 'GET /admin/staff') return d.me.role === 'admin' ? json(route, 200, d.staff) : json(route, 403, { error: 'you do not have permission to do that' });
+  if (path === '/admin/rooms' || path.startsWith('/admin/rooms/')) return answerRooms(d, route, method, path, body, deliver);
   if (key === 'POST /admin/words') {
     if (d.words.some((w) => w.word === body.word.toLowerCase())) return json(route, 409, { error: 'that word is already on the list' });
     d.words.unshift({ id: d.nextId++, word: body.word.toLowerCase(), action: body.action, created_at: iso(NOW) });
@@ -105,10 +107,50 @@ function answerAdmin(d, route, method, path, body, deliver) {
   return json(route, 404, { error: `no fake for ${key}` });
 }
 
+// ROOM_NAME is the server's rule (rooms.ParseName), short enough to copy.
+const ROOM_NAME = /^[\p{L}\p{M}\p{N} &'-]{2,32}$/u;
+const roomsFrame = (d) => ({ type: 'rooms', rooms: d.rooms.map(({ id, name }) => ({ id, name })) });
+
+// answerRooms is the fake /admin/rooms API. Like the hub, every change
+// goes out to the open page as a rooms frame.
+function answerRooms(d, route, method, path, body, deliver) {
+  if (d.me.role !== 'admin') return json(route, 403, { error: 'you do not have permission to do that' });
+  if (method === 'GET') return json(route, 200, d.rooms);
+  const name = String(body.name ?? '').trim().replace(/\s+/g, ' ');
+  if (method !== 'DELETE' && !ROOM_NAME.test(name)) return json(route, 400, { error: "a room name is 2 to 32 letters, numbers, spaces or & ' -" });
+  const taken = (id) => d.rooms.some((r) => r.id !== id && r.name.toLowerCase() === name.toLowerCase());
+  const id = Number(path.split('/')[3]);
+  const room = d.rooms.find((r) => r.id === id);
+  if (method === 'POST') {
+    if (taken(0)) return json(route, 409, { error: 'a room with that name is already open' });
+    const made = { id: d.nextId++, slug: name.toLowerCase(), name, people: 0 };
+    d.rooms.push(made);
+    deliver(roomsFrame(d));
+    return json(route, 201, made);
+  }
+  if (!room) return json(route, 404, { error: 'that room is not open' });
+  if (method === 'PATCH') {
+    if (taken(id)) return json(route, 409, { error: 'a room with that name is already open' });
+    room.name = name;
+    deliver(roomsFrame(d));
+    return json(route, 200, room);
+  }
+  if (method === 'DELETE') {
+    if (id === 1) return json(route, 403, { error: 'the main room cannot be closed' });
+    d.rooms = d.rooms.filter((r) => r.id !== id);
+    deliver(roomsFrame(d));
+    return done(route);
+  }
+  return json(route, 405, { error: 'method not allowed' });
+}
+
+
 // fakeSocket stands in for the hub: it says hello as staff, and lets the
 // test hand the page frames (window.__desk.deliver).
-function fakeSocket({ me, online }) {
+function fakeSocket({ me, online, rooms }) {
   let live = null;
+  const sent = [];
+  const reply = (frame) => setTimeout(() => live?.readyState === 1 && live.onmessage?.(new MessageEvent('message', { data: JSON.stringify(frame) })), 0);
   class FakeSocket {
     static OPEN = 1;
     constructor() {
@@ -119,22 +161,32 @@ function fakeSocket({ me, online }) {
         this.onopen?.(new Event('open'));
         // Like a real socket, a closed one gets no more frames.
         setTimeout(() => this.readyState === 1 && this.onmessage?.(new MessageEvent('message', { data: JSON.stringify({
-          type: 'hello', you: me, online: [me, ...online], rooms: [{ id: 1, name: 'The Room' }],
+          type: 'hello', you: me, online: [me, ...online], rooms: rooms.map(({ id, name }) => ({ id, name })),
           rate_limit: { remaining: 20, reset_in_seconds: 10 }, doors: [],
         }) })), 100);
       }, 0);
     }
-    send() {}
+    // send keeps what the page sent, and answers a join with that room's
+    // history: one line naming the room, so a test can see which it is in.
+    send(text) {
+      const f = JSON.parse(text);
+      sent.push(f);
+      if (f.type === 'join') {
+        reply({ type: 'history', room_id: f.room_id, messages: [{ id: 5000 + f.room_id, room_id: f.room_id, sender_id: 10, name: 'maya', content: `hello from room ${f.room_id}`, ts: Math.floor(Date.now() / 1000) }] });
+      }
+    }
     close() { this.readyState = 3; }
   }
   window.WebSocket = FakeSocket;
-  window.__desk = { deliver: (text) => live?.readyState === 1 && live.onmessage?.(new MessageEvent('message', { data: text })) };
+  window.__desk = { sent, deliver: (text) => live?.readyState === 1 && live.onmessage?.(new MessageEvent('message', { data: text })) };
 }
 
 // installFakeDesk makes person p staff (role 'admin' or 'moderator') for
 // every tab of their context, and returns the fake's data to steer it.
-export async function installFakeDesk(p, role) {
+// rooms replaces the open rooms the hello lists.
+export async function installFakeDesk(p, role, { rooms } = {}) {
   const d = freshDesk(role);
+  if (rooms) d.rooms = rooms;
   const deliver = (frame) => {
     for (const page of p.ctx.pages()) page.evaluate((f) => window.__desk?.deliver(f), JSON.stringify(frame)).catch(() => {});
   };
@@ -148,7 +200,7 @@ export async function installFakeDesk(p, role) {
     try { body = req.postData() ? JSON.parse(req.postData()) : {}; } catch { /* no body */ }
     return answerAdmin(d, route, req.method(), url.pathname, body, deliver);
   });
-  await p.ctx.addInitScript(fakeSocket, { me: d.me, online: d.online });
+  await p.ctx.addInitScript(fakeSocket, { me: d.me, online: d.online, rooms: d.rooms });
   await p.ctx.addInitScript(() => {
     try { localStorage.setItem('drift.token', 'fake-staff-session'); } catch { /* about:blank has no storage */ }
   });

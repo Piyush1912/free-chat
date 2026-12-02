@@ -35,6 +35,7 @@ import (
 	"github.com/v3danth/free-chat/internal/moderation"
 	"github.com/v3danth/free-chat/internal/pow"
 	"github.com/v3danth/free-chat/internal/ratelimit"
+	"github.com/v3danth/free-chat/internal/rooms"
 	"github.com/v3danth/free-chat/internal/site"
 	"github.com/v3danth/free-chat/internal/static"
 	"github.com/v3danth/free-chat/internal/user"
@@ -94,6 +95,7 @@ func run() error {
 	users := user.NewRepository(db)
 	messages := message.NewRepository(db)
 	modStore := moderation.NewRepository(db)
+	roomStore := rooms.NewStore(db)
 	// Every signed-in request checks IP bans, so they are kept in memory.
 	ipBans := moderation.NewBanCache(modStore)
 	if err := ipBans.Refresh(ctx); err != nil {
@@ -136,7 +138,7 @@ func run() error {
 	}()
 
 	letterStore := letters.NewStore(db)
-	hub, err := newHub(ctx, cfg, messages, writer, mediaSvc, tickets, users, lastSeen, blocks, words, letterStore)
+	hub, err := newHub(ctx, cfg, roomStore, messages, writer, mediaSvc, tickets, users, lastSeen, blocks, words, letterStore)
 	if err != nil {
 		return err
 	}
@@ -189,7 +191,7 @@ func run() error {
 	if cfg.MetricsAddr != "" {
 		go serveMetrics(cfg.MetricsAddr, monitor, sample)
 	}
-	admin.Routes(mux, admin.NewService(db, hub, users, authSvc, modStore, monitor), authSvc, ipOf)
+	admin.Routes(mux, admin.NewService(db, hub, users, authSvc, modStore, monitor, roomStore), authSvc, ipOf)
 
 	go janitor.Run(ctx, janitor.NewMySQLStore(db), mediaSvc, hub, janitor.Config{
 		Retention: cfg.Retention, Interval: cfg.JanitorInterval,
@@ -233,16 +235,16 @@ func run() error {
 
 // newHub loads the live rooms and their recent messages once, so joining a
 // room is served from memory.
-func newHub(ctx context.Context, cfg config.Config, messages *message.MySQLRepository, writer *message.Writer,
+func newHub(ctx context.Context, cfg config.Config, roomStore *rooms.MySQLStore, messages *message.MySQLRepository, writer *message.Writer,
 	mediaSvc *media.Service, tickets *mediaticket.Signer, users *user.MySQLRepository, lastSeen *user.LastSeen, blocks *block.MySQLRepository, words *filter.Live,
 	letterStore *letters.MySQLStore,
 ) (*chat.Hub, error) {
-	rooms, err := messages.LiveRooms(ctx)
+	live, err := roomStore.Live(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("load rooms: %w", err)
 	}
-	recent := make(map[uint64][]message.Entry, len(rooms))
-	for _, r := range rooms {
+	recent := make(map[uint64][]message.Entry, len(live))
+	for _, r := range live {
 		if recent[r.ID], err = messages.Recent(ctx, r.ID, cfg.MessageHistoryLimit); err != nil {
 			return nil, fmt.Errorf("load history for room %d: %w", r.ID, err)
 		}
@@ -260,7 +262,7 @@ func newHub(ctx context.Context, cfg config.Config, messages *message.MySQLRepos
 		// A second is quick enough to see someone arrive, and long enough
 		// that a crowd joining at once costs each listener one write.
 		PresenceEvery: time.Second,
-	}, rooms, recent), nil
+	}, live, recent), nil
 }
 
 // entryGuards builds the checks every visitor passes on the way in. The

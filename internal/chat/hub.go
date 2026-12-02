@@ -14,6 +14,7 @@ import (
 	"github.com/v3danth/free-chat/internal/mediaticket"
 	"github.com/v3danth/free-chat/internal/message"
 	"github.com/v3danth/free-chat/internal/ratelimit"
+	"github.com/v3danth/free-chat/internal/rooms"
 )
 
 const dbTimeout = 5 * time.Second
@@ -118,8 +119,11 @@ type Hub struct {
 	mu      sync.RWMutex
 	clients map[uint64]*Client
 	rooms   map[uint64]*room
-	order   []uint64
-	doors   map[pair]*door
+	order   []uint64 // live room ids, ascending
+	// roomList is order with names, as hello sends it. It is replaced, never
+	// changed in place, so a hello can send it without copying.
+	roomList []roomView
+	doors    map[pair]*door
 	// declined maps a pair to whoever declined the other's knock, so the
 	// knocker cannot knock again until one of them leaves.
 	declined map[pair]uint64
@@ -142,7 +146,7 @@ type absence struct {
 
 // NewHub starts with the live rooms and their recent messages (newest
 // first, as the repository returns them), so joining never reads MySQL.
-func NewHub(d Deps, rooms []message.Room, recent map[uint64][]message.Entry) *Hub {
+func NewHub(d Deps, live []rooms.Room, recent map[uint64][]message.Entry) *Hub {
 	if d.CommandLimiter == nil {
 		d.CommandLimiter = ratelimit.New(defaultCommandRate)
 	}
@@ -157,8 +161,8 @@ func NewHub(d Deps, rooms []message.Room, recent map[uint64][]message.Entry) *Hu
 	if h.RejoinGrace <= 0 {
 		h.RejoinGrace = defaultRejoinGrace
 	}
-	for _, r := range rooms {
-		rm := &room{id: r.ID, name: r.Name, members: make(map[*Client]struct{})}
+	for _, r := range live {
+		rm := newRoom(r)
 		entries := recent[r.ID]
 		for i := len(entries) - 1; i >= 0; i-- {
 			rm.push(h.entryEvent(entries[i]), d.HistoryLimit)
@@ -166,6 +170,7 @@ func NewHub(d Deps, rooms []message.Room, recent map[uint64][]message.Entry) *Hu
 		h.rooms[r.ID] = rm
 		h.order = append(h.order, r.ID)
 	}
+	h.roomList = h.roomListLocked()
 	return h
 }
 

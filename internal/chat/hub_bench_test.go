@@ -11,6 +11,7 @@ import (
 	"github.com/v3danth/free-chat/internal/id"
 	"github.com/v3danth/free-chat/internal/message"
 	"github.com/v3danth/free-chat/internal/ratelimit"
+	"github.com/v3danth/free-chat/internal/rooms"
 	"github.com/v3danth/free-chat/internal/user"
 )
 
@@ -35,7 +36,7 @@ func benchHub() *Hub {
 		KnockLimiter: ratelimit.New(ratelimit.Config{Rate: 1 << 30, Window: time.Minute}),
 		Filter:       filter.NewLive(filter.New(100, []filter.Rule{{Word: "darn", Action: filter.Mask}})),
 		HistoryLimit: 20, Letters: &memLetters{}, LetterDelay: time.Hour,
-	}, []message.Room{{ID: 1, Slug: "main", Name: "Main Room"}}, nil)
+	}, []rooms.Room{{ID: rooms.Main, Slug: "main", Name: "Main Room"}}, nil)
 }
 
 // benchClient registers a socketless client in room 1 and drains its queue

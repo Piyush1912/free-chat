@@ -25,10 +25,6 @@ func (h *Hub) register(c *Client) {
 			online = append(online, other.card)
 		}
 	}
-	rooms := make([]roomView, 0, len(h.order))
-	for _, rid := range h.order {
-		rooms = append(rooms, roomView{ID: rid, Name: h.rooms[rid].name})
-	}
 	doors := []doorView{}
 	for p, d := range h.doors {
 		if other, ok := p.other(c.id()); ok {
@@ -41,7 +37,7 @@ func (h *Hub) register(c *Client) {
 	c.deliver(helloFrame(helloEvent{
 		Type:  "hello",
 		You:   user.ToSelf(c.user),
-		Rooms: rooms,
+		Rooms: h.roomList,
 		RateLimit: rateLimitView{
 			Remaining: h.Limiter.Remaining(c.id()),
 			ResetIn:   int64(math.Ceil(h.Limiter.ResetIn(c.id()).Seconds())),

@@ -203,6 +203,12 @@ type roomView struct {
 	Name string `json:"name"`
 }
 
+// roomsEvent is the room list after an admin opens, renames or closes a room.
+type roomsEvent struct {
+	Type  string     `json:"type"`
+	Rooms []roomView `json:"rooms"`
+}
+
 type rateLimitView struct {
 	Remaining int   `json:"remaining"`
 	ResetIn   int64 `json:"reset_in_seconds"`

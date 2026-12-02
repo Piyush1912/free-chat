@@ -3,7 +3,6 @@ package moderation
 import (
 	"context"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/v3danth/free-chat/internal/apperr"
@@ -19,7 +18,6 @@ const (
 )
 
 var (
-	errBadID       = apperr.New(apperr.Invalid, "invalid id")
 	errBadDuration = apperr.New(apperr.Invalid, "minutes must be between 1 and 525600")
 	errBanLength   = apperr.New(apperr.Invalid, `send "minutes" (1 to 525600) or "permanent": true, not both`)
 	errBadRole     = apperr.New(apperr.Invalid, "role must be user, moderator or admin")
@@ -58,7 +56,7 @@ type handler struct {
 // byID adapts "act on the {id} in the path" to a handler answering 204.
 func (h handler) byID(act func(context.Context, auth.Identity, uint64) error) auth.AuthedHandler {
 	return func(w http.ResponseWriter, r *http.Request, actor auth.Identity) {
-		id, err := pathID(r)
+		id, err := httpx.PathID(r)
 		if err == nil {
 			err = act(r.Context(), actor, id)
 		}
@@ -95,7 +93,7 @@ func (h handler) listReports(w http.ResponseWriter, r *http.Request, _ auth.Iden
 }
 
 func (h handler) userMessages(w http.ResponseWriter, r *http.Request, _ auth.Identity) {
-	id, err := pathID(r)
+	id, err := httpx.PathID(r)
 	if err != nil {
 		httpx.Error(w, err)
 		return
@@ -128,7 +126,7 @@ func (h handler) ban(w http.ResponseWriter, r *http.Request, actor auth.Identity
 }
 
 func (h handler) setRole(w http.ResponseWriter, r *http.Request, actor auth.Identity) {
-	id, err := pathID(r)
+	id, err := httpx.PathID(r)
 	if err != nil {
 		httpx.Error(w, err)
 		return
@@ -178,7 +176,7 @@ type sanction struct {
 }
 
 func durationRequest(w http.ResponseWriter, r *http.Request) (uint64, time.Duration, sanction, error) {
-	id, err := pathID(r)
+	id, err := httpx.PathID(r)
 	if err != nil {
 		return 0, 0, sanction{}, err
 	}
@@ -191,14 +189,6 @@ func durationRequest(w http.ResponseWriter, r *http.Request) (uint64, time.Durat
 		return 0, 0, sanction{}, errBadDuration
 	}
 	return id, d, req, nil
-}
-
-func pathID(r *http.Request) (uint64, error) {
-	id, err := strconv.ParseUint(r.PathValue("id"), 10, 64)
-	if err != nil || id == 0 {
-		return 0, errBadID
-	}
-	return id, nil
 }
 
 func respond(w http.ResponseWriter, err error) {

@@ -65,6 +65,7 @@ type CountryCount struct {
 // Live reports who is connected now.
 type Live interface {
 	Snapshot() chat.Snapshot
+	RoomHub
 }
 
 type Staff interface {
@@ -88,11 +89,12 @@ type Service struct {
 	creator Creator
 	audit   Audit
 	health  Health
+	rooms   RoomStore
 	now     func() time.Time
 }
 
-func NewService(db *sql.DB, live Live, staff Staff, creator Creator, audit Audit, health Health) *Service {
-	return &Service{db: db, live: live, staff: staff, creator: creator, audit: audit, health: health, now: time.Now}
+func NewService(db *sql.DB, live Live, staff Staff, creator Creator, audit Audit, health Health, roomStore RoomStore) *Service {
+	return &Service{db: db, live: live, staff: staff, creator: creator, audit: audit, health: health, rooms: roomStore, now: time.Now}
 }
 
 // Health is the capacity monitor's latest view.

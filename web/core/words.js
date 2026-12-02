@@ -19,6 +19,7 @@ const WORDS = {
   fine: 'Adults 18+ only. Kink-friendly, consent first: block or report anyone, any time. Reports are read by real people.',
   email: 'Email', password: 'Password', signIn: 'Sign in', back: 'Back',
   room: 'The Room', lastLines: 'Only the last 20 lines are kept',
+  pickRoom: 'Room', roomClosed: '{name} closed. You are back in {main}.',
   sayRoom: 'Say something to the room...', send: 'Send', sendPhoto: 'Send a photo',
   people: 'Here now', chats: 'Chats',
   knock: 'Knock', open: 'Open chat', leave: 'Leave', you: 'you',
@@ -139,7 +140,7 @@ export const STAFF_ROLES = { moderator: 'Moderator', admin: 'Admin' };
 export const AUDIT_ACTIONS = {
   remove_message: 'Removed message', remove_media: 'Removed photo', kick: 'Kicked', mute: 'Muted', unmute: 'Unmuted', ban: 'Banned', unban: 'Unbanned',
   set_role: 'Changed role', add_word: 'Added word', remove_word: 'Removed word', dismiss_report: 'Dismissed report',
-  auto_hide: 'Hidden by reports', view_media: 'Opened photo',
+  auto_hide: 'Hidden by reports', view_media: 'Opened photo', open_room: 'Opened room', rename_room: 'Renamed room', close_room: 'Closed room',
 };
 
 // t is the string for key, with {name}-style placeholders filled from vars.

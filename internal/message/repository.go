@@ -16,7 +16,6 @@ type Repository interface {
 	Before(ctx context.Context, m Message, n int) ([]Message, error)
 	BySender(ctx context.Context, senderID uint64, limit int) ([]Message, error)
 	Hide(ctx context.Context, id uint64) error
-	LiveRooms(ctx context.Context) ([]Room, error)
 }
 
 type MySQLRepository struct {
@@ -135,24 +134,6 @@ func (r *MySQLRepository) MediaSeenBy(ctx context.Context, mediaID, viewer uint6
 		               WHERE media_id = ? AND (room_id IS NOT NULL OR sender_id = ? OR recipient_id = ?))`,
 		mediaID, viewer, viewer).Scan(&seen)
 	return seen, err
-}
-
-func (r *MySQLRepository) LiveRooms(ctx context.Context) ([]Room, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT id, slug, name FROM rooms WHERE is_live ORDER BY id`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var out []Room
-	for rows.Next() {
-		var room Room
-		if err := rows.Scan(&room.ID, &room.Slug, &room.Name); err != nil {
-			return nil, err
-		}
-		out = append(out, room)
-	}
-	return out, rows.Err()
 }
 
 func (r *MySQLRepository) list(ctx context.Context, query string, args ...any) ([]Message, error) {

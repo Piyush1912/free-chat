@@ -3,18 +3,18 @@
 // The overview page is desk-overview.js.
 
 import { api } from '../core/api.js';
-import { chipGroup, closeButton, confirmDialog, dialog, errorState, withBusyButton } from '../ui/controls.js';
+import { chipGroup, closeButton, confirmDialog, dialog, errorState, formSheet, withBusyButton } from '../ui/controls.js';
 import { $, debounce, focusedKey, h, icon, refocus, toast } from '../core/dom.js';
 import { deskOverview } from './overview.js';
 import { banUser, dismissReports, kickUser, muteUser, removeMedia, removeMessage, unbanUser, unmuteUser } from './moderation.js';
 import { avatar, flag, keepPictures, staffBadge, staffRole } from '../ui/person.js';
 import { fetchImage } from '../media/private-image.js';
-import { conn, isAdmin, onlineByArrival, screen, state } from '../core/state.js';
+import { MAIN_ROOM, conn, isAdmin, onlineByArrival, screen, state } from '../core/state.js';
 import { clock, hereFor } from '../core/time.js';
 import { topbar } from '../ui/topbar.js';
 import { AUDIT_ACTIONS, GENDERS, KINDS, REASONS, STAFF_ROLES, asSentence, genderLabel, t } from '../core/words.js';
 
-const DESK_PAGES = { overview: deskOverview, reports: deskReports, people: deskPeople, words: deskWords, staff: deskStaff, audit: deskAudit };
+const DESK_PAGES = { overview: deskOverview, reports: deskReports, people: deskPeople, words: deskWords, rooms: deskRooms, staff: deskStaff, audit: deskAudit };
 let deskTab = 'overview';
 
 // A big room has thousands of people; the list shows this many and the
@@ -26,9 +26,10 @@ let peopleQuery = '';
 // Mutes are staff-only, so they come from /admin/mutes, not from the cards.
 let mutedUntil = new Map();
 
-// deskTabs lists the pages this staff member may open: Staff is admin only.
+// deskTabs lists the pages this staff member may open: Rooms and Staff are
+// admin only.
 const deskTabs = () => [['overview', 'Overview'], ['reports', t('reports')], ['people', 'People online'], ['words', t('words')],
-  isAdmin() && ['staff', 'Staff'], ['audit', t('audit')]].filter(Boolean);
+  isAdmin() && ['rooms', 'Rooms'], isAdmin() && ['staff', 'Staff'], ['audit', t('audit')]].filter(Boolean);
 
 export function renderDesk() {
   if (!screen.send('desk')) return;
@@ -294,6 +295,100 @@ function staffForm() {
     h('div', { class: 'actions' }, submit));
   return form;
 }
+
+// ---------------------------------------------------------------------------
+// Rooms
+// ---------------------------------------------------------------------------
+
+const ROOM_NAME_ATTRS = { minlength: 2, maxlength: 32, required: true, autocomplete: 'off' };
+
+async function deskRooms(page) {
+  page.append(deskHead('Rooms', h('span', { class: 'muted' }, 'Changes show for everyone at once.')));
+  const list = await deskData(page, 'rooms', '/admin/rooms');
+  if (!list) return;
+  page.append(h('div', { class: 'table', id: 'desk-rooms' }, list.map(roomRow)), roomForm());
+}
+
+function roomRow(room) {
+  return h('div', { 'data-room': room.id },
+    h('span', { class: 'grow' }, h('b', {}, room.name), h('br'),
+      h('small', { class: 'muted' }, room.people === 1 ? '1 person in it now' : `${room.people} people in it now`)),
+    h('span', { class: 'row-actions' },
+      h('button', { class: 'btn sm', type: 'button', 'data-key': `rename-room-${room.id}`, onclick: () => renameRoom(room) }, 'Rename'),
+      room.id !== MAIN_ROOM && // everyone's landing place: renamed, never closed
+        h('button', {
+        class: 'btn sm danger', type: 'button', 'data-key': `close-room-${room.id}`, onclick: withDeskReload(() => closeRoom(room)),
+      }, 'Close')));
+}
+
+// renameRoom asks for the new name in a sheet and keeps it open with the
+// server's reason when the name is refused.
+function renameRoom(room) {
+  const field = h('input', { class: 'input', name: 'room-name', value: room.name, 'aria-label': 'Room name', ...ROOM_NAME_ATTRS });
+  formSheet({
+    title: `Rename ${room.name}`,
+    help: 'People in the room see the new name at once.',
+    field,
+    submitLabel: 'Rename',
+    onSubmit: async () => {
+      try {
+        await api('PATCH', `/admin/rooms/${room.id}`, { name: field.value });
+      } catch (ex) {
+        return asSentence(ex.message);
+      }
+      toast(`Renamed to ${field.value.trim()}.`);
+      reloadDeskPage();
+      return true;
+    },
+  });
+}
+
+// closeRoom closes a room after a confirm, and returns whether it closed.
+async function closeRoom(room) {
+  const help = room.people
+    ? `The ${room.people === 1 ? 'person' : `${room.people} people`} in it move to the main room. Its last lines go with it.`
+    : 'Nobody is in it now.';
+  if (!await confirmDialog({ title: `Close ${room.name}?`, help, confirmLabel: 'Close room' })) return false;
+  try {
+    await api('DELETE', `/admin/rooms/${room.id}`);
+  } catch (ex) {
+    toast(asSentence(ex.message), true);
+    return false;
+  }
+  toast(`${room.name} is closed.`);
+  return true;
+}
+
+// roomForm opens a room. Opening a name that was closed before brings
+// that room back.
+function roomForm() {
+  const err = h('div', { class: 'error-text', role: 'alert' });
+  const name = h('input', { class: 'input', name: 'room-name', placeholder: 'For example: Night owls', ...ROOM_NAME_ATTRS });
+  const submit = h('button', { class: 'btn primary', type: 'submit' }, 'Open room');
+  return h('form', {
+    class: 'panel-card room-form',
+    onsubmit: async (e) => {
+      e.preventDefault();
+      err.textContent = '';
+      submit.disabled = true;
+      try {
+        const room = await api('POST', '/admin/rooms', { name: name.value });
+        toast(`${room.name} is open.`);
+        await reloadDeskPage();
+      } catch (ex) {
+        err.textContent = asSentence(ex.message);
+      } finally {
+        submit.disabled = false;
+      }
+    },
+  },
+    h('h2', {}, 'Open a room'),
+    h('p', { class: 'fine' }, 'A room for a topic or a language. 2 to 32 letters, numbers, spaces or & \' -. Up to 30 rooms.'),
+    h('label', { class: 'field' }, h('span', {}, 'Room name'), name),
+    err,
+    h('div', { class: 'actions' }, submit));
+}
+
 
 // ---------------------------------------------------------------------------
 // Reports

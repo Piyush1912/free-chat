@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/v3danth/free-chat/internal/message"
+	"github.com/v3danth/free-chat/internal/rooms"
 )
 
 type room struct {
@@ -74,4 +75,91 @@ func (h *Hub) sendRoom(c *Client, cmd roomSendCmd) error {
 
 	h.store(m)
 	return nil
+}
+
+// newRoom is an empty live room.
+func newRoom(r rooms.Room) *room {
+	return &room{id: r.ID, name: r.Name, members: make(map[*Client]struct{})}
+}
+
+// OpenRoom shows an admin's new or reopened room to everyone at once, so
+// no restart is needed. Opening a room that is already live renames it.
+func (h *Hub) OpenRoom(r rooms.Room) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if rm, ok := h.rooms[r.ID]; ok {
+		rm.name = r.Name
+	} else {
+		h.rooms[r.ID] = newRoom(r)
+		// Ids grow with age, so a reopened room goes back to its old place.
+		at, _ := slices.BinarySearch(h.order, r.ID)
+		h.order = slices.Insert(h.order, at, r.ID)
+	}
+	h.broadcastRoomsLocked()
+}
+
+// RenameRoom shows a room's new name to everyone. A room that is not live
+// is left alone.
+func (h *Hub) RenameRoom(id uint64, name string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	rm, ok := h.rooms[id]
+	if !ok {
+		return
+	}
+	rm.name = name
+	h.broadcastRoomsLocked()
+}
+
+// CloseRoom takes a room away from everyone. Its members stop getting its
+// lines at once; their clients see it gone from the list and move to the
+// main room. It returns the name the room had, for the audit log.
+func (h *Hub) CloseRoom(id uint64) (name string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	rm, ok := h.rooms[id]
+	if !ok {
+		return ""
+	}
+	for member := range rm.members {
+		delete(member.rooms, id)
+	}
+	delete(h.rooms, id)
+	h.order = slices.DeleteFunc(h.order, func(rid uint64) bool { return rid == id })
+	h.broadcastRoomsLocked()
+	return rm.name
+}
+
+// RoomSizes counts who is in each live room, for the desk.
+func (h *Hub) RoomSizes() map[uint64]int {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	sizes := make(map[uint64]int, len(h.rooms))
+	for id, rm := range h.rooms {
+		sizes[id] = len(rm.members)
+	}
+	return sizes
+}
+
+// broadcastRoomsLocked rebuilds the room list and sends it to everyone.
+// The frame is encoded once and the same bytes go to every socket; room
+// changes are rare admin actions, so one pass over clients is fine. The
+// caller holds h.mu.
+func (h *Hub) broadcastRoomsLocked() {
+	h.roomList = h.roomListLocked()
+	frame := encode(roomsEvent{Type: "rooms", Rooms: h.roomList})
+	for _, c := range h.clients {
+		c.deliver(frame)
+	}
+}
+
+// roomListLocked is the live rooms in the order people see them. It is a
+// fresh slice each time, so hello can share the cached one without a
+// copy. The caller holds h.mu.
+func (h *Hub) roomListLocked() []roomView {
+	list := make([]roomView, 0, len(h.order))
+	for _, rid := range h.order {
+		list = append(list, roomView{ID: rid, Name: h.rooms[rid].name})
+	}
+	return list
 }

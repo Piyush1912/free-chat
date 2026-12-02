@@ -16,6 +16,8 @@ export const state = {
   token: readStore(TOKEN_KEY),
   me: null,
   online: new Map(), // id -> Card
+  rooms: [],         // { id, name }: the open rooms, as the server lists them
+  roomId: MAIN_ROOM, // the room this device is in
   feed: [],          // room chat events, oldest first
   convos: new Map(), // peer id -> { peer, msgs, phase, unread, ladder, knockSeen }
   archive: new Map(), // peer id -> { peer, msgs, ts }: ended chats kept on this device

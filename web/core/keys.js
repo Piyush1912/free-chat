@@ -28,3 +28,5 @@ export const SEND_PREFS_KEY = 'drift.sendPrefs';
 export const PLAIN_KEY = 'drift.plain';
 // RECENTS_KEY holds the images this browser sent, for one-tap resending.
 export const RECENTS_KEY = 'drift.recents';
+// ROOM_KEY remembers which room this device was last in.
+export const ROOM_KEY = 'drift.room';

@@ -11,9 +11,8 @@ import { rememberProfile } from './profile.js';
 import { renderSignedIn } from '../core/redraw.js';
 import { endSession } from './session.js';
 import { markSpent, redrawOnce } from '../media/shots.js';
-import { send } from '../core/socket.js';
 import { notify } from '../ui/sounds.js';
-import { FEED_KEEP, LADDER, MAIN_ROOM, conn, screen, state } from '../core/state.js';
+import { FEED_KEEP, LADDER, conn, screen, state } from '../core/state.js';
 import { readJSON } from '../core/store.js';
 import { clock } from '../core/time.js';
 import { t } from '../core/words.js';
@@ -28,6 +27,7 @@ import { isRoomVisible, isViewing, refreshCounts, renderMobileTabs } from '../ro
 import { keepLetter } from '../room/letters.js';
 import { markPeopleStale, refreshPerson } from '../room/people.js';
 import { openReconsider } from '../room/reconsider.js';
+import { followRooms, joinSavedRoom } from '../room/rooms.js';
 
 // GOOD_NOTICES are the notices that bring good news, shown calmly; every
 // other notice is a warning.
@@ -66,18 +66,22 @@ const HANDLERS = {
     // in its top bar follow the room.
     else refreshCounts();
     refreshDeskPeople();
-    send({ type: 'join', room_id: MAIN_ROOM });
+    joinSavedRoom(f.rooms || []);
+  },
+
+  rooms(f) {
+    followRooms(f.rooms);
   },
 
   history(f) {
-    if (f.room_id !== MAIN_ROOM) return;
+    if (f.room_id !== state.roomId) return;
     // History arrives newest first; one rebuild and one scroll for all of it.
     state.feed = f.messages.toReversed().slice(-FEED_KEEP);
     redrawFeed();
   },
 
   chat(f) {
-    if (f.room_id !== MAIN_ROOM) return;
+    if (f.room_id !== state.roomId) return;
     const atMe = isAtMe(f);
     addFeed(f, atMe);
     if (f.sender_id === state.me?.id) return;
