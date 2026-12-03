@@ -37,6 +37,7 @@ It never touches a server you already run. It sets these on top of
 | `BEHIND_PROXY=true` | each test person comes from its own made-up address (`X-Forwarded-For: 10.x.y.7`), so sign-up limits do not get in the way. Private addresses are never checked for VPNs |
 | `METRICS_ADDR=`, `PPROF_ADDR=` | so a dev server already on those ports keeps them |
 | `LETTER_DELAY=60` | the shortest the server allows, so a letter arrives during the run |
+| `REJOIN_GRACE=4` | a chat with someone who left ends in 4 seconds, not 45, so the leave tests do not time out |
 
 Options:
 

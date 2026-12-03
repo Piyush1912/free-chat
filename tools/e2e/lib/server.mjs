@@ -32,7 +32,9 @@ export function freePort() {
 // overrides a variable that is already set, so these win, even when empty.
 // METRICS_ADDR and PPROF_ADDR are emptied so a dev server already on those
 // ports is left alone. LETTER_DELAY is the shortest the server allows.
-const SUITE_ENV = { BEHIND_PROXY: 'true', METRICS_ADDR: '', PPROF_ADDR: '', LETTER_DELAY: '60' };
+// REJOIN_GRACE is short so a chat with someone who left ends within the
+// tests' 8 second wait, not after the default 45 seconds.
+const SUITE_ENV = { BEHIND_PROXY: 'true', METRICS_ADDR: '', PPROF_ADDR: '', LETTER_DELAY: '60', REJOIN_GRACE: '4' };
 
 // startServer runs binPath from repoDir and resolves once it answers.
 export async function startServer({ repoDir, binPath, port, logPath }) {
