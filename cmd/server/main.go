@@ -300,7 +300,7 @@ func entryGuards(ctx context.Context, cfg config.Config) auth.Guards {
 // media service checks for nil to fail blur requests closed.
 func newObscurer(blurURL string) media.Obscurer {
 	if blurURL == "" {
-		slog.Info("face blur off: BLUR_URL not set")
+		slog.Info("no face service (BLUR_URL not set): photo blur runs in the browser only")
 		return nil
 	}
 	return media.NewSidecar(blurURL)

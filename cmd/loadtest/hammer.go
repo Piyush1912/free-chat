@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math/rand/v2"
+	"net/http"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -149,14 +150,21 @@ func crowdTalks(ctx context.Context, server string, tokens []string, talkers int
 	}
 }
 
+// busyWaits counts connects the server turned away as busy (503) that
+// were tried again after its Retry-After, as the app does.
+var busyWaits atomic.Int64
+
+// maxBusyRetries bounds how often one person tries again after a 503.
+const maxBusyRetries = 5
+
 func connect(ctx context.Context, server, token string) (*websocket.Conn, time.Duration, error) {
 	addr, err := botclient.SocketURL(server, token)
 	if err != nil {
 		return nil, 0, err
 	}
 	dialer := websocket.Dialer{HandshakeTimeout: 30 * time.Second, EnableCompression: true}
-	began := time.Now()
-	conn, _, err := dialer.DialContext(ctx, addr, nil)
+	began := time.Now() // the time to get in includes any busy waits
+	conn, err := dialRetryingBusy(ctx, dialer, addr)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -170,6 +178,30 @@ func connect(ctx context.Context, server, token string) (*websocket.Conn, time.D
 		return nil, 0, err
 	}
 	return conn, took, nil
+}
+
+// dialRetryingBusy dials, and when the server answers busy (503) waits its
+// Retry-After with the app's jitter (0.5x to 1.5x) and tries again, so a
+// trial measures what people would see rather than counting each wait as a
+// failure.
+func dialRetryingBusy(ctx context.Context, dialer websocket.Dialer, addr string) (*websocket.Conn, error) {
+	for try := 0; ; try++ {
+		conn, res, err := dialer.DialContext(ctx, addr, nil)
+		if err == nil {
+			return conn, nil
+		}
+		if res == nil || res.StatusCode != http.StatusServiceUnavailable || try == maxBusyRetries {
+			return nil, err
+		}
+		busyWaits.Add(1)
+		wait, _ := strconv.Atoi(res.Header.Get("Retry-After"))
+		jittered := time.Duration(float64(max(wait, 1)) * (0.5 + rand.Float64()) * float64(time.Second))
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(jittered):
+		}
+	}
 }
 
 // member is one person in the crowd: always reading, sometimes talking.

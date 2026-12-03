@@ -93,6 +93,17 @@ Two changes:
 The load test does not retry a refused connection, so it counts each one
 as a failure. The app does retry.
 
+With the load test retrying a "busy" answer the way the app does (it waits
+the server's Retry-After, with some randomness, up to 5 times):
+
+| People | Result |
+|---|---|
+| 14,000 | **pass**, 0.01% failed; 1,179 waits, everyone got in but 2; p99 1.8 s; 837 MB |
+| 16,000 | fail, 1.46%: 146 gave up after 5 tries, 233 lines late; nobody in the room dropped |
+
+**Capacity on one core is now 14,000** (`CAPACITY_USERS` defaults to it). It
+was 8,900 before this work.
+
 How to run these trials: `docs/perf/design-sqlite-and-event-loop.md`.
 
 ## Capacity (one core): 8,900 after batching, 4,900 before

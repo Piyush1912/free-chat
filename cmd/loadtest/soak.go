@@ -105,8 +105,8 @@ func trialLine(t trial, ok bool) string {
 		verdict = "pass"
 	}
 	s := summarize("", t.trips, 0, 0)
-	return fmt.Sprintf("%s %6d people  ramp %-6s  connects %d (+%d failed)  dropped %d  lines %d lost %d slow %d  failed %.2f%%  trip p50 %s p99 %s  frames/s %d",
-		verdict, t.people, t.ramp.Round(time.Second), t.connects, t.connectFailed, t.dropped, t.sent, t.lost, t.slow,
+	return fmt.Sprintf("%s %6d people  ramp %-6s  connects %d (+%d failed, %d busy waits)  dropped %d  lines %d lost %d slow %d  failed %.2f%%  trip p50 %s p99 %s  frames/s %d",
+		verdict, t.people, t.ramp.Round(time.Second), t.connects, t.connectFailed, busyWaits.Swap(0), t.dropped, t.sent, t.lost, t.slow,
 		t.failRate()*100, ms(s.P50), ms(s.P99), t.framesPerSecond)
 }
 

@@ -18,13 +18,15 @@ import (
 	"github.com/joho/godotenv"
 )
 
-// defaultCapacity is the soak-test result on the reference machine: an
-// 8-core Apple laptop with the server held to one core (GOMAXPROCS=1),
-// MySQL (since replaced by SQLite) and the load generator on the same machine. 8,900 people stayed
-// 5 minutes with 0.15% failing; at 9,000, 2% failed (connects timing out
-// during the ramp). Measure again on the machine Drift runs on and set
-// CAPACITY_USERS; see CapacityUsers and docs/perf.
-const defaultCapacity = 8900
+// defaultCapacity is the soak-test result on the reference machine: Linux
+// (an Ubuntu VM on an Apple laptop) with the server held to one core
+// (taskset -c 0, GOMAXPROCS=1), SQLite, the shared sender (plain writes)
+// and the load generator on the other cores. 14,000 people joined at 100 a
+// second and stayed 90 s with 0.01% failing (newcomers waited when the
+// server was busy, as the app does); at 16,000, 1.5% failed. Measure again
+// on the machine Drift runs on and set CAPACITY_USERS; see CapacityUsers
+// and docs/perf.
+const defaultCapacity = 14000
 
 type Config struct {
 	ServerPort string
