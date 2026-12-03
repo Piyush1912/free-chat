@@ -27,7 +27,7 @@ func newRingHarness(t *testing.T) *harness {
 // then lines that arrive together and go out as one message.
 func TestRingFramesDecode(t *testing.T) {
 	h := newRingHarness(t)
-	const crowd = 20 // about 130 bytes a card, so the hello passes compressFrom and is deflated
+	const crowd = 28 // about 80 bytes a compact card, so the people list passes compressFrom (2 KB) and is deflated; 29 sign-ups stay under the 30 per network
 	// Kept reachable: Go closes a socket nobody references when it is
 	// garbage collected.
 	people := make([]*peer, 0, crowd)
@@ -44,12 +44,17 @@ func TestRingFramesDecode(t *testing.T) {
 	}
 	defer func() { _ = conn.Close() }()
 	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
-	_, hello, err := conn.ReadMessage()
+	// The people list comes first, as its own message (people.go), then
+	// hello.
+	_, list, err := conn.ReadMessage()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.HasPrefix(hello, []byte(`{"type":"hello"`)) || bytes.Count(hello, []byte(`"name":"crowd`)) != crowd || len(hello) < compressFrom {
-		t.Fatalf("hello (%d bytes) did not decode whole: %.200q", len(hello), hello)
+	if !bytes.HasPrefix(list, []byte(`{"type":"people"`)) || bytes.Count(list, []byte(`"crowd`)) != crowd || len(list) < compressFrom {
+		t.Fatalf("people (%d bytes) did not decode whole: %.200q", len(list), list)
+	}
+	if _, hello, err := conn.ReadMessage(); err != nil || !bytes.HasPrefix(hello, []byte(`{"type":"hello"`)) {
+		t.Fatalf("hello: %.100q, %v", hello, err)
 	}
 
 	if err := conn.WriteJSON(map[string]any{"type": "join", "room_id": 1}); err != nil {

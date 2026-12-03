@@ -180,6 +180,9 @@ func (h *Hub) endChatsLocked(uid uint64) []*Client {
 
 // Close disconnects everyone; used on server shutdown.
 func (h *Hub) Close() {
+	if h.reader != nil {
+		defer h.reader.Close() // last: the sender removes its sockets first
+	}
 	if h.sender != nil {
 		defer h.sender.Close() // after the close frames are queued
 	}

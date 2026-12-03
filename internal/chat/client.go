@@ -160,15 +160,30 @@ func (c *Client) readPump(h *Hub) {
 		if err != nil {
 			return
 		}
-		cmd, err := parseCommand(raw)
-		if err == nil {
-			err = h.dispatch(c, cmd)
-		}
-		if err != nil {
-			c.deliver(errorFrame(err))
-		}
+		c.handle(h, raw)
 	}
 }
+
+// handle runs one message from the client, from readPump or the epoll
+// reader: parse, dispatch, and answer a refusal with an error frame.
+func (c *Client) handle(h *Hub, raw []byte) {
+	cmd, err := parseCommand(raw)
+	if err == nil {
+		err = h.dispatch(c, cmd)
+	}
+	if err != nil {
+		c.deliver(errorFrame(err))
+	}
+}
+
+// epollClient adapts a client to fanout.ReadHandler for the epoll reader.
+type epollClient struct {
+	h *Hub
+	c *Client
+}
+
+func (e epollClient) Message(raw []byte) { e.c.handle(e.h, raw) }
+func (e epollClient) Closed()            { e.h.unregister(e.c) }
 
 // writePump owns all writes, including keep-alive pings.
 func (c *Client) writePump() {

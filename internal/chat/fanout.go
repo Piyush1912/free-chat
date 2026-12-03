@@ -44,6 +44,18 @@ func newFanout(stats *hubStats, mode fanout.Mode) *fanout.Sender {
 	return s
 }
 
+// newReader starts the epoll reader for the sender's sockets, or returns
+// nil, after saying why, where it cannot run (off Linux).
+func newReader() *fanout.Reader {
+	r, err := fanout.NewReader(fanout.ReaderOptions{Limit: maxFrameBytes, IdleTimeout: pongWait})
+	if err != nil {
+		slog.Info("epoll reader off, a reader per socket", "err", err)
+		return nil
+	}
+	slog.Info("epoll reader on")
+	return r
+}
+
 // admitLag is how far behind the shared sender may be before new sockets
 // are turned away (Hub.busy). A pass normally takes well under the write
 // window (at most 200 ms); one taking a second means the core is full.

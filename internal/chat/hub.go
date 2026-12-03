@@ -112,6 +112,9 @@ type Deps struct {
 	// writer per socket.
 	Fanout     bool
 	FanoutMode fanout.Mode
+	// EpollReads reads the shared sender's sockets from one epoll loop
+	// (Linux only) instead of a goroutine each; off until load-tested.
+	EpollReads bool
 }
 
 // defaultRejoinGrace covers a reload (a second or two) and a dropped
@@ -128,6 +131,9 @@ type Hub struct {
 	stats    hubStats
 	presence presenceQueue
 	sender   *fanout.Sender // nil: a writer goroutine per socket
+	// reader reads the sender's sockets from one epoll loop; nil off
+	// Linux or without a sender, and each socket then has a reader.
+	reader *fanout.Reader
 	// people is the list of everyone online as newcomers get it, shared by
 	// all who join until the next presence flush (people.go). peopleGen
 	// counts flushes, or every change when presence is not batched.
@@ -192,6 +198,9 @@ func NewHub(d Deps, live []rooms.Room, recent map[uint64][]message.Entry) *Hub {
 	if d.Fanout {
 		if h.sender = newFanout(&h.stats, d.FanoutMode); h.sender != nil {
 			h.senderLag = h.sender.Lag
+			if d.EpollReads {
+				h.reader = newReader()
+			}
 		}
 	}
 	for _, r := range live {

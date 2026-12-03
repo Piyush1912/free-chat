@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -31,6 +32,9 @@ type server struct {
 	s     *Sender
 	url   string
 	conns chan *Conn
+	// noReads leaves reading to the test (an epoll Reader), instead of a
+	// read loop per connection.
+	noReads atomic.Bool
 }
 
 func newServer(t *testing.T, opts Options) *server {
@@ -53,6 +57,9 @@ func newServer(t *testing.T, opts Options) *server {
 			return
 		}
 		srv.conns <- c
+		if srv.noReads.Load() {
+			return
+		}
 		wg.Add(1)
 		go func() { // reads, as an app would
 			defer wg.Done()

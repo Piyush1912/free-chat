@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// WebSocket opcodes (RFC 6455 section 5.2).
+// WebSocket opcodes (RFC 6455 section 5.2); wsread.go adds the rest.
 const (
 	opText  = 0x1
 	opClose = 0x8

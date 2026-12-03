@@ -172,7 +172,8 @@ type Conn struct {
 	spare   []item
 	gone    bool
 	closeBy time.Time
-	passNo  uint64 // the last pass that listed c
+	passNo  uint64  // the last pass that listed c
+	reader  *Reader // reads c from an epoll loop (Reader.Add), or nil; guarded by mu
 }
 
 type job struct {
@@ -744,9 +745,13 @@ func (s *Sender) finish(c *Conn) {
 	for _, r := range c.subs {
 		topics = append(topics, r.t)
 	}
+	reader := c.reader
 	c.mu.Unlock()
 	for _, t := range topics {
 		t.Unsubscribe(c)
+	}
+	if reader != nil {
+		reader.remove(c) // before the descriptor closes and can be reused
 	}
 	c.gone, c.pending = true, nil
 	_ = c.ws.Close()

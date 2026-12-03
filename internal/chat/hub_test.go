@@ -159,6 +159,7 @@ func newHarnessWithGrace(t *testing.T, grace time.Duration) *harness {
 		Letters: box, LetterDelay: time.Hour,
 		Tickets: testTickets, RejoinGrace: grace,
 		Fanout: os.Getenv("DRIFT_TEST_SEND") != "", FanoutMode: testSendModes[os.Getenv("DRIFT_TEST_SEND")],
+		EpollReads: os.Getenv("DRIFT_TEST_SEND") != "", // on Linux the shared-sender runs read through epoll
 	}, []rooms.Room{{ID: rooms.Main, Slug: "main", Name: "Main Room"}},
 		map[uint64][]message.Entry{1: {{Message: seed}}})
 	authSvc := auth.NewService(users, auth.NewTokens("secret-secret-secret-secret-secret"), noBans{}, hub, geo.None{}, words, auth.Guards{}, "k")
