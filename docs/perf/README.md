@@ -118,6 +118,13 @@ these itself at start. `MEMORY_LIMIT_MB=0` (the default) uses 70% of the
 machine's memory. **Capacity on one core with a 2 GB box is now 16,000**
 (`CAPACITY_USERS` defaults to it).
 
+Kernel memory for the sockets themselves is small. During a 16,000-person
+hold, all TCP sockets on the box (32,000: the server's and the load
+tester's) used 966 pages, about 4 MB (`/proc/net/sockstat`). A socket's
+buffer size (about 212 KB by default) is a ceiling, not memory taken up
+front; the kernel allocates only while data waits. So shrinking the buffers
+would save almost nothing here, and we did not.
+
 How to run these trials: `docs/perf/design-sqlite-and-event-loop.md`.
 
 ## Capacity (one core): 8,900 after batching, 4,900 before
