@@ -32,10 +32,15 @@ The 12,000-person trial, step by step (same load tester):
 
 | Step | CPU time | Peak CPU | Peak memory |
 |---|---|---|---|
-| Before 2026-12-03 | 72.4 s | 94% | 701 MB |
-| Compress each batch once | 51.6 s | 52% | 131 MB |
-| One log per room | 47.4 s | 52% | 65 MB |
-| Subscriptions as a slice | 45.9 s | 49% | 64 MB |
+| Before 2026-12-03 | 72.4 s | 94% | 702 MB |
+| Compress each batch once | 51.6 s | 52% | 509 MB |
+| One log per room | 47.4 s | 52% | 501 MB |
+| Subscriptions as a slice | 45.9 s | 49% | 496 MB |
+
+A correction: the memory first reported for these steps (131, 65, 64 MB,
+and in two commit messages) was the memory at the moment of peak CPU,
+early in the ramp, not the peak. The numbers above are the peaks. Take a
+peak with `sort -n` on its own column.
 
 Now 75% of the CPU is the `write` system calls and Drift's own code is
 about 9%. Profile: `profiles/cpu-12000-room-log.pb.gz`.
@@ -60,7 +65,7 @@ The 12,000-person trial, before and after (same load tester):
 | Result | fail (1.47% lost) | pass (0.49% lost) |
 | CPU, average | 45% | 32% |
 | CPU, peak | 94% | 52% |
-| Memory, peak | 701 MB | 131 MB |
+| Memory, peak | 702 MB | 509 MB |
 | Line trip p50 / p99 | 135 / 932 ms | 99 / 274 ms |
 
 Now 60% of the CPU is the `write` system calls themselves (one per socket
