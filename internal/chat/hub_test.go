@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -127,6 +126,12 @@ type harness struct {
 	writer  *memWriter
 	letters *memLetters
 	wsURL   string
+	// peers keeps every connected test person reachable until the test
+	// ends. A peer a test no longer mentions would otherwise be garbage
+	// collected, which closes its socket: the server then sees that
+	// person leave mid-test (TestGracePeriodsLeakNoGoroutines flaked on
+	// exactly that, about once in six full runs).
+	peers []*peer
 }
 
 // testSendModes are DRIFT_TEST_SEND's values: set it to run every hub test
@@ -193,6 +198,7 @@ func (h *harness) connect(id uint64, token string) *peer {
 		h.t.Fatal(err)
 	}
 	p := &peer{t: h.t, id: id, conn: conn, token: token, url: h.wsURL}
+	h.peers = append(h.peers, p)
 	p.expect("hello")
 	return p
 }
@@ -865,12 +871,11 @@ func TestResumeUsesTheLiveCopyWhileOnline(t *testing.T) {
 func TestCounts(t *testing.T) {
 	h := newHarness(t)
 	asha := h.join("asha")
-	ravi := h.join("ravi") // kept: Go closes a socket nobody references
+	h.join("ravi")
 	joinRoom(asha)
 	asha.send(map[string]any{"type": "chat", "room_id": 1, "content": "hi"})
 	asha.expect("chat")
 	c := h.hub.Counts()
-	runtime.KeepAlive(ravi)
 	if c.Online != 2 || c.Connects != 2 || c.Lines != 1 || c.SlowDrops != 0 || c.StoreDrops != 0 {
 		t.Fatalf("counts = %+v", c)
 	}
