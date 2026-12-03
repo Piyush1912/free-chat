@@ -861,6 +861,8 @@ stateDiagram-v2
 | BLOCK-5 | blocked | Blocked people in my card | blocked | the name, kept on this device, with Unblock |
 | BLOCK-6 | blocked | Unblock | unblocked | at once, no confirm; the row says "name is unblocked." with Undo; their card is back |
 | BLOCK-7 | unblocked | Undo | blocked | the row has Unblock again; their card goes |
+| BLOCK-8 | visible, in their chat | the shield in the chat header (panic exit) | blocked | one tap, no confirm: blocked, the chat and its kept copy gone, toast with Undo |
+| BLOCK-9 | blocked by the panic exit | Undo in the toast | unblocked | their card is back; the chat stays gone |
 
 The server never lists blocks, so this device keeps the names
 (`drift.blocked.<id>`). A block made on another device is not listed.

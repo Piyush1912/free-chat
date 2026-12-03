@@ -22,7 +22,7 @@ export function sendBlock(person) {
   return true;
 }
 
-function sendUnblock(person) {
+export function sendUnblock(person) {
   if (!send({ type: 'unblock', user_id: person.id })) return false;
   saveBlocked(state.blocked.filter((p) => p.id !== person.id));
   return true;

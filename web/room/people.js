@@ -3,7 +3,7 @@
 // all of them. Blocking lives here too: it starts from a person and
 // removes them from every pane.
 
-import { sendBlock } from '../ui/blocks.js';
+import { sendBlock, sendUnblock } from '../ui/blocks.js';
 import { chipGroup, dialog } from '../ui/controls.js';
 import { $, h, icon, toast, whenIdle } from '../core/dom.js';
 import { forgetMentionNames } from '../ui/mentions.js';
@@ -322,19 +322,36 @@ export function openPerson(id, fallbackName) {
     modBox));
 }
 
-// blockPerson tells the server and forgets them here: their chat, its
-// kept copy, and their card. Their name stays in the blocked list, the
-// way back if it was a mistake.
+// blockPerson blocks from a menu or a card, where the choice was made
+// on purpose.
 export function blockPerson(peerId) {
+  if (blockAndForget(peerId)) toast(t('blocked'));
+}
+
+// panicBlock is the panic exit: one tap, always in the chat's header, and
+// it is done (docs/requirements.md item 9). Someone being harassed should
+// not have to find a menu or confirm. A tap by mistake is undone from the
+// note; the chat stays gone either way.
+export function panicBlock(peerId) {
+  const person = blockAndForget(peerId);
+  if (person) toast(t('panicDone', { name: person.name }), false, 'panic', { label: t('undo'), run: () => sendUnblock(person) });
+}
+
+// blockAndForget tells the server and forgets them here: their chat, its
+// kept copy, and their card. Their name stays in the blocked list, the
+// way back if it was a mistake. It returns who, or null when the socket
+// was down and nothing changed.
+function blockAndForget(peerId) {
   const name = state.online.get(peerId)?.name ?? state.convos.get(peerId)?.peer.name ?? state.archive.get(peerId)?.peer.name ?? '?';
-  if (!sendBlock({ id: peerId, name })) return;
+  const person = { id: peerId, name };
+  if (!sendBlock(person)) return null;
   state.convos.delete(peerId);
   state.archive.delete(peerId);
   saveArchive();
   state.online.delete(peerId);
   if (state.active === peerId) state.active = null;
   forgetMentionNames();
-  toast(t('blocked'));
   renderSide();
   refreshCounts();
+  return person;
 }

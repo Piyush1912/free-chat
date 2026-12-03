@@ -158,6 +158,9 @@ const HANDLERS = {
   dm(f) {
     const mine = f.from === state.me.id;
     const peerId = mine ? f.to : f.from;
+    // A line they sent just before I blocked them can still arrive; it
+    // must not open a new chat with someone blocked.
+    if (state.blocked.some((p) => p.id === peerId)) return;
     const c = convo(peerId);
     const move = moveChat(peerId, c, f.knock ? (mine ? 'knockSent' : 'knockIn') : 'message');
     if (move === 'refused') return;

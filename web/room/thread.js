@@ -20,7 +20,7 @@ import { GROUP_SECONDS } from './feed.js';
 import { declineKnock } from './knocks.js';
 import { openChat } from './layout.js';
 import { composeLetter } from './letters.js';
-import { blockPerson, openPerson } from './people.js';
+import { blockPerson, openPerson, panicBlock } from './people.js';
 import { guarded } from './sendguard.js';
 
 // markerText is what a marker says, in the thread and in the chat list.
@@ -42,6 +42,7 @@ export function convoView(peerId, c, glow) {
     h('button', { class: 'who-btn', type: 'button', onclick: () => openPerson(peerId, peer.name), 'aria-label': `${t('viewCard')}: ${peer.name}` },
       avatar(peer, 44),
       h('span', { class: 'who' }, h('b', {}, whoName(peer), ' ', flag(peer.country), heartFor(glow)), h('small', {}, c.phase === 'past' ? t('pastChat') : gone ? t('ended', { name: peer.name }) : meta))),
+    h('button', { class: 'icon-btn bare panic-btn', type: 'button', 'aria-label': t('panic'), title: t('panic'), onclick: () => panicBlock(peerId) }, icon('shield')),
     h('button', { class: 'icon-btn bare', type: 'button', 'aria-label': t('more'), title: t('more'), onclick: () => openChatMenu(peerId) }, icon('more')));
 
   const bubbles = h('div', { class: 'bubbles', id: 'bubbles' });

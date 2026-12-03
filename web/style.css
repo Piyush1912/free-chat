@@ -846,3 +846,14 @@ body[data-away] .bubbles-wrap::after { content: attr(data-curtain); position: ab
 .rec-listen audio { width: 100%; }
 @keyframes rec-pulse { 50% { opacity: .3; } }
 @media (prefers-reduced-motion: reduce) { .rec-dot { animation: none; } }
+
+/* Panic exit (web/room/people.js panicBlock): set apart in the danger colour
+   so it is found at a glance and not pressed by mistake for the menu. */
+.panic-btn { color: var(--danger); margin-left: auto; }
+.panic-btn:hover, .panic-btn:focus-visible { background: var(--danger-soft); }
+.toast-act {
+  pointer-events: auto; /* the toast area lets clicks through to the page; its buttons must not */
+  margin-left: 12px; padding: 4px 10px; border-radius: 8px; border: 1px solid currentColor;
+  background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer;
+}
+.toast { display: flex; align-items: center; }

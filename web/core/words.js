@@ -63,6 +63,8 @@ const WORDS = {
   note: 'Anything else (optional)', submit: 'Send report', reported: 'Thanks. A moderator will look at it.',
   reportFailed: 'Your report was not sent. {why} Your answers are still here.',
   blocked: 'Blocked. You will not see each other. You can undo this in your card.',
+  panic: 'Leave and block: one tap, no questions',
+  panicDone: '{name} is blocked and this chat is gone.',
   blockedPeople: 'Blocked people', noBlocked: 'You have not blocked anyone.',
   unblock: 'Unblock', unblocked: '{name} is unblocked.', undo: 'Undo',
   editCard: 'Edit your card', save: 'Save', saved: 'Saved',

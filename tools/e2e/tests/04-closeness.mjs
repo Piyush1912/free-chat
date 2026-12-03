@@ -5,7 +5,7 @@
 import { assert, clearToasts, never, seen, toastSeen, unseen, until } from '../lib/check.mjs';
 import {
   cardOf, dialogOpen, enterWithToken, getCloser, givePhoto, openChatFromList, openDoor, said, sayInRoom, sendRaw, showSide, uploadAs,
-  viewerPoint, waitLive, waitPhase,
+  viewerPoint, waitLive, waitPhase, writeInChat,
 } from '../lib/drift.mjs';
 import { photoFile } from '../lib/images.mjs';
 import { test } from '../lib/suite.mjs';
@@ -207,6 +207,27 @@ export default [
     const back = await b.newTab();
     await enterWithToken(back, b.token);
     await toastSeen(a.page, `${b.name} is here. You said you would pick it up.`);
+  }),
+
+  test('closeness: the panic exit blocks in one tap; Undo in the note unblocks', ['BLOCK-8', 'BLOCK-9'], async (t) => {
+    const a = await t.person({ label: 'Pia' });
+    const b = await t.person({ label: 'Rex' });
+    await openDoor(a, b, a.user, b.user);
+    await writeInChat(b.page, 'something nobody wants to read');
+    t.step('one tap on the shield: blocked, and the chat is gone');
+    await a.page.locator(`.convo[data-peer="${b.user.id}"] .panic-btn`).click();
+    await toastSeen(a.page, `${b.name} is blocked and this chat is gone.`);
+    await unseen(a.page, `.convo[data-peer="${b.user.id}"]`);
+    await showSide(a.page, 'Chats');
+    await unseen(a.page, `.convo-item[data-peer="${b.user.id}"]`);
+    await showSide(a.page, 'Here now');
+    await unseen(a.page, `[data-key="knock-${b.user.id}"]`);
+    await waitPhase(b.page, a.user.id, 'gone');
+    t.step('Undo in the note unblocks; the chat stays gone');
+    await a.page.locator('#toasts .toast .toast-act', { hasText: 'Undo' }).click();
+    await seen(a.page, `[data-key="knock-${b.user.id}"]`);
+    await showSide(a.page, 'Chats');
+    await unseen(a.page, `.convo-item[data-peer="${b.user.id}"]`);
   }),
 
   test('closeness: block from the chat menu, the card and a knock; unblock from my card, and undo', [
