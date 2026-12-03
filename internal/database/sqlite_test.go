@@ -2,6 +2,7 @@ package database_test
 
 import (
 	"context"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -16,7 +17,7 @@ func TestSchemaAndSettings(t *testing.T) {
 	ctx := context.Background()
 	for pragma, want := range map[string]string{
 		"journal_mode": "wal", "synchronous": "1", "foreign_keys": "1", "temp_store": "2",
-		"mmap_size": "0", "wal_autocheckpoint": "0", "user_version": "1", "cache_size": "-65536",
+		"mmap_size": "0", "wal_autocheckpoint": "0", "user_version": "2", "cache_size": "-65536",
 	} {
 		var got string
 		if err := db.QueryRowContext(ctx, "PRAGMA "+pragma).Scan(&got); err != nil {
@@ -51,5 +52,42 @@ func TestTimeIsUTCText(t *testing.T) {
 	var recent bool
 	if err := db.QueryRowContext(ctx, `SELECT ? >= `+database.SecondsAgo, database.Time(time.Now().Add(-30*time.Second)), 60).Scan(&recent); err != nil || !recent {
 		t.Fatalf("SecondsAgo: recent=%v err=%v", recent, err)
+	}
+}
+
+// A database made by the version before gets the new column and keeps
+// its rows, rather than refusing to start.
+func TestUpgradeFromVersion1(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "drift.db")
+	db, err := database.Open(ctx, database.Config{Path: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`INSERT INTO users (kind, name, name_key, gender, age) VALUES ('guest', 'ravi', 'ravi', 'male', 30)`,
+		`ALTER TABLE media DROP COLUMN duration_ms`,
+		`PRAGMA user_version = 1`,
+	} {
+		if _, err := db.ExecContext(ctx, q); err != nil {
+			t.Fatal(q, err)
+		}
+	}
+	db.Close()
+
+	db, err = database.Open(ctx, database.Config{Path: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var version, users, durations int
+	if err := db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil || version != 2 {
+		t.Fatalf("version = %d, %v", version, err)
+	}
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users`).Scan(&users); err != nil || users != 1 {
+		t.Fatalf("users = %d, %v: the upgrade must keep rows", users, err)
+	}
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(duration_ms) FROM media`).Scan(&durations); err != nil {
+		t.Fatalf("duration_ms column missing: %v", err)
 	}
 }

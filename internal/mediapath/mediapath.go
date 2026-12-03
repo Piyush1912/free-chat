@@ -33,12 +33,44 @@ const AnimatedPrefix = "0"
 
 func Animated(key string) bool { return strings.HasPrefix(key, AnimatedPrefix) }
 
+// Voice notes are keyed the same way, by a first character base32 never
+// uses: "1" for WebM (Chrome, Firefox, Android), "9" for MP4 (Safari).
+// They have only a Full file, the recording as sent.
+const (
+	VoiceWebMPrefix = "1"
+	VoiceMP4Prefix  = "9"
+)
+
+func Voice(key string) bool {
+	return strings.HasPrefix(key, VoiceWebMPrefix) || strings.HasPrefix(key, VoiceMP4Prefix)
+}
+
+// kinds maps a key's first character to its file ending and type; any
+// other first character is a still image.
+var kinds = map[byte]struct{ ext, contentType string }{
+	AnimatedPrefix[0]:  {".gif", "image/gif"},
+	VoiceWebMPrefix[0]: {".webm", "audio/webm"},
+	VoiceMP4Prefix[0]:  {".m4a", "audio/mp4"},
+}
+
+func kindOf(key string) (ext, contentType string) {
+	if key != "" {
+		if k, ok := kinds[key[0]]; ok {
+			return k.ext, k.contentType
+		}
+	}
+	return ".jpg", "image/jpeg"
+}
+
+// ContentType is the type a file stored under key is served as.
+func ContentType(key string) string {
+	_, ct := kindOf(key)
+	return ct
+}
+
 // File is the path of a variant relative to the storage root.
 func File(v Variant, key string) string {
-	ext := ".jpg"
-	if Animated(key) {
-		ext = ".gif"
-	}
+	ext, _ := kindOf(key)
 	return path.Join(string(v), key+ext)
 }
 

@@ -52,7 +52,7 @@ func (r *SQLiteRepository) InsertBatch(ctx context.Context, msgs []Message) erro
 
 func (r *SQLiteRepository) Recent(ctx context.Context, roomID uint64, limit int) ([]Entry, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT m.id, m.room_id, m.sender_id, m.sender_name, m.body, COALESCE(m.media_id, 0), m.view_once, COALESCE(md.file_key, '')
+		SELECT m.id, m.room_id, m.sender_id, m.sender_name, m.body, COALESCE(m.media_id, 0), m.view_once, COALESCE(md.file_key, ''), COALESCE(md.duration_ms, 0)
 		FROM messages m
 		LEFT JOIN media md ON md.id = m.media_id AND md.removed_at IS NULL
 		WHERE m.room_id = ? AND m.hidden_at IS NULL
@@ -66,7 +66,7 @@ func (r *SQLiteRepository) Recent(ctx context.Context, roomID uint64, limit int)
 	var out []Entry
 	for rows.Next() {
 		var e Entry
-		if err := rows.Scan(&e.ID, &e.RoomID, &e.SenderID, &e.SenderName, &e.Body, &e.MediaID, &e.ViewOnce, &e.MediaKey); err != nil {
+		if err := rows.Scan(&e.ID, &e.RoomID, &e.SenderID, &e.SenderName, &e.Body, &e.MediaID, &e.ViewOnce, &e.MediaKey, &e.MediaDurationMS); err != nil {
 			return nil, err
 		}
 		out = append(out, e)

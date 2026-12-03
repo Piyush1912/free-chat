@@ -26,7 +26,7 @@ The API itself is in [SPEC.md](../SPEC.md).
 | 7 | Chats that leave no record | Not built; decided: memory plus copy on report |
 | 8 | Age and liveness check | On hold until the market is chosen |
 | 9 | Panic exit and Safe mode | Partly built |
-| 10 | Voice notes | Not built |
+| 10 | Voice notes | Built |
 | 11 | VIP passes (no ads, faster matching, verified only) | On hold until the market is chosen |
 | 12 | Rooms admins make, rooms people make, gift stickers, room boosts | Admin rooms: built. Rooms people make: next. Paid parts on hold |
 
@@ -184,11 +184,17 @@ one-tap panic button and Safe mode. Safe mode needs items 1 and 8 first.
 
 **Want:** record and send short voice messages.
 
-**Status: not built.**
+**Status: built.**
 
-**Open:** keep them private like images (no public link, play once in
-private chats?), a length limit (for example 60 seconds), and how
-moderators review reported ones.
+- In the room and in private chats once both chose to get closer, like
+  photos.
+- Up to 60 seconds. The sender can make a note play once.
+- Stored privately like photos, deleted with the same retention, kept for
+  moderators when reported; the desk plays them.
+- The browser records clean speech (one channel, echo and noise
+  cancelled, 24 kbit/s). The server re-encodes every note with ffmpeg to
+  small Opus (about 180 KB a minute) and measures its length itself.
+  Without ffmpeg, notes are stored as recorded.
 
 ## 4. Money and engagement
 

@@ -19,7 +19,8 @@ type Service struct {
 	repo     Repository
 	storage  *Storage
 	tickets  *mediaticket.Signer
-	obscurer Obscurer // nil: blurring is off
+	obscurer Obscurer     // nil: blurring is off
+	voice    VoiceEncoder // nil: voice notes are stored as recorded
 	// decodes holds the bytes every running image decode may take. Each
 	// decode reserves what its header says it needs, so two large uploads
 	// wait for each other while small ones run side by side.
@@ -78,6 +79,39 @@ func (s *Service) Upload(ctx context.Context, owner uint64, raw []byte) (Media, 
 	}
 	return s.save(ctx, Media{OwnerID: owner, SHA256: p.SHA256[:]}, p)
 }
+
+// UploadVoice stores a voice note: re-encoded and measured when the
+// service has a VoiceEncoder, otherwise as recorded with the length the
+// client reported. The caller has called Admit, so photos and voice notes
+// share one upload limit.
+func (s *Service) UploadVoice(ctx context.Context, owner uint64, raw []byte, durationMS int) (Media, error) {
+	prefix, err := checkVoiceFile(raw)
+	if err != nil {
+		return Media{}, err
+	}
+	if s.voice != nil {
+		if raw, durationMS, err = s.voice.Encode(ctx, raw); err != nil {
+			return Media{}, err
+		}
+		prefix = mediapath.VoiceWebMPrefix
+	} else if err := checkVoiceLength(durationMS); err != nil {
+		return Media{}, err
+	}
+	sum := voiceHash(raw)
+	banned, err := s.repo.IsHashBanned(ctx, sum)
+	if err != nil {
+		return Media{}, err
+	}
+	if banned {
+		return Media{}, ErrBannedImage
+	}
+	m := Media{OwnerID: owner, SHA256: sum, Bytes: len(raw), DurationMS: durationMS}
+	return s.store(ctx, m, prefix, map[mediapath.Variant][]byte{mediapath.Full: raw})
+}
+
+// SetVoiceEncoder makes UploadVoice re-encode and measure every note. It
+// is set once at start, before the service is shared.
+func (s *Service) SetVoiceEncoder(e VoiceEncoder) { s.voice = e }
 
 // Blur makes a copy of one of owner's photos with the faces (or, with
 // whole, everything) destroyed. The copy points at its original, which
@@ -172,19 +206,26 @@ func withMemory[T any](ctx context.Context, s *Service, cost int64, fn func() (T
 	return fn()
 }
 
-// save stores p's files under a fresh key and records m for them.
+// save stores a processed image's files and records m for them.
 func (s *Service) save(ctx context.Context, m Media, p Processed) (Media, error) {
+	prefix := ""
+	if p.Animated {
+		prefix = mediapath.AnimatedPrefix
+	}
+	m.Width, m.Height, m.Bytes = p.Width, p.Height, len(p.Full)
+	return s.store(ctx, m, prefix, map[mediapath.Variant][]byte{mediapath.Full: p.Full, mediapath.Thumb: p.Thumb})
+}
+
+// store writes files under a fresh key that starts with prefix (the file
+// kind, see mediapath) and records m for them.
+func (s *Service) store(ctx context.Context, m Media, prefix string, files map[mediapath.Variant][]byte) (Media, error) {
 	// Random, unguessable names: nothing about a file reveals another.
 	key := strings.ToLower(rand.Text())
-	if p.Animated {
-		key = mediapath.AnimatedPrefix + key[1:] // still 125 random bits
-	}
-	if err := s.storage.SaveAll(key, map[mediapath.Variant][]byte{
-		mediapath.Full: p.Full, mediapath.Thumb: p.Thumb,
-	}); err != nil {
+	key = prefix + key[len(prefix):] // still at least 125 random bits
+	if err := s.storage.SaveAll(key, files); err != nil {
 		return Media{}, err
 	}
-	m.Key, m.Width, m.Height, m.Bytes = key, p.Width, p.Height, len(p.Full)
+	m.Key = key
 	created, err := s.repo.Create(ctx, m)
 	if err != nil {
 		s.deleteFiles(key)
@@ -321,8 +362,8 @@ func (s *Service) OpenOwn(ctx context.Context, v Viewer, id uint64, variant medi
 // Animated GIFs are not marked: redrawing every frame would mean
 // re-quantising each palette.
 func (s *Service) serve(ctx context.Context, m Media, raw []byte, v Viewer, now time.Time) (Served, error) {
-	if m.Animated() {
-		return Served{Body: raw, ContentType: "image/gif"}, nil
+	if m.Animated() || m.Voice() {
+		return Served{Body: raw, ContentType: mediapath.ContentType(m.Key)}, nil
 	}
 	if v.ID == m.OwnerID {
 		return Served{Body: raw, ContentType: "image/jpeg"}, nil
@@ -342,7 +383,7 @@ func (s *Service) Attach(ctx context.Context, mediaID, owner uint64) (Attachment
 	if err != nil {
 		return Attachment{}, err
 	}
-	return AttachmentOf(m.ID, m.Key), nil
+	return AttachmentOf(m.ID, m.Key, m.DurationMS), nil
 }
 
 func (s *Service) Get(ctx context.Context, id uint64) (Media, error) { return s.repo.GetByID(ctx, id) }

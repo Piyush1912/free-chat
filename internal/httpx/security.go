@@ -29,9 +29,11 @@ func ContentSecurityPolicy(publicURL string) string {
 	}
 	// 'wasm-unsafe-eval' lets pages compile WebAssembly, which the face
 	// detector for photo blur needs (web/media/blur.js); it still allows
-	// scripts only from this origin, and no eval of strings.
+	// scripts only from this origin, and no eval of strings. media-src
+	// allows blob: for voice notes, fetched with the session token and
+	// played from memory, like photos (web/media/voice.js).
 	return "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' blob: data: " + gifHosts +
-		"; font-src 'self'; connect-src " + connect +
+		"; media-src 'self' blob:; font-src 'self'; connect-src " + connect +
 		"; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'"
 }
 

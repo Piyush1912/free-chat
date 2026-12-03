@@ -152,21 +152,27 @@ var personCommands = map[string]func(uint64) command{
 // Outbound boundary: domain values → wire frames.
 // ---------------------------------------------------------------------------
 
-// imageView names an image for whoever its ticket admits. A view-once
-// image has no thumbnail: the chat shows a sealed bubble instead. MediaID
-// lets a viewer report the photo itself; it opens nothing without the
-// ticket, so it is safe to send.
+// imageView names an image or voice note for whoever its ticket admits.
+// A view-once image has no thumbnail: the chat shows a sealed bubble
+// instead; a voice note never has one. MediaID lets a viewer report the
+// file itself; it opens nothing without the ticket, so it is safe to send.
 type imageView struct {
 	MediaID  uint64 `json:"media_id"`
 	URL      string `json:"url"`
 	ThumbURL string `json:"thumb_url,omitempty"`
 	Once     bool   `json:"once,omitempty"`
 	Animated bool   `json:"animated,omitempty"`
+	// Voice notes only: the length, shown before playing.
+	Voice      bool `json:"voice,omitempty"`
+	DurationMS int  `json:"duration_ms,omitempty"`
 }
 
 func imageOf(a media.Attachment, ticket string, once bool) *imageView {
-	v := &imageView{MediaID: a.ID, URL: mediapath.TicketURL(ticket, mediapath.Full), Once: once, Animated: a.Animated}
-	if !once {
+	v := &imageView{
+		MediaID: a.ID, URL: mediapath.TicketURL(ticket, mediapath.Full), Once: once,
+		Animated: a.Animated, Voice: a.Voice, DurationMS: a.DurationMS,
+	}
+	if !once && !a.Voice {
 		v.ThumbURL = mediapath.TicketURL(ticket, mediapath.Thumb)
 	}
 	return v

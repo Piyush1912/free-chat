@@ -31,10 +31,12 @@ func (m Message) Involves(user uint64) bool {
 	return !m.IsDirect() || m.SenderID == user || m.RecipientID == user
 }
 
-// Entry is a stored message plus its image's file key while not removed.
+// Entry is a stored message plus its image's or voice note's file key
+// (and a voice note's length) while not removed.
 type Entry struct {
 	Message
-	MediaKey string
+	MediaKey        string
+	MediaDurationMS int
 }
 
 var ErrNotFound = apperr.New(apperr.NotFound, "message not found")

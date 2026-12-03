@@ -255,7 +255,7 @@ export default [
     await b.page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('drift.spent.')) localStorage.removeItem(k); });
     await b.page.reload();
     await (await seen(b.page, `${first}[data-state="sealed"]`)).click();
-    await toastSeen(b.page, 'already opened. View-once photos can be opened one time');
+    await toastSeen(b.page, 'already opened. View-once photos and play-once voice notes open one time');
     await seen(b.page, `${first}[data-state="spent"]`);
     t.step('a screenshot shortcut spends it');
     await clearToasts(b.page);

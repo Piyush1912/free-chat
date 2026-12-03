@@ -40,7 +40,7 @@ export default [
     assert(!(await a.page.locator('label[for="dm-photo"]').count()), 'the photo button showed before getting closer');
     const early = await uploadAs(t.base, a, photoFile(23));
     await sendRaw(a.page, { type: 'dm', to: b.user.id, media_id: early.id });
-    await toastSeen(a.page, 'photos open up once you both choose to get closer');
+    await toastSeen(a.page, 'photos and voice notes open up once you both choose to get closer');
     t.step('the ladder');
     await a.page.locator(`${ladder(a.page, b.user.id)} button`, { hasText: 'Get closer' }).click();
     await seen(a.page, `${ladder(a.page, b.user.id)} .ladder-note`, { text: `Waiting for ${b.name}. Your ask stays until they answer.` });

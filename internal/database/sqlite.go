@@ -21,7 +21,14 @@ import (
 var schema string
 
 // schemaVersion is stored in PRAGMA user_version once schema.sql is loaded.
-const schemaVersion = 1
+const schemaVersion = 2
+
+// upgrades bring a database from the version it is keyed by to the next,
+// so a dev database keeps its accounts across a small schema change.
+// schema.sql always holds the newest schema for a fresh database.
+var upgrades = map[int]string{
+	1: `ALTER TABLE media ADD COLUMN duration_ms INTEGER NOT NULL DEFAULT 0`,
+}
 
 // DefaultMaxConns sizes the pool. WAL lets readers run beside the one
 // writer; more connections than this only queue on SQLite's write lock.
@@ -93,19 +100,19 @@ func Open(ctx context.Context, cfg Config) (*sql.DB, error) {
 	return db, nil
 }
 
-// migrate loads schema.sql into an empty database. There is one schema
-// version: before launch, changes go into schema.sql and dev databases are
-// made again.
+// migrate loads schema.sql into an empty database, or runs the upgrades
+// an older one needs.
 func migrate(ctx context.Context, db *sql.DB) error {
 	var version int
 	if err := db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil {
 		return fmt.Errorf("read schema version: %w", err)
 	}
-	switch version {
-	case schemaVersion:
+	switch {
+	case version == schemaVersion:
 		return nil
-	case 0:
-	default:
+	case version > 0 && version < schemaVersion:
+		return upgrade(ctx, db, version)
+	case version != 0:
 		return fmt.Errorf("database has schema version %d, this build knows %d", version, schemaVersion)
 	}
 	tx, err := db.BeginTx(ctx, nil)
@@ -123,6 +130,29 @@ func migrate(ctx context.Context, db *sql.DB) error {
 		return fmt.Errorf("commit schema: %w", err)
 	}
 	slog.Info("database created", "version", schemaVersion)
+	return nil
+}
+
+// upgrade runs the upgrades from version to schemaVersion in one
+// transaction, so a failed step leaves the database as it was.
+func upgrade(ctx context.Context, db *sql.DB, version int) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin upgrade: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	for v := version; v < schemaVersion; v++ {
+		if _, err := tx.ExecContext(ctx, upgrades[v]); err != nil {
+			return fmt.Errorf("upgrade schema from %d: %w", v, err)
+		}
+	}
+	if _, err := tx.ExecContext(ctx, fmt.Sprintf(`PRAGMA user_version = %d`, schemaVersion)); err != nil {
+		return fmt.Errorf("set schema version: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit upgrade: %w", err)
+	}
+	slog.Info("database upgraded", "from", version, "to", schemaVersion)
 	return nil
 }
 

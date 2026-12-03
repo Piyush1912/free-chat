@@ -84,6 +84,9 @@ CREATE TABLE media (
     width      INTEGER NOT NULL,
     height     INTEGER NOT NULL,
     bytes      INTEGER NOT NULL,
+    -- A voice note's length, as its recorder measured it (0 for images),
+    -- so a listener sees it before playing a play-once note.
+    duration_ms INTEGER NOT NULL DEFAULT 0,
     removed_at DATETIME NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );

@@ -28,7 +28,7 @@ function chromiumPath() {
 
 export async function launchBrowser({ headed = false } = {}) {
   const executablePath = headed ? undefined : chromiumPath() ?? undefined;
-  return chromium.launch({ headless: !headed, executablePath, args: ['--disable-features=LocalNetworkAccessChecks', '--autoplay-policy=no-user-gesture-required'] });
+  return chromium.launch({ headless: !headed, executablePath, args: ['--disable-features=LocalNetworkAccessChecks', '--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
 }
 
 // watchSockets runs in every page before the app. It keeps each WebSocket

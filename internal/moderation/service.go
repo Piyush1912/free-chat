@@ -212,7 +212,8 @@ func (s *Service) evidence(ctx context.Context, reporter uint64, in ReportInput)
 		if !seen {
 			return Evidence{}, 0, ErrNotVisible
 		}
-		return Evidence{Image: &EvidenceImage{ID: m.ID, OwnerID: m.OwnerID, URL: mediapath.OwnURL(m.ID, mediapath.Full)}}, m.OwnerID, nil
+		img := EvidenceImage{ID: m.ID, OwnerID: m.OwnerID, URL: mediapath.OwnURL(m.ID, mediapath.Full), Voice: mediapath.Voice(m.Key)}
+		return Evidence{Image: &img}, m.OwnerID, nil
 	default:
 		u, err := s.Users.GetByID(ctx, in.TargetID)
 		if err != nil {

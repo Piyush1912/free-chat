@@ -116,6 +116,9 @@ func run() error {
 	}
 	tickets := mediaticket.NewSigner(cfg.JWTSecret, cfg.Retention, photoTicketTTL)
 	mediaSvc := media.NewService(media.NewRepository(db), storage, tickets, newObscurer(cfg.BlurURL))
+	if enc := newVoiceEncoder(ctx, cfg.VoiceFFmpeg); enc != nil {
+		mediaSvc.SetVoiceEncoder(enc)
+	}
 
 	gifLib, err := gifs.New(cfg.GIFProvider, cfg.GIFAPIKey)
 	if err != nil {
@@ -307,6 +310,22 @@ func newObscurer(blurURL string) media.Obscurer {
 		return nil
 	}
 	return media.NewSidecar(blurURL)
+}
+
+// newVoiceEncoder is ffmpeg for voice notes, or nil (stored as recorded)
+// when it is switched off or does not work here.
+func newVoiceEncoder(ctx context.Context, bin string) media.VoiceEncoder {
+	if bin == "" {
+		slog.Info("voice notes stored as recorded (VOICE_FFMPEG empty)")
+		return nil
+	}
+	f, err := media.NewFFmpeg(ctx, bin)
+	if err != nil {
+		slog.Warn("voice notes stored as recorded: ffmpeg not usable", "err", err)
+		return nil
+	}
+	slog.Info("voice notes re-encoded with ffmpeg")
+	return f
 }
 
 // auditImageOpen records staff opening someone else's image, so looking

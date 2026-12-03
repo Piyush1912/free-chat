@@ -209,6 +209,29 @@ response, with `original_url`.
 
 Errors: 403 not yours or removed, 415 a GIF, 400 a different size.
 
+### POST /media/voice → 201
+Uploads a voice note: a multipart form with `duration_ms` (the recorder's
+measure) and then a `voice` file, Opus in WebM (Chrome, Firefox, Android)
+or MP4 (Safari), at most 640 KB. With ffmpeg (`VOICE_FFMPEG`, default
+`ffmpeg`) the server re-encodes it to mono Opus at 24 kbit/s in WebM,
+speech settings, low rumble and hiss cut, every tag dropped, cut at 60
+seconds, and measures its length itself; a file ffmpeg cannot decode is
+refused. Without ffmpeg it is stored as recorded and `duration_ms` must be
+1 to 60,000. It counts as an upload (the same limit as photos).
+
+```json
+{ "id": 9, "url": "/media/own/9/full", "voice": true, "duration_ms": 4200 }
+```
+
+It is sent like a photo: `media_id` in a `chat` or `dm`, with `view_once`
+to make it play once. A message's `image` then has `voice: true` and
+`duration_ms`, and no `thumb_url`. Voice notes follow the photo rules:
+only after both people choose to get closer in a private chat, and
+reported, hidden and removed the same way. They are not watermarked.
+
+Errors: 415 not a recording, 413 longer than 60 seconds (or over the
+size), 400 no recording.
+
 ### POST /media/{id}/blur → 201
 `{ "whole": false }`
 

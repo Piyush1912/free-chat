@@ -9,7 +9,7 @@ import { richText } from '../ui/mentions.js';
 import { avatar, flag, messageHalo, whoName } from '../ui/person.js';
 import { renderSide } from '../core/redraw.js';
 import { openPhotoReport, openReport } from '../ui/report.js';
-import { shot } from '../media/shots.js';
+import { attachment } from '../media/attachment.js';
 import { send } from '../core/socket.js';
 import { state } from '../core/state.js';
 import { clock } from '../core/time.js';
@@ -115,7 +115,7 @@ export function bubbleRow(m, prev, next, mine) {
   const last = !sameSide(next) || next.ts - m.ts > GROUP_SECONDS;
   const sender = mine ? state.me : state.convos.get(m.from)?.peer ?? state.online.get(m.from);
   return h('div', { class: `msg${mine ? ' mine' : ''}${first ? ' first' : ''}${last ? ' last' : ''}`, 'data-id': m.id, 'data-halo': messageHalo(sender) },
-    h('div', { class: `bubble${m.content ? '' : ' media-only'}` }, m.content ? richText(m.content) : null, m.image ? shot(m.image, { id: m.id, mine, held: !mine, onReport: mine ? null : () => openPhotoReport(m.image, m.id) }) : null),
+    h('div', { class: `bubble${m.content ? '' : ' media-only'}` }, m.content ? richText(m.content) : null, m.image ? attachment(m.image, { id: m.id, mine, held: !mine, onReport: mine ? null : () => openPhotoReport(m.image, m.id) }) : null),
     mine ? null : h('button', { class: 'icon-btn bare msg-act', type: 'button', 'aria-label': t('report'), title: t('report'), onclick: () => openReport('message', m.id) }, icon('flag', 14)),
     last ? h('span', { class: 'stamp' }, clock(m.ts)) : null);
 }

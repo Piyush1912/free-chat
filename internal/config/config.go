@@ -45,6 +45,10 @@ type Config struct {
 	// served at /vendor/mediapipe/. Without it, photo blur uses the face
 	// service at BLUR_URL, if any.
 	MediaPipeDir string
+	// VoiceFFmpeg is the ffmpeg that re-encodes voice notes to small Opus
+	// and measures them (a name on PATH or a path). Empty, or not working,
+	// stores voice notes as recorded.
+	VoiceFFmpeg string
 	// DatabasePath is the SQLite file; it is made, with the schema, if missing.
 	DatabasePath string
 	// DatabaseConns caps the connection pool. Readers run beside the one
@@ -160,6 +164,7 @@ func Load() (Config, error) {
 
 		DatabasePath:  get(e, "DATABASE_PATH", "./data/drift.db", text),
 		MediaPipeDir:  get(e, "MEDIAPIPE_DIR", "./data/mediapipe", text),
+		VoiceFFmpeg:   get(e, "VOICE_FFMPEG", "ffmpeg", text),
 		GCPercent:     get(e, "GC_PERCENT", 200, strconv.Atoi),
 		MemoryLimitMB: get(e, "MEMORY_LIMIT_MB", 0, strconv.Atoi),
 		DatabaseConns: get(e, "DATABASE_CONNS", database.DefaultMaxConns, strconv.Atoi),

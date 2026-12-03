@@ -37,8 +37,8 @@ func NewRepository(db *sql.DB) *SQLiteRepository {
 
 func (r *SQLiteRepository) Create(ctx context.Context, m Media) (Media, error) {
 	res, err := r.db.ExecContext(ctx, `
-		INSERT INTO media (owner_id, source_id, file_key, sha256, width, height, bytes)
-		VALUES (?, NULLIF(?, 0), ?, ?, ?, ?, ?)`, m.OwnerID, m.SourceID, m.Key, m.SHA256, m.Width, m.Height, m.Bytes)
+		INSERT INTO media (owner_id, source_id, file_key, sha256, width, height, bytes, duration_ms)
+		VALUES (?, NULLIF(?, 0), ?, ?, ?, ?, ?, ?)`, m.OwnerID, m.SourceID, m.Key, m.SHA256, m.Width, m.Height, m.Bytes, m.DurationMS)
 	if err != nil {
 		return Media{}, err
 	}
@@ -49,7 +49,7 @@ func (r *SQLiteRepository) Create(ctx context.Context, m Media) (Media, error) {
 	return r.GetByID(ctx, uint64(id))
 }
 
-const mediaColumns = `id, owner_id, COALESCE(source_id, 0), file_key, sha256, width, height, bytes, removed_at, created_at`
+const mediaColumns = `id, owner_id, COALESCE(source_id, 0), file_key, sha256, width, height, bytes, duration_ms, removed_at, created_at`
 
 func (r *SQLiteRepository) GetByID(ctx context.Context, id uint64) (Media, error) {
 	var m Media
@@ -73,7 +73,7 @@ func (r *SQLiteRepository) GetShared(ctx context.Context, id, messageID uint64) 
 // scanMedia reads mediaColumns, then any extra columns, from row into m.
 func scanMedia(row *sql.Row, m *Media, extra ...any) error {
 	var removed sql.NullTime
-	dest := append([]any{&m.ID, &m.OwnerID, &m.SourceID, &m.Key, &m.SHA256, &m.Width, &m.Height, &m.Bytes, &removed, &m.CreatedAt}, extra...)
+	dest := append([]any{&m.ID, &m.OwnerID, &m.SourceID, &m.Key, &m.SHA256, &m.Width, &m.Height, &m.Bytes, &m.DurationMS, &removed, &m.CreatedAt}, extra...)
 	err := row.Scan(dest...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound

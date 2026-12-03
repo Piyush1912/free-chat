@@ -1029,6 +1029,35 @@ stateDiagram-v2
     picker --> single: down to one room
 ```
 
+## 30. VOICE (doc only)
+
+A voice note, from the microphone button to someone playing it
+(web/media/voice.js). The microphone shows in the room and in private
+chats once both chose to get closer. The server re-encodes each note with
+ffmpeg and measures it.
+
+| id | state | event | next | notes |
+| --- | --- | --- | --- | --- |
+| VOICE-1 | idle | tap the microphone | recording | the browser asks for the microphone; refused: toast, stay idle |
+| VOICE-2 | recording | Cancel or close | idle | nothing is sent; the microphone is let go |
+| VOICE-3 | recording | Stop, or 60 seconds | listening | the sender hears it back; under 0.7 s: "too short", nothing to send |
+| VOICE-4 | listening | Send voice note | sent | uploads, then sends `media_id`; a refusal stays in the sheet |
+| VOICE-5 | open chat, not close | microphone | none | no button; a note sent anyway is refused by the server |
+| VOICE-6 | received | tap play | playing | fetched with the token on the first tap, shown with its length before |
+| VOICE-7 | received, play once | tap play | played | plays one time; "Played", the button goes off |
+| VOICE-8 | played | tap again | played | nothing; the server answers 410 to a second open |
+
+```mermaid
+stateDiagram-v2
+    [*] --> idle
+    idle --> recording: microphone
+    recording --> idle: cancel
+    recording --> listening: stop or 60 s
+    listening --> sent: send
+    sent --> playing: tap play
+    playing --> played: ends (play once)
+```
+
 ---
 
 ## Coverage list

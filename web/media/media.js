@@ -12,6 +12,7 @@ import { paintImage } from './shots.js';
 import { state } from '../core/state.js';
 import { readJSON, writeJSON } from '../core/store.js';
 import { t } from '../core/words.js';
+import { voiceButton } from './voice.js';
 
 const RECENTS_KEEP = 30;
 const PREVIEW_MAX_SIDE = 1280;
@@ -63,6 +64,7 @@ export function mediaButtons(where, onSend, title) {
     h('label', { class: 'icon-btn', for: fileId, title: t('sendPhoto'), style: { cursor: 'pointer' } }, icon('photo'), h('span', { class: 'sr' }, t('sendPhoto'))),
     filePicker(fileId, (m) => openSendSheet(m, title, deliver)),
     h('button', { class: 'icon-btn gif-btn', type: 'button', title: t('gifTitle'), 'aria-label': t('gifTitle'), onclick: () => openGifPicker(deliver) }, t('gif')),
+    voiceButton(onSend, title),
   ];
 }
 

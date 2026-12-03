@@ -74,6 +74,7 @@ type EvidenceImage struct {
 	ID      uint64 `json:"id"`
 	OwnerID uint64 `json:"owner_id"`
 	URL     string `json:"url"`
+	Voice   bool   `json:"voice,omitempty"` // a voice note: the desk plays it
 }
 
 type EvidenceUser struct {

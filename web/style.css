@@ -820,3 +820,29 @@ body[data-away] .bubbles-wrap::after { content: attr(data-curtain); position: ab
 .doc-foot a:hover, .seo-links a:hover { color: var(--amber); }
 .seo-links { margin-top: 16px; }
 .doc-page .topbar .brand { color: var(--text); text-decoration: none; }
+
+/* Voice notes (web/media/voice.js) */
+.voice-clip {
+  display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 12px 6px 6px;
+  border-radius: 22px; background: var(--card); border: 1px solid var(--line-2); max-width: 320px;
+}
+.voice-clip.once { border: 1px dashed var(--amber); background: var(--amber-soft); }
+.voice-clip.done { opacity: .7; }
+.voice-play {
+  flex: none; width: 36px; height: 36px; border-radius: 50%; border: 0; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--amber); color: var(--bg);
+}
+.voice-play:disabled { background: var(--line-2); color: var(--text-2); cursor: default; }
+.voice-play:focus-visible { outline: 2px solid var(--amber-hi); outline-offset: 2px; }
+.voice-mid { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 80px; }
+.voice-mid small { color: var(--text-2); font-size: 12px; line-height: 1; }
+.voice-bar { display: block; height: 4px; border-radius: 2px; background: var(--line-2); overflow: hidden; }
+.voice-fill { display: block; height: 100%; width: 0; background: var(--amber); }
+.voice-length { font-variant-numeric: tabular-nums; color: var(--text-2); font-size: 13px; }
+.rec-row { display: flex; align-items: center; gap: 10px; font-size: 28px; }
+.rec-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--danger, #e5484d); animation: rec-pulse 1.2s ease-in-out infinite; }
+.rec-timer { font-variant-numeric: tabular-nums; }
+.rec-listen audio { width: 100%; }
+@keyframes rec-pulse { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .rec-dot { animation: none; } }

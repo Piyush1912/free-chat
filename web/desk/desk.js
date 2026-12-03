@@ -431,7 +431,7 @@ function reportEvidence(ev, notes) {
     evidence.append(h('span', {}, `${ev.message.sender_name}${ev.message.recipient_id ? ', in a private chat' : ''}:`),
       h('span', { class: 'quoted' }, ev.message.body || 'A photo, with no text'));
   }
-  if (ev.image) evidence.append(reportedImage(ev.image.url));
+  if (ev.image) evidence.append(ev.image.voice ? reportedVoice(ev.image.url) : reportedImage(ev.image.url));
   if (ev.user) {
     evidence.append(h('span', { class: 'quoted' }, `${ev.user.name}, ${ev.user.age}`, ev.user.location ? ` · ${ev.user.location}` : '',
       ev.user.about ? ` · "${ev.user.about}"` : ''));
@@ -444,6 +444,25 @@ function reportEvidence(ev, notes) {
 // reportedImage shows a reported photo only when the moderator asks:
 // opening it is written to the audit log, and photos have no public URL,
 // so it is fetched with the session.
+// reportedVoice plays a reported voice note on request, from memory,
+// like reportedImage shows a photo; opening it is audited the same way.
+function reportedVoice(url) {
+  const box = h('div', { class: 'reported-image' });
+  const show = h('button', {
+    class: 'btn sm', type: 'button',
+    onclick: withBusyButton(async () => {
+      try {
+        const src = URL.createObjectURL(await fetchImage(url, state.token));
+        box.replaceChildren(h('audio', { controls: true, src, autoplay: true }));
+      } catch (ex) {
+        box.append(h('p', { class: 'error-text' }, asSentence(ex.message)));
+      }
+    }),
+  }, icon('play', 16), 'Play the voice note');
+  box.append(show, h('small', { class: 'muted' }, 'Playing it is written to the audit log.'));
+  return box;
+}
+
 function reportedImage(url) {
   const box = h('div', { class: 'reported-image' });
   const show = h('button', {
@@ -473,7 +492,7 @@ function reportCard(group) {
 
   const actions = h('div', { class: 'report-actions' });
   if (r.target_type === 'message') actions.append(button('primary', 'Remove message', () => removeMessage(r.target_id)));
-  if (r.target_type === 'media') actions.append(button('primary', 'Remove photo', () => removeMedia(r.target_id)));
+  if (r.target_type === 'media') actions.append(button('primary', ev.image?.voice ? 'Remove voice note' : 'Remove photo', () => removeMedia(r.target_id)));
   if (person) {
     actions.append(
       button('', t('mute30'), () => muteUser(person)),

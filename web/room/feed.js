@@ -8,7 +8,7 @@ import { isAtMe, richText } from '../ui/mentions.js';
 import { removeMessage } from '../desk/moderation.js';
 import { avatar, messageHalo, whoName } from '../ui/person.js';
 import { openPhotoReport, openReport } from '../ui/report.js';
-import { shot } from '../media/shots.js';
+import { attachment } from '../media/attachment.js';
 import { FEED_KEEP, isStaff, state } from '../core/state.js';
 import { clock } from '../core/time.js';
 import { genderAge, t } from '../core/words.js';
@@ -39,7 +39,7 @@ function feedLine(ev, prev, atMe = isAtMe(ev)) {
         ` · ${clock(ev.ts)}`,
         ev.filtered ? h('span', { class: 'filtered-tag' }, ` · ${t('filtered')}`) : null),
       ev.content ? h('span', { class: 'text' }, richText(ev.content)) : null,
-      ev.image ? shot(ev.image, { id: ev.id, mine, veil: !mine, onReport: mine ? null : () => openPhotoReport(ev.image, ev.id) }) : null),
+      ev.image ? attachment(ev.image, { id: ev.id, mine, veil: !mine, onReport: mine ? null : () => openPhotoReport(ev.image, ev.id) }) : null),
     acts.children.length ? acts : null);
 }
 

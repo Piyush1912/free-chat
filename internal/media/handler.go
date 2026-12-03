@@ -35,6 +35,7 @@ type RoutesConfig struct {
 func Routes(mux *http.ServeMux, svc *Service, authSvc *auth.Service, ipOf httpx.IPResolver, cfg RoutesConfig) {
 	h := handler{svc: svc, cfg: cfg}
 	mux.Handle("POST /media/upload", authSvc.RequireBearer(ipOf, h.upload))
+	mux.Handle("POST /media/voice", authSvc.RequireBearer(ipOf, h.uploadVoice))
 	mux.Handle("POST /media/{id}/blur", authSvc.RequireBearer(ipOf, h.blur))
 	mux.Handle("POST /media/{id}/blurred", authSvc.RequireBearer(ipOf, h.blurred))
 	mux.Handle("GET /media/own/{id}/{variant}", authSvc.RequireBearer(ipOf, h.openOwn))
@@ -63,6 +64,68 @@ func (h handler) upload(w http.ResponseWriter, r *http.Request, id auth.Identity
 		return
 	}
 	httpx.JSON(w, http.StatusCreated, ViewOf(m))
+}
+
+// uploadVoice stores a recorded voice note: a multipart form with a
+// "duration_ms" field and then the "voice" file.
+func (h handler) uploadVoice(w http.ResponseWriter, r *http.Request, id auth.Identity) {
+	if err := h.svc.Admit(id.UserID); err != nil {
+		httpx.Error(w, err)
+		return
+	}
+	raw, durationMS, err := readVoice(w, r)
+	if err != nil {
+		httpx.Error(w, err)
+		return
+	}
+	m, err := h.svc.UploadVoice(r.Context(), id.UserID, raw, durationMS)
+	if err != nil {
+		httpx.Error(w, err)
+		return
+	}
+	httpx.JSON(w, http.StatusCreated, ViewOf(m))
+}
+
+// readVoice is the voice upload boundary, capped like readUpload. The
+// length must come before the file, so the file is read straight through.
+func readVoice(w http.ResponseWriter, r *http.Request) ([]byte, int, error) {
+	r.Body = http.MaxBytesReader(w, r.Body, MaxVoiceBytes+multipartOverhead)
+	mr, err := r.MultipartReader()
+	if err != nil {
+		return nil, 0, ErrMissingVoice
+	}
+	durationMS := 0
+	for {
+		part, err := mr.NextPart()
+		if err != nil {
+			return nil, 0, tooLargeOr(err, ErrMissingVoice)
+		}
+		switch part.FormName() {
+		case "duration_ms":
+			text, err := ReadCapped(part, 8)
+			if err != nil {
+				return nil, 0, ErrInvalidVoice
+			}
+			if durationMS, err = strconv.Atoi(string(text)); err != nil {
+				return nil, 0, ErrInvalidVoice
+			}
+		case "voice":
+			raw, err := ReadCapped(part, MaxVoiceBytes)
+			if err != nil {
+				return nil, 0, voiceTooLongOr(err)
+			}
+			return raw, durationMS, nil
+		}
+	}
+}
+
+// voiceTooLongOr says "too long" for a recording past the size cap, since
+// size stands in for length, and "missing" for any other read failure.
+func voiceTooLongOr(err error) error {
+	if errors.Is(tooLargeOr(err, nil), ErrTooLarge) {
+		return ErrVoiceTooLong
+	}
+	return ErrMissingVoice
 }
 
 // blur answers with the blurred copy, for the sender to check before
@@ -241,6 +304,9 @@ type View struct {
 	Width    int    `json:"width"`
 	Height   int    `json:"height"`
 	Animated bool   `json:"animated,omitempty"`
+	// Voice notes only: their length.
+	Voice      bool `json:"voice,omitempty"`
+	DurationMS int  `json:"duration_ms,omitempty"`
 	// Blurred copies only: how many faces were destroyed, and where the
 	// owner can still see the original.
 	Faces       *int   `json:"faces,omitempty"`
@@ -250,7 +316,10 @@ type View struct {
 func ViewOf(m Media) View {
 	v := View{
 		ID: m.ID, URL: mediapath.OwnURL(m.ID, mediapath.Full), ThumbURL: mediapath.OwnURL(m.ID, mediapath.Thumb),
-		Width: m.Width, Height: m.Height, Animated: m.Animated(),
+		Width: m.Width, Height: m.Height, Animated: m.Animated(), Voice: m.Voice(), DurationMS: m.DurationMS,
+	}
+	if m.Voice() {
+		v.ThumbURL = "" // a voice note has only its recording
 	}
 	if m.SourceID != 0 {
 		v.OriginalURL = mediapath.OwnURL(m.ID, mediapath.Original)

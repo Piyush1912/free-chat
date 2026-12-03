@@ -275,7 +275,7 @@ The text the app shows:
 | Blur done | 2 faces blurred. Check nothing was missed. |
 | No faces | No faces found. Blur the whole photo? |
 | Sidecar down | Can't blur photos right now. Send without blur, or try again in a minute. |
-| Already opened | Already opened. View-once photos can be opened one time. |
+| Already opened | Already opened. View-once photos and play-once voice notes open one time. |
 | Expired | This photo expired. Photos are kept for 7 days. |
 
 ### Accessibility
