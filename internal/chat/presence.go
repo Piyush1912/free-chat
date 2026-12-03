@@ -131,6 +131,11 @@ func (h *Hub) flushPresence() {
 	if len(changes) == 0 {
 		return
 	}
+	// The shared people list was built before these changes went out; a
+	// newcomer from now on would miss them, so it is built again.
+	h.mu.Lock()
+	h.peopleGen++
+	h.mu.Unlock()
 	frames := make([][]byte, len(changes))
 	shared := make([]byte, 0, len(changes)*256)
 	for i, ch := range changes {
@@ -211,6 +216,7 @@ func (h *Hub) UpdateUser(u user.User) {
 	if c != nil {
 		c.user = u
 		c.refreshCardLocked()
+		h.peopleChangedLocked()
 	}
 	h.mu.Unlock()
 	if c != nil {

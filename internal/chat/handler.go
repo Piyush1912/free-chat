@@ -3,8 +3,10 @@ package chat
 import (
 	"context"
 	"encoding/json"
+	"math/rand/v2"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -50,6 +52,14 @@ type handler struct {
 // serveWS authenticates before upgrading, so a bad token gets a normal HTTP
 // error. Browsers cannot set headers on a WebSocket, hence ?token=.
 func (h handler) serveWS(w http.ResponseWriter, r *http.Request, ipOf httpx.IPResolver) {
+	if h.hub.busy() {
+		// Before any work: a crowd retrying must cost as little as possible.
+		// The wait is random, so they do not all come back together.
+		h.hub.stats.busyRefusals.Add(1)
+		w.Header().Set("Retry-After", strconv.Itoa(2+rand.IntN(5)))
+		httpx.JSON(w, http.StatusServiceUnavailable, map[string]string{"error": "the room is busy; trying again in a moment"})
+		return
+	}
 	u, err := h.auth.Resume(r.Context(), r.URL.Query().Get("token"), auth.Origin{IP: ipOf(r)})
 	if err != nil {
 		httpx.Error(w, err)

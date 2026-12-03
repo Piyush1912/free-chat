@@ -134,9 +134,9 @@ func BenchmarkProfileEdit(b *testing.B) {
 	}
 }
 
-func TestHelloFrameIsValidJSON(t *testing.T) {
+func TestPeopleFrameIsValidJSON(t *testing.T) {
 	for _, cards := range [][]json.RawMessage{nil, {json.RawMessage(`[1,"a"]`)}, {json.RawMessage(`[1,"a"]`), json.RawMessage(`[2,"b"]`)}} {
-		frame := helloFrame(helloEvent{Type: "hello", Doors: []doorView{}}, cards)
+		frame := peopleFrame(cards)
 		var got struct {
 			Type   string  `json:"type"`
 			People [][]any `json:"people"`
@@ -144,7 +144,7 @@ func TestHelloFrameIsValidJSON(t *testing.T) {
 		if err := json.Unmarshal(frame, &got); err != nil {
 			t.Fatalf("%s: %v", frame, err)
 		}
-		if got.Type != "hello" || len(got.People) != len(cards) {
+		if got.Type != "people" || len(got.People) != len(cards) {
 			t.Fatalf("%s: got %+v", frame, got)
 		}
 	}

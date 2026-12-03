@@ -1,7 +1,6 @@
 package chat
 
 import (
-	"encoding/json"
 	"math"
 	"time"
 
@@ -19,12 +18,9 @@ func (h *Hub) register(c *Client) {
 	h.clients[c.id()] = c
 	h.stats.online.Store(int64(len(h.clients)))
 
-	online := make([]json.RawMessage, 0, len(h.clients)-1)
-	for _, other := range h.clients {
-		if other != c && !blockedLocked(c, other) {
-			online = append(online, other.compact)
-		}
-	}
+	h.peopleChangedLocked()
+	// The people list goes first, so the client has it when hello arrives.
+	h.sendPeopleLocked(c)
 	doors := []doorView{}
 	for p, d := range h.doors {
 		if other, ok := p.other(c.id()); ok {
@@ -34,7 +30,7 @@ func (h *Hub) register(c *Client) {
 	card := c.card
 	// hello goes out before the lock is released, so nothing sent to this
 	// client (a DM, someone else's join) can arrive ahead of it.
-	c.deliver(helloFrame(helloEvent{
+	c.deliver(encode(helloEvent{
 		Type:  "hello",
 		You:   user.ToSelf(c.user),
 		Rooms: h.roomList,
@@ -43,7 +39,7 @@ func (h *Hub) register(c *Client) {
 			ResetIn:   int64(math.Ceil(h.Limiter.ResetIn(c.id()).Seconds())),
 		},
 		Doors: doors,
-	}, online))
+	}))
 	h.mu.Unlock()
 
 	h.announce(c, "join", card)
@@ -77,6 +73,7 @@ func (h *Hub) unregister(c *Client) {
 	current := h.clients[c.id()] == c
 	if current {
 		delete(h.clients, c.id())
+		h.peopleChangedLocked()
 		h.stats.online.Store(int64(len(h.clients)))
 		h.holdChatsLocked(c)
 	}

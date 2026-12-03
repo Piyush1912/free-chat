@@ -12,6 +12,9 @@ import (
 // atomic, so a hot path pays one add and takes no lock.
 type hubStats struct {
 	connects, upgradeFailures, slowDrops, lines, storeDrops atomic.Int64
+	// busyRefusals counts connections turned away while the sender was
+	// behind (Hub.busy).
+	busyRefusals atomic.Int64
 	// online mirrors len(Hub.clients) for readers that take no lock: every
 	// writePump reads it to size its write window.
 	online atomic.Int64

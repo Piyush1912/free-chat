@@ -160,7 +160,7 @@ func connect(ctx context.Context, server, token string) (*websocket.Conn, time.D
 	if err != nil {
 		return nil, 0, err
 	}
-	if _, first, err := conn.ReadMessage(); err != nil || !bytes.Contains(first, []byte(`"type":"hello"`)) {
+	if _, err := botclient.ReadHello(conn, 4); err != nil {
 		_ = conn.Close()
 		return nil, 0, fmt.Errorf("no hello: %v", err)
 	}

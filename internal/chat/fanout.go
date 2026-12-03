@@ -44,6 +44,21 @@ func newFanout(stats *hubStats, mode fanout.Mode) *fanout.Sender {
 	return s
 }
 
+// admitLag is how far behind the shared sender may be before new sockets
+// are turned away (Hub.busy). A pass normally takes well under the write
+// window (at most 200 ms); one taking a second means the core is full.
+const admitLag = time.Second
+
+// busy reports that new connections should wait. Past its capacity the
+// shared sender falls behind for every socket at once, and in the load test
+// a join ramp past it dropped most of the room together (5,599 of 12,000).
+// Turning newcomers away for a few seconds keeps the people already here,
+// and they come back when it has caught up. The goroutine path has no such
+// signal and always admits.
+func (h *Hub) busy() bool {
+	return h.senderLag != nil && h.senderLag() > admitLag
+}
+
 // attachFanout moves c onto the shared sender before it is registered, so
 // its hello goes the same way. It reports false when c must keep the
 // goroutine path (no sender, or a socket without a descriptor).

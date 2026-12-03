@@ -70,6 +70,29 @@ full and memory climbs past 2 GB. Joining is still the limit. Next to try:
 refuse new joins while the sender is behind (instead of dropping people),
 and build the hello once for everyone who joins in the same pass.
 
+Then joining (2026-12-03). A profile taken while 12,000 people joined
+showed **compression was 67% of the CPU**: every newcomer's list of everyone
+online (about 0.5 MB) was compressed again for them, 100 times a second.
+Two changes:
+
+- The list is now its own message ("people"), built and compressed once
+  per presence batch (once a second), and every newcomer gets the same
+  bytes. It stays exact: anything that changes after it is built is in the
+  next presence batch, which every newcomer gets.
+- While the sender is a second or more behind, the server answers new
+  connections with "busy, try again in 2-6 seconds" (503), instead of
+  taking them in and dropping people who are already here. The app retries
+  with some randomness.
+
+| People | Before | After |
+|---|---|---|
+| 12,000 (two runs) | fail, 5% to 38% | **pass, 0% failed both times, p99 about 1 s** |
+| 14,000 | fail, 37% | 1.5% failed: 346 newcomers told to wait; nobody in the room dropped, no line lost or late |
+| Most memory at 12,000 | 2.2 GB | **about 570 MB** |
+
+The load test does not retry a refused connection, so it counts each one
+as a failure. The app does retry.
+
 How to run these trials: `docs/perf/design-sqlite-and-event-loop.md`.
 
 ## Capacity (one core): 8,900 after batching, 4,900 before

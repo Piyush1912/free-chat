@@ -210,8 +210,8 @@ func chatter(ctx context.Context, server string, n int, d time.Duration) (time.D
 			ID uint64 `json:"id"`
 		} `json:"you"`
 	}
-	first, err := botclient.ReadFrames(conn)
-	if err != nil || json.Unmarshal(first[0], &hello) != nil || hello.Type != "hello" {
+	first, err := botclient.ReadHello(conn, 4)
+	if err != nil || json.Unmarshal(first, &hello) != nil || hello.Type != "hello" {
 		return 0, nil, fmt.Errorf("no hello: %v", err)
 	}
 	connect := time.Since(began)

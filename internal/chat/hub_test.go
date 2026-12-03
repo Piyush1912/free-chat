@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -803,11 +804,12 @@ func TestResumeUsesTheLiveCopyWhileOnline(t *testing.T) {
 func TestCounts(t *testing.T) {
 	h := newHarness(t)
 	asha := h.join("asha")
-	h.join("ravi")
+	ravi := h.join("ravi") // kept: Go closes a socket nobody references
 	joinRoom(asha)
 	asha.send(map[string]any{"type": "chat", "room_id": 1, "content": "hi"})
 	asha.expect("chat")
 	c := h.hub.Counts()
+	runtime.KeepAlive(ravi)
 	if c.Online != 2 || c.Connects != 2 || c.Lines != 1 || c.SlowDrops != 0 || c.StoreDrops != 0 {
 		t.Fatalf("counts = %+v", c)
 	}

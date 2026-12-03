@@ -59,7 +59,9 @@ export function connect(onFrame, onRefused) {
     if (!conn.is('retrying', 'offline')) return; // left while the check ran
     // Only the first drop gets a note; after that the offline bar says it.
     if (conn.is('retrying')) toast(t('reconnecting'), false, 'reconnecting');
-    const delay = Math.min(RETRY_MAX_MS, RETRY_FIRST_MS * 2 ** state.retry++);
+    // Jitter (0.5x to 1.5x): when a busy server turns a crowd away, they must
+    // not all come back in the same instant.
+    const delay = Math.min(RETRY_MAX_MS, RETRY_FIRST_MS * 2 ** state.retry++) * (0.5 + Math.random());
     retryTimer = setTimeout(() => { if (conn.is('retrying', 'offline')) connect(onFrame, onRefused); }, delay);
   };
 }

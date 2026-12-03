@@ -44,15 +44,25 @@ function endLeftChat(peerId, c) {
   return moved;
 }
 
+// cardsById keys a list of Cards by id.
+const cardsById = (cards) => new Map(cards.map((c) => [c.id, c]));
+
 const HANDLERS = {
+  // people arrives just before hello: everyone online, as short cards
+  // (web/core/cards.js), the same list for every newcomer. hello uses it.
+  people(f) {
+    state.online = cardsById(f.people.map(cardFromCompact));
+  },
+
   hello(f) {
     if (!conn.send('hello')) return;
     state.me = f.you;
     state.spent = new Set(readJSON(spentKey(f.you.id)) || []);
     rememberProfile(f.you);
-    // people is the short form; online is the form older servers sent.
-    const cards = f.people ? f.people.map(cardFromCompact) : f.online || [];
-    state.online = new Map(cards.filter((c) => c.id !== f.you.id).map((c) => [c.id, c]));
+    // The people list came just before (the people frame); older servers
+    // put it in hello itself, as people or online.
+    if (f.people || f.online) state.online = cardsById(f.people ? f.people.map(cardFromCompact) : f.online);
+    state.online.delete(f.you.id);
     forgetMentionNames();
     markPeopleStale();
     // The server is the source of truth for private chats: doors survive a

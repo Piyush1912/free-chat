@@ -123,6 +123,14 @@ type Hub struct {
 	stats    hubStats
 	presence presenceQueue
 	sender   *fanout.Sender // nil: a writer goroutine per socket
+	// people is the list of everyone online as newcomers get it, shared by
+	// all who join until the next presence flush (people.go). peopleGen
+	// counts flushes, or every change when presence is not batched.
+	people    *peopleShare
+	peopleGen uint64
+	// senderLag is the shared sender's Lag, which busy reads; nil without a
+	// sender. Tests replace it to look busy.
+	senderLag func() time.Duration
 
 	mu      sync.RWMutex
 	clients map[uint64]*Client
@@ -173,7 +181,9 @@ func NewHub(d Deps, live []rooms.Room, recent map[uint64][]message.Entry) *Hub {
 		h.RejoinGrace = defaultRejoinGrace
 	}
 	if d.Fanout {
-		h.sender = newFanout(&h.stats, d.FanoutMode)
+		if h.sender = newFanout(&h.stats, d.FanoutMode); h.sender != nil {
+			h.senderLag = h.sender.Lag
+		}
 	}
 	for _, r := range live {
 		rm := newRoom(r)

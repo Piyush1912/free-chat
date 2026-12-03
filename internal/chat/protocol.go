@@ -441,24 +441,6 @@ func isEmptyField(v any) bool {
 	return false
 }
 
-func helloFrame(ev helloEvent, cards []json.RawMessage) []byte {
-	head := encode(ev)
-	size := len(head) + len(`,"people":[]`) + len(cards)
-	for _, c := range cards {
-		size += len(c)
-	}
-	buf := make([]byte, 0, size)
-	buf = append(buf, head[:len(head)-1]...) // drop the closing brace
-	buf = append(buf, `,"people":[`...)
-	for i, c := range cards {
-		if i > 0 {
-			buf = append(buf, ',')
-		}
-		buf = append(buf, c...)
-	}
-	return append(buf, "]}"...)
-}
-
 func presenceFrame(event string, userID uint64, card json.RawMessage) []byte {
 	return encode(presenceEvent{Type: "presence", Event: event, UserID: userID, User: card})
 }

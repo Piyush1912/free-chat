@@ -197,3 +197,13 @@ func TestCastPutsNamedPersonasFirst(t *testing.T) {
 		t.Fatal("an unknown name must be an error")
 	}
 }
+
+// TestPeopleFrameBeforeHello checks a bot keeps the list that arrives in
+// the people frame when hello follows without one.
+func TestPeopleFrameBeforeHello(t *testing.T) {
+	w, _ := react(world{}, frame{"type": "people", "people": []any{[]any{float64(1), "Me"}, []any{float64(2), "Asha"}}}, 0)
+	w, _ = react(w, frame{"type": "hello", "you": map[string]any{"id": float64(1)}}, 0)
+	if w.Me != 1 || w.Online[2] != "Asha" || len(w.Online) != 1 {
+		t.Fatalf("world after people then hello: %+v", w)
+	}
+}

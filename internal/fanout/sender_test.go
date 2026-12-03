@@ -197,3 +197,18 @@ func TestBacklogStaysInOrder(t *testing.T) {
 		}
 	})
 }
+
+// TestLagFollowsPasses checks Lag starts at zero and then reports how long
+// a pass took, which a server uses to stop admitting while it is behind.
+func TestLagFollowsPasses(t *testing.T) {
+	srv := newServer(t, Options{Mode: Writes})
+	if lag := srv.s.Lag(); lag != 0 {
+		t.Fatalf("Lag before any pass = %v", lag)
+	}
+	ws, c := srv.dial(t, false)
+	c.Send([]byte("hi"))
+	read(t, ws)
+	if lag := srv.s.Lag(); lag <= 0 || lag > time.Second {
+		t.Fatalf("Lag after a small pass = %v, want a little above zero", lag)
+	}
+}

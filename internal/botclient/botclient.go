@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime"
@@ -260,4 +261,22 @@ func ReadFrames(conn *websocket.Conn) ([][]byte, error) {
 		return nil, err
 	}
 	return bytes.Split(msg, []byte{'\n'}), nil
+}
+
+// ReadHello reads messages until the hello frame and returns it. A server
+// sends the people list (and possibly more) before it, so the first
+// message is not always the hello. limit bounds how many messages it reads.
+func ReadHello(conn *websocket.Conn, limit int) ([]byte, error) {
+	for range limit {
+		frames, err := ReadFrames(conn)
+		if err != nil {
+			return nil, err
+		}
+		for _, f := range frames {
+			if bytes.Contains(f, []byte(`"type":"hello"`)) {
+				return f, nil
+			}
+		}
+	}
+	return nil, errors.New("no hello")
 }

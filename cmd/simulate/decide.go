@@ -75,14 +75,8 @@ func fromHello(f frame) world {
 	for _, c := range asList(f["online"]) { // older servers
 		w.Online[c.id("id")] = c.str("name")
 	}
-	// people is hello's short form: [id, name, ...] (chat.compactCard).
-	people, _ := f["people"].([]any)
-	for _, p := range people {
-		if a, ok := p.([]any); ok && len(a) > 1 {
-			id, _ := a[0].(float64)
-			name, _ := a[1].(string)
-			w.Online[uint64(id)] = name
-		}
+	for id, name := range peopleOf(f) { // servers that put the list in hello
+		w.Online[id] = name
 	}
 	for _, d := range asList(f["doors"]) {
 		phase := "incoming"
@@ -95,6 +89,21 @@ func fromHello(f frame) world {
 		w.Chats[d.id("with")] = chat{Phase: phase, Asked: d.flag("asked_by_me"), Invited: d.flag("asked_by_them"), Close: d.flag("close")}
 	}
 	return w
+}
+
+// peopleOf reads a short-form people list ([id, name, ...] per person,
+// chat.compactCard), from a people frame or an older hello.
+func peopleOf(f frame) map[uint64]string {
+	list, _ := f["people"].([]any)
+	out := make(map[uint64]string, len(list))
+	for _, p := range list {
+		if a, ok := p.([]any); ok && len(a) > 1 {
+			id, _ := a[0].(float64)
+			name, _ := a[1].(string)
+			out[uint64(id)] = name
+		}
+	}
+	return out
 }
 
 func asList(v any) []frame {
@@ -111,8 +120,16 @@ func asList(v any) []frame {
 // react is how a bot answers one server frame. roll is 0-99.
 func react(w world, f frame, roll int) (world, []move) {
 	switch f.str("type") {
+	case "people": // just before hello: everyone online
+		w.Online = peopleOf(f)
+		return w, nil
 	case "hello":
-		return fromHello(f), []move{{Frame: map[string]any{"type": "join", "room_id": 1}}}
+		next := fromHello(f)
+		if len(next.Online) == 0 { // the list came in the people frame
+			next.Online = maps.Clone(w.Online)
+			delete(next.Online, next.Me)
+		}
+		return next, []move{{Frame: map[string]any{"type": "join", "room_id": 1}}}
 	case "presence":
 		return onPresence(w, f), nil
 	case "chat":

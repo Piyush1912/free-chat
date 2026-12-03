@@ -360,6 +360,11 @@ frames) and the chance of each rank.
 
 ## 3. WebSocket: GET /ws?token=...
 
+When the server is too busy to take more people (its sender is a second or
+more behind), it answers the upgrade with `503` and a `Retry-After` of 2 to
+6 seconds, instead of taking you in and slowing everyone down. Try again
+after that, with some randomness, so a crowd does not all come back at once.
+
 Each frame is one JSON object. Sometimes several frames wait for the same
 client. Then the server sends them as one WebSocket message, with one frame
 per line (separated by `\n`). This way a busy room costs one write, not
@@ -369,7 +374,7 @@ The server writes to each connection at most once per time window. After a
 quiet time, the first frame goes out at once. If more frames come soon
 after, the server waits until the window ends and sends them together. The
 window is 40 ms when up to 2,000 people are online. After that it grows by
-20 µs for each extra person, up to 100 ms at 5,000 people. This keeps the
+20 µs for each extra person, up to 200 ms at 10,000 people. This keeps the
 number of writes per second the same as more people join.
 
 The server sends `presence` frames in a batch once a second. A batch has
@@ -386,7 +391,8 @@ sends that `join` first.
 
 | type | When | Payload |
 |---|---|---|
-| `hello` | on connect | `you` (Self), `people` (everyone else online, each Card in short form: `[id, name, gender, age, online_since, avatar_url, avatar_tier, flags, tags?, about?, location?, country?, knocks_from?]`; `flags` adds 1 member, 2 has a photo, 4 moderator, 8 admin; empty fields at the end are left off, and `gender` is "" when hidden), `rooms` (`[{id, name}]`), `rate_limit` (`{remaining, reset_in_seconds}`: seconds left in the current window), `doors` (`[{with, open, knocked_by_me?, knock?{id, from, content, ts}, asked_by_me?, asked_by_them?, close?, peer?, away?, card?}]`). `doors` lists your private chats that are still open or knocking, the waiting knock, and how far you are on the reveal ladder. Once close, `peer` is the other's Card plus `photo_url` and `photo_id`. `away` means they dropped off and the chat is waiting for them; `card` is their Card, since they are not in `online`. After a reconnect, rebuild the chat state from this |
+| `people` | on connect, just before `hello` | `people`: everyone online (you included; leave yourself out), each Card in short form: `[id, name, gender, age, online_since, avatar_url, avatar_tier, flags, tags?, about?, location?, country?, knocks_from?]`; `flags` adds 1 member, 2 has a photo, 4 moderator, 8 admin; empty fields at the end are left off, and `gender` is "" when hidden. Every newcomer in the same second gets the same message |
+| `hello` | on connect | `you` (Self), `rooms` (`[{id, name}]`), `rate_limit` (`{remaining, reset_in_seconds}`: seconds left in the current window), `doors` (`[{with, open, knocked_by_me?, knock?{id, from, content, ts}, asked_by_me?, asked_by_them?, close?, peer?, away?, card?}]`). `doors` lists your private chats that are still open or knocking, the waiting knock, and how far you are on the reveal ladder. Once close, `peer` is the other's Card plus `photo_url` and `photo_id`. `away` means they dropped off and the chat is waiting for them; `card` is their Card, since they are not in `online`. After a reconnect, rebuild the chat state from this |
 | `rooms` | an admin opened, renamed or closed a room | `rooms` (`[{id, name}]`): every open room, in order. If your room is gone, the server has already taken you out of it; join another (the main room) |
 | `presence` | someone joins, edits, leaves (sent in a batch each second) | `event`: `join` (also a reconnect), `update`, `leave`; `user_id`; `user` (Card, not on leave) |
 | `history` | after `join` | `room_id`, `messages`: up to 20 chat events, **newest first** |

@@ -94,6 +94,7 @@ func (h *Hub) RemoveMedia(mediaID uint64) {
 		if c.user.PhotoID != nil && *c.user.PhotoID == mediaID {
 			c.user.PhotoID, c.user.PhotoKey = nil, nil
 			c.refreshCardLocked()
+			h.peopleChangedLocked()
 			changed = append(changed, c)
 		}
 	}

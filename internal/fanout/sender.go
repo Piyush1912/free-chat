@@ -124,6 +124,9 @@ type Sender struct {
 	once          sync.Once
 
 	passes, sends, backlogs, drops atomic.Int64
+	// passStart is when the running pass began (0 between passes) and
+	// lastPass how long the previous one took, both in nanoseconds, for Lag.
+	passStart, lastPass atomic.Int64
 
 	// Owned by the sender goroutine.
 	arena   []byte
@@ -138,7 +141,7 @@ type Conn struct {
 
 	mu      sync.Mutex
 	closed  bool
-	out     [][]byte
+	out     []item
 	queued  bool // on the sender's next pass
 	pingDue bool
 	pong    []byte
@@ -147,7 +150,7 @@ type Conn struct {
 	fd      int
 	deflate bool
 	pending []byte
-	spare   [][]byte
+	spare   []item
 	gone    bool
 	closeBy time.Time
 }
@@ -180,6 +183,18 @@ func New(opts Options) (*Sender, error) {
 	}
 	go s.run()
 	return s, nil
+}
+
+// Lag is how far behind the sender is: how long the pass now running has
+// taken so far, or how long the last one took. Passes are short while the
+// core keeps up (well under the window); a long one means every socket is
+// waiting. A server can stop admitting new connections while it is high,
+// rather than let everyone fall behind and be dropped together.
+func (s *Sender) Lag() time.Duration {
+	if start := s.passStart.Load(); start != 0 {
+		return max(time.Duration(time.Now().UnixNano()-start), time.Duration(s.lastPass.Load()))
+	}
+	return time.Duration(s.lastPass.Load())
 }
 
 // Stats reports counts since New.
@@ -222,11 +237,52 @@ func (s *Sender) Attach(ws *websocket.Conn, deflate bool) (*Conn, error) {
 	return c, nil
 }
 
+// item is one queued message: plain bytes, or a Prepared one whose frames
+// are shared with every connection it goes to.
+type item struct {
+	msg  []byte
+	prep *Prepared
+}
+
+// Prepared is a message that goes to many connections and is encoded once,
+// in each form a connection may need (compressed or not), however many get
+// it: a server's welcome that lists everyone online is the same for every
+// newcomer, and compressing it for each one was most of the CPU while a
+// crowd joined. The frames are built on the sender goroutine the first time
+// a connection needs each form.
+type Prepared struct {
+	msg            []byte
+	plain, deflate []byte
+}
+
+// NewPrepared wraps msg (one text message), which must not change after.
+func NewPrepared(msg []byte) *Prepared { return &Prepared{msg: msg} }
+
+// frame is p's frame in the form deflate asks for, built once.
+func (p *Prepared) frame(fw *frameWriter, deflate bool, compressFrom int) []byte {
+	f := &p.plain
+	if deflate && compressFrom >= 0 && len(p.msg) >= compressFrom {
+		f = &p.deflate
+	} else {
+		deflate = false
+	}
+	if *f == nil {
+		*f = fw.appendFrame(nil, opText, p.msg, deflate, compressFrom)
+	}
+	return *f
+}
+
 // Send queues msg (one text message) without blocking. The caller must not
 // change msg afterwards; the same slice may go to many connections. It
 // reports false when the connection is closed or was just dropped for
 // having MaxQueue messages waiting.
-func (c *Conn) Send(msg []byte) bool {
+func (c *Conn) Send(msg []byte) bool { return c.queue(item{msg: msg}) }
+
+// SendPrepared queues p like Send, sharing its encoded frames with every
+// other connection it goes to. It is never joined with other messages.
+func (c *Conn) SendPrepared(p *Prepared) bool { return c.queue(item{prep: p}) }
+
+func (c *Conn) queue(it item) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.closed {
@@ -237,7 +293,7 @@ func (c *Conn) Send(msg []byte) bool {
 		c.closeLocked()
 		return false
 	}
-	c.out = append(c.out, msg)
+	c.out = append(c.out, it)
 	c.markDirtyLocked()
 	if len(c.out) == c.s.opts.MaxQueue/2 {
 		c.s.signal(c.s.hurry) // a burst: do not wait out the window
@@ -375,6 +431,12 @@ func (s *Sender) pass() {
 	if dead || len(dirty) == 0 {
 		return
 	}
+	start := time.Now().UnixNano()
+	s.passStart.Store(start)
+	defer func() {
+		s.lastPass.Store(time.Now().UnixNano() - start)
+		s.passStart.Store(0)
+	}()
 	s.passes.Add(1)
 	s.arena, s.jobs = s.arena[:0], s.jobs[:0]
 	for _, c := range dirty {
@@ -412,18 +474,23 @@ func (s *Sender) encode(c *Conn) (job, bool) {
 		c.mu.Unlock()
 		return job{c: c, own: true}, true
 	}
-	msgs, ping, pong := c.out, c.pingDue, c.pong
+	items, ping, pong := c.out, c.pingDue, c.pong
 	c.out, c.pingDue, c.pong, c.queued = c.spare[:0], false, nil, false
 	c.mu.Unlock()
 
 	start := len(s.arena)
-	for i := 0; i < len(msgs); {
-		msg, n := s.join(msgs[i:])
+	for i := 0; i < len(items); {
+		if p := items[i].prep; p != nil {
+			s.arena = append(s.arena, p.frame(s.fw, c.deflate, s.opts.CompressFrom)...)
+			i++
+			continue
+		}
+		msg, n := s.join(items[i:])
 		s.arena = s.fw.appendFrame(s.arena, opText, msg, c.deflate, s.opts.CompressFrom)
 		i += n
 	}
-	clear(msgs)
-	c.spare = msgs
+	clear(items)
+	c.spare = items
 	if pong != nil {
 		s.arena = s.fw.appendFrame(s.arena, opPong, pong, false, -1)
 	}
@@ -436,28 +503,30 @@ func (s *Sender) encode(c *Conn) (job, bool) {
 	return job{c: c, start: start, end: len(s.arena), closing: closing}, true
 }
 
-// join joins messages from the front of ms with the separator, up to
-// MaxBatch bytes (at least one), and says how many it took. Without a
-// separator, or for one message, the message goes as it is, uncopied.
-func (s *Sender) join(ms [][]byte) ([]byte, int) {
+// join joins plain messages from the front of items with the separator,
+// up to MaxBatch bytes (at least one), stopping at a Prepared one, and says
+// how many it took. Without a separator, or for one message, the message
+// goes as it is, uncopied.
+func (s *Sender) join(items []item) ([]byte, int) {
 	sep, limit := s.opts.Separator, s.opts.MaxBatch
-	if sep == nil || len(ms) == 1 || len(ms[0]) >= limit {
-		return ms[0], 1
+	first := items[0].msg
+	if sep == nil || len(items) == 1 || len(first) >= limit {
+		return first, 1
 	}
-	size, n := len(ms[0]), 1
-	for n < len(ms) && size+len(sep)+len(ms[n]) <= limit {
-		size += len(sep) + len(ms[n])
+	size, n := len(first), 1
+	for n < len(items) && items[n].prep == nil && size+len(sep)+len(items[n].msg) <= limit {
+		size += len(sep) + len(items[n].msg)
 		n++
 	}
 	if n == 1 {
-		return ms[0], 1
+		return first, 1
 	}
 	msg := make([]byte, 0, size)
-	for i, m := range ms[:n] {
+	for i, it := range items[:n] {
 		if i > 0 {
 			msg = append(msg, sep...)
 		}
-		msg = append(msg, m...)
+		msg = append(msg, it.msg...)
 	}
 	return msg, n
 }
