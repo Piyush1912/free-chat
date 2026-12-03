@@ -29,10 +29,12 @@ type Repository interface {
 
 type SQLiteRepository struct {
 	db *sql.DB
+	// stmts runs the fixed queries prepared; built-up SQL uses db.
+	stmts *database.Stmts
 }
 
 func NewRepository(db *sql.DB) *SQLiteRepository {
-	return &SQLiteRepository{db: db}
+	return &SQLiteRepository{db: db, stmts: database.NewStmts(db)}
 }
 
 func (r *SQLiteRepository) Create(ctx context.Context, m Media) (Media, error) {
@@ -53,7 +55,7 @@ const mediaColumns = `id, owner_id, COALESCE(source_id, 0), file_key, sha256, wi
 
 func (r *SQLiteRepository) GetByID(ctx context.Context, id uint64) (Media, error) {
 	var m Media
-	err := scanMedia(r.db.QueryRowContext(ctx, `SELECT `+mediaColumns+` FROM media WHERE id = ?`, id), &m)
+	err := scanMedia(r.stmts.QueryRowContext(ctx, `SELECT `+mediaColumns+` FROM media WHERE id = ?`, id), &m)
 	return m, err
 }
 
@@ -63,7 +65,7 @@ func (r *SQLiteRepository) GetShared(ctx context.Context, id, messageID uint64) 
 		m      Media
 		hidden bool
 	)
-	err := scanMedia(r.db.QueryRowContext(ctx, `
+	err := scanMedia(r.stmts.QueryRowContext(ctx, `
 		SELECT `+mediaColumns+`,
 			EXISTS (SELECT 1 FROM messages WHERE id = ? AND hidden_at IS NOT NULL)
 		FROM media WHERE id = ?`, messageID, id), &m, &hidden)
@@ -114,7 +116,7 @@ func (r *SQLiteRepository) IsHashBanned(ctx context.Context, sha []byte) (bool, 
 // ClaimView relies on the primary key: of two racing opens, exactly one
 // inserts the row.
 func (r *SQLiteRepository) ClaimView(ctx context.Context, messageID, viewer uint64) (bool, error) {
-	res, err := r.db.ExecContext(ctx, `INSERT OR IGNORE INTO message_views (message_id, viewer_id) VALUES (?, ?)`, messageID, viewer)
+	res, err := r.stmts.ExecContext(ctx, `INSERT OR IGNORE INTO message_views (message_id, viewer_id) VALUES (?, ?)`, messageID, viewer)
 	if err != nil {
 		return false, err
 	}

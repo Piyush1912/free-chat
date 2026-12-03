@@ -54,10 +54,12 @@ type Repository interface {
 
 type SQLiteRepository struct {
 	db *sql.DB
+	// stmts runs the fixed queries prepared; built-up SQL uses db.
+	stmts *database.Stmts
 }
 
 func NewRepository(db *sql.DB) *SQLiteRepository {
-	return &SQLiteRepository{db: db}
+	return &SQLiteRepository{db: db, stmts: database.NewStmts(db)}
 }
 
 const selectUser = `
@@ -214,7 +216,7 @@ func (r *SQLiteRepository) ListStaff(ctx context.Context) ([]User, error) {
 }
 
 func (r *SQLiteRepository) exec(ctx context.Context, query string, args ...any) error {
-	res, err := r.db.ExecContext(ctx, query, args...)
+	res, err := r.stmts.ExecContext(ctx, query, args...)
 	if err != nil {
 		return err
 	}
@@ -232,7 +234,7 @@ func (r *SQLiteRepository) AcceptTerms(ctx context.Context, id uint64, version s
 }
 
 func (r *SQLiteRepository) one(ctx context.Context, query string, args ...any) (User, error) {
-	u, err := scanUser(r.db.QueryRowContext(ctx, query, args...))
+	u, err := scanUser(r.stmts.QueryRowContext(ctx, query, args...))
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, ErrNotFound
 	}

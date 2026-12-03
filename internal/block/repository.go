@@ -11,15 +11,17 @@ import (
 
 type SQLiteRepository struct {
 	db *sql.DB
+	// stmts runs the fixed queries prepared; built-up SQL uses db.
+	stmts *database.Stmts
 }
 
 func NewRepository(db *sql.DB) *SQLiteRepository {
-	return &SQLiteRepository{db: db}
+	return &SQLiteRepository{db: db, stmts: database.NewStmts(db)}
 }
 
 // Between returns everyone user has blocked or been blocked by.
 func (r *SQLiteRepository) Between(ctx context.Context, user uint64) (map[uint64]struct{}, error) {
-	ids, err := database.Collect[uint64](ctx, r.db, `
+	ids, err := database.Collect[uint64](ctx, r.stmts, `
 		SELECT blocked_id FROM blocks WHERE blocker_id = ?
 		UNION
 		SELECT blocker_id FROM blocks WHERE blocked_id = ?`, user, user)
@@ -34,11 +36,11 @@ func (r *SQLiteRepository) Between(ctx context.Context, user uint64) (map[uint64
 }
 
 func (r *SQLiteRepository) Add(ctx context.Context, blocker, blocked uint64) error {
-	_, err := r.db.ExecContext(ctx, `INSERT OR IGNORE INTO blocks (blocker_id, blocked_id) VALUES (?, ?)`, blocker, blocked)
+	_, err := r.stmts.ExecContext(ctx, `INSERT OR IGNORE INTO blocks (blocker_id, blocked_id) VALUES (?, ?)`, blocker, blocked)
 	return err
 }
 
 func (r *SQLiteRepository) Remove(ctx context.Context, blocker, blocked uint64) error {
-	_, err := r.db.ExecContext(ctx, `DELETE FROM blocks WHERE blocker_id = ? AND blocked_id = ?`, blocker, blocked)
+	_, err := r.stmts.ExecContext(ctx, `DELETE FROM blocks WHERE blocker_id = ? AND blocked_id = ?`, blocker, blocked)
 	return err
 }

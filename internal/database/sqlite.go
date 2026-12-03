@@ -90,7 +90,7 @@ func Open(ctx context.Context, cfg Config) (*sql.DB, error) {
 		conns = DefaultMaxConns
 	}
 	// Connections are never closed for age: each one keeps its page cache
-	// and prepared statements warm.
+	// warm, and the statements Stmts prepared on it.
 	db.SetMaxOpenConns(conns)
 	db.SetMaxIdleConns(conns)
 	if err := migrate(ctx, db); err != nil {

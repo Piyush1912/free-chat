@@ -3,6 +3,7 @@ package database_test
 import (
 	"context"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
@@ -89,5 +90,29 @@ func TestUpgradeFromVersion1(t *testing.T) {
 	}
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(duration_ms) FROM media`).Scan(&durations); err != nil {
 		t.Fatalf("duration_ms column missing: %v", err)
+	}
+}
+
+// Stmts gives the same answers as plain queries, also for text past the
+// cache's limit, and reports a bad query's error from the plain call.
+func TestStmts(t *testing.T) {
+	db := dbtest.Open(t)
+	ctx := context.Background()
+	id := dbtest.Guest(t, db, "ravi", time.Minute)
+	s := database.NewStmts(db)
+	for range 3 {
+		var name string
+		if err := s.QueryRowContext(ctx, `SELECT name FROM users WHERE id = ?`, id).Scan(&name); err != nil || name != "ravi" {
+			t.Fatalf("name = %q, %v", name, err)
+		}
+	}
+	for i := range 300 { // past maxStmts: the rest run unprepared
+		var n int
+		if err := s.QueryRowContext(ctx, `SELECT `+strconv.Itoa(i)+` + ?`, 1).Scan(&n); err != nil || n != i+1 {
+			t.Fatalf("query %d = %d, %v", i, n, err)
+		}
+	}
+	if _, err := s.ExecContext(ctx, `UPDATE nowhere SET x = 1`); err == nil {
+		t.Fatal("a bad query must report its error")
 	}
 }
