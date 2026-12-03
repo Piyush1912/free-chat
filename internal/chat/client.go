@@ -29,7 +29,7 @@ const (
 	// server's CPU.
 	minWindow       = 40 * time.Millisecond
 	windowPerPerson = 20 * time.Microsecond
-	maxWindow       = 100 * time.Millisecond
+	maxWindow       = 200 * time.Millisecond
 	// hurryAt is how deep the queue may get before a held-back write goes
 	// out at once: a join or leave storm (1,000 presence frames in a few
 	// milliseconds) would otherwise fill it during the wait and the
@@ -57,8 +57,10 @@ type Client struct {
 	user  user.User
 	since time.Time
 	// card is user's Card, encoded once per change rather than once per
-	// reader: every arrival sends the newcomer everyone's card.
+	// reader. compact is the same card in hello's short form (compactCard):
+	// every arrival sends the newcomer everyone's card.
 	card    json.RawMessage
+	compact json.RawMessage
 	rooms   map[uint64]struct{}
 	blocked map[uint64]struct{}
 	repeats repeatRun
@@ -83,7 +85,8 @@ func newClient(u user.User, blocked map[uint64]struct{}, conn *websocket.Conn, s
 // refreshCardLocked re-encodes the card after c.user changes. The caller
 // holds Hub.mu, or owns c before it is registered.
 func (c *Client) refreshCardLocked() {
-	c.card = encode(user.ToCard(c.user, c.since))
+	card := user.ToCard(c.user, c.since)
+	c.card, c.compact = encode(card), compactCard(card)
 }
 
 // id never changes, so it needs no lock (c.user is replaced under Hub.mu).
@@ -229,9 +232,11 @@ func (c *Client) window() time.Duration {
 // is one write per listener per window: with a fixed window, CPU grows with
 // the crowd until the one core saturates (4,900 people at 40 ms). Up to
 // 2,000 online the window stays at 40 ms; past that it grows in step with
-// the crowd, so writes a second stay level, up to 100 ms at 5,000. It
-// delays only frames that follow a write closely, so a quiet chat still
-// sends at once.
+// the crowd, so writes a second stay level, up to 200 ms at 10,000. The
+// cap was 100 ms (5,000) until sends were measured at two thirds of the
+// CPU at 10,000 people: a longer window halves them, for at most 0.1 s
+// more delay in the biggest rooms. It delays only frames that follow a
+// write closely, so a quiet chat still sends at once.
 func coalesceWindow(online int64) time.Duration {
 	return min(maxWindow, max(minWindow, time.Duration(online)*windowPerPerson))
 }

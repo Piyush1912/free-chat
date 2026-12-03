@@ -30,8 +30,15 @@ func TestSecurityHeadersOnEveryResponse(t *testing.T) {
 			t.Errorf("policy missing %q: %s", part, csp)
 		}
 	}
-	if strings.Contains(csp, "unsafe-inline") || strings.Contains(csp, "unsafe-eval") {
-		t.Errorf("policy allows inline or eval: %s", csp)
+	// Whole keywords: 'wasm-unsafe-eval' (compiling WebAssembly, for the
+	// face detector) is allowed; JavaScript eval and inline scripts are not.
+	for _, banned := range []string{"'unsafe-inline'", "'unsafe-eval'", "'unsafe-hashes'"} {
+		if strings.Contains(csp, banned) {
+			t.Errorf("policy allows %s: %s", banned, csp)
+		}
+	}
+	if !strings.Contains(csp, "script-src 'self' 'wasm-unsafe-eval';") {
+		t.Errorf("scripts must come only from this origin: %s", csp)
 	}
 }
 

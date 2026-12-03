@@ -54,6 +54,22 @@ What we learned:
   online (about 1.5 MB at 12,000 people). Making that list smaller, or
   sending it in parts, is the next thing to try.
 
+Then three smaller changes (2026-12-03), the same test with plain writes:
+the hello sends cards as short arrays (under half the bytes), the write
+window grows to 200 ms (it stopped at 100 ms), and block checks skip their
+map lookups when neither side blocks anyone.
+
+| People | Before | After |
+|---|---|---|
+| 10,000 | pass, 0.45% failed, p99 5.1 s | **pass, 0% failed, p99 2.3 s** |
+| 12,000 | fail, 60% | fail, 38% |
+| 14,000 | not tried | fail, 37% |
+
+At 12,000 the server still fails while people are joining: the core is
+full and memory climbs past 2 GB. Joining is still the limit. Next to try:
+refuse new joins while the sender is behind (instead of dropping people),
+and build the hello once for everyone who joins in the same pass.
+
 How to run these trials: `docs/perf/design-sqlite-and-event-loop.md`.
 
 ## Capacity (one core): 8,900 after batching, 4,900 before

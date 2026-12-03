@@ -89,7 +89,8 @@ func TestCoalesceWindowGrowsWithTheCrowd(t *testing.T) {
 		{3000, 60 * time.Millisecond},
 		{4900, 98 * time.Millisecond},
 		{5000, 100 * time.Millisecond},
-		{50000, 100 * time.Millisecond},
+		{10000, 200 * time.Millisecond},
+		{50000, 200 * time.Millisecond},
 	}
 	for _, tt := range tests {
 		if got := coalesceWindow(tt.online); got != tt.want {

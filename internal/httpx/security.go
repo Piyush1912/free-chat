@@ -27,7 +27,10 @@ func ContentSecurityPolicy(publicURL string) string {
 	if socket := socketOrigin(publicURL); socket != "" {
 		connect += " " + socket
 	}
-	return "default-src 'self'; img-src 'self' blob: data: " + gifHosts +
+	// 'wasm-unsafe-eval' lets pages compile WebAssembly, which the face
+	// detector for photo blur needs (web/media/blur.js); it still allows
+	// scripts only from this origin, and no eval of strings.
+	return "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' blob: data: " + gifHosts +
 		"; font-src 'self'; connect-src " + connect +
 		"; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'"
 }

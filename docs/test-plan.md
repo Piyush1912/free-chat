@@ -455,8 +455,8 @@ The photo button and the send sheet.
 | UPLOAD-6 | preview | Send photo | idle | frame sent, kept in Recent |
 | UPLOAD-7 | preview | Cancel, x or outside | idle | nothing sent |
 | UPLOAD-8 | preview | Blur faces on | blurring | |
-| UPLOAD-9 | blurring | faces found | blurred | "n faces blurred" |
-| UPLOAD-10 | blurring | blur service off or fails | preview | switch turns off, says why |
+| UPLOAD-9 | blurring | the detector is done (in the browser, or the face service) | blurred | "n faces blurred", or "No faces found." |
+| UPLOAD-10 | blurring | no detector in the browser, and the face service off or failing | preview | switch turns off, says why |
 | UPLOAD-11 | blurred | Blur the whole photo | blurring | |
 | UPLOAD-12 | blurred | Blur faces off | preview | the original again |
 | UPLOAD-13 | preview | View once on | preview | remembered for next time |

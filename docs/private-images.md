@@ -426,3 +426,24 @@ CREATE TABLE media_vault_reads (
 - **Recents from an earlier visit** can no longer be sent again. An image
   opens only for the account that uploaded it, and a new guest visit is a
   new account.
+
+## Blur in the browser (2026-12-03)
+
+The app now blurs photos on the sender's device. It finds faces with
+Google's MediaPipe face detector, which runs in the browser as
+WebAssembly. Drift serves the detector itself (`make mediapipe` puts it in
+`data/mediapipe`), so neither the photo nor the person's address goes to
+Google or a CDN. Each face is shrunk to a few blocks and stretched back,
+then blurred, so no detail is left to sharpen. The copy goes to `POST
+/media/{id}/blurred` and is stored exactly as before: it points at the
+original, which only the sender and staff can open.
+
+Blurring on the sender's device is safe, because the blur protects the
+sender's own photo: someone who skipped it would only expose themselves.
+
+The face service at `BLUR_URL` is now only a fallback, used when the
+browser cannot run the detector. With neither, blur still fails closed.
+
+The detector is about 4 MB to download (gzipped). The app loads it only
+the first time someone turns blur on, never when the page opens.
+

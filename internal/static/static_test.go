@@ -115,3 +115,39 @@ func TestStaysInsideRoot(t *testing.T) {
 		}
 	}
 }
+
+// TestVendorServesOnlyKnownFiles checks /vendor/ sends gzip when asked,
+// with the WebAssembly type, and refuses unknown types, folders and paths
+// that climb out.
+func TestVendorServesOnlyKnownFiles(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "1.0", "wasm"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]string{"1.0/wasm/x.wasm": "plain", "1.0/wasm/x.wasm.gz": "zipped", "1.0/notes.txt": "no", "../secret.wasm": "no"} {
+		_ = os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644)
+	}
+	mux := http.NewServeMux()
+	mux.Handle("GET /vendor/mediapipe/{file...}", Vendor(dir))
+	get := func(p, enc string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", p, nil)
+		if enc != "" {
+			r.Header.Set("Accept-Encoding", enc)
+		}
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		return w
+	}
+	if w := get("/vendor/mediapipe/1.0/wasm/x.wasm", "br, gzip"); w.Code != 200 || w.Body.String() != "zipped" ||
+		w.Header().Get("Content-Encoding") != "gzip" || w.Header().Get("Content-Type") != "application/wasm" {
+		t.Errorf("gzip: %d %q %v", w.Code, w.Body.String(), w.Header())
+	}
+	if w := get("/vendor/mediapipe/1.0/wasm/x.wasm", ""); w.Code != 200 || w.Body.String() != "plain" || w.Header().Get("Content-Encoding") != "" {
+		t.Errorf("plain: %d %q", w.Code, w.Body.String())
+	}
+	for _, p := range []string{"/vendor/mediapipe/1.0/notes.txt", "/vendor/mediapipe/1.0/wasm/", "/vendor/mediapipe/../secret.wasm", "/vendor/mediapipe/1.0/missing.wasm"} {
+		if w := get(p, "gzip"); w.Code == 200 {
+			t.Errorf("%s served: %q", p, w.Body.String())
+		}
+	}
+}

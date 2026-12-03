@@ -3,6 +3,7 @@
 // chat phases and the reveal ladder move only through their tables.
 
 import { refreshDeskPeople } from '../desk/desk.js';
+import { cardFromCompact } from '../core/cards.js';
 import { toast } from '../core/dom.js';
 import { spentKey } from '../core/keys.js';
 import { nextState, refuse } from '../core/machine.js';
@@ -49,7 +50,9 @@ const HANDLERS = {
     state.me = f.you;
     state.spent = new Set(readJSON(spentKey(f.you.id)) || []);
     rememberProfile(f.you);
-    state.online = new Map(f.online.filter((c) => c.id !== f.you.id).map((c) => [c.id, c]));
+    // people is the short form; online is the form older servers sent.
+    const cards = f.people ? f.people.map(cardFromCompact) : f.online || [];
+    state.online = new Map(cards.filter((c) => c.id !== f.you.id).map((c) => [c.id, c]));
     forgetMentionNames();
     markPeopleStale();
     // The server is the source of truth for private chats: doors survive a

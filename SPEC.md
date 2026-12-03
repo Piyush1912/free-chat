@@ -197,12 +197,25 @@ repeats the viewer's name, account id and the time. Animated GIFs do not
 get the mark. We cannot block screenshots, but the mark shows who leaked an
 image.
 
+### POST /media/{id}/blurred → 201
+A multipart upload with one `image` part: a copy of one of your photos that
+the app blurred in the browser. The app finds faces on the device with
+MediaPipe, served from this server at `/vendor/mediapipe/` (`make
+mediapipe`), so the photo never goes to a face service. The copy is stored
+exactly like one from `/blur`: it points at the original, which only you
+and staff can open. It must be the same size as the original's full
+image. It counts as one upload. The response is the same as an upload
+response, with `original_url`.
+
+Errors: 403 not yours or removed, 415 a GIF, 400 a different size.
+
 ### POST /media/{id}/blur → 201
 `{ "whole": false }`
 
 Makes a copy of one of your photos with every face it finds blurred out
 completely. With `whole: true`, it blurs the whole photo. A separate face
-service (the sidecar at `BLUR_URL`) does the work. It counts as one upload.
+service (the sidecar at `BLUR_URL`) does the work. The app uses this only
+when it cannot blur in the browser (`/blurred` above). It counts as one upload.
 If you blur a blurred copy, the server starts again from the original.
 
 The response is the same as an upload response, plus `faces` (how many
@@ -373,7 +386,7 @@ sends that `join` first.
 
 | type | When | Payload |
 |---|---|---|
-| `hello` | on connect | `you` (Self), `online` (Cards), `rooms` (`[{id, name}]`), `rate_limit` (`{remaining, reset_in_seconds}`: seconds left in the current window), `doors` (`[{with, open, knocked_by_me?, knock?{id, from, content, ts}, asked_by_me?, asked_by_them?, close?, peer?, away?, card?}]`). `doors` lists your private chats that are still open or knocking, the waiting knock, and how far you are on the reveal ladder. Once close, `peer` is the other's Card plus `photo_url` and `photo_id`. `away` means they dropped off and the chat is waiting for them; `card` is their Card, since they are not in `online`. After a reconnect, rebuild the chat state from this |
+| `hello` | on connect | `you` (Self), `people` (everyone else online, each Card in short form: `[id, name, gender, age, online_since, avatar_url, avatar_tier, flags, tags?, about?, location?, country?, knocks_from?]`; `flags` adds 1 member, 2 has a photo, 4 moderator, 8 admin; empty fields at the end are left off, and `gender` is "" when hidden), `rooms` (`[{id, name}]`), `rate_limit` (`{remaining, reset_in_seconds}`: seconds left in the current window), `doors` (`[{with, open, knocked_by_me?, knock?{id, from, content, ts}, asked_by_me?, asked_by_them?, close?, peer?, away?, card?}]`). `doors` lists your private chats that are still open or knocking, the waiting knock, and how far you are on the reveal ladder. Once close, `peer` is the other's Card plus `photo_url` and `photo_id`. `away` means they dropped off and the chat is waiting for them; `card` is their Card, since they are not in `online`. After a reconnect, rebuild the chat state from this |
 | `rooms` | an admin opened, renamed or closed a room | `rooms` (`[{id, name}]`): every open room, in order. If your room is gone, the server has already taken you out of it; join another (the main room) |
 | `presence` | someone joins, edits, leaves (sent in a batch each second) | `event`: `join` (also a reconnect), `update`, `leave`; `user_id`; `user` (Card, not on leave) |
 | `history` | after `join` | `room_id`, `messages`: up to 20 chat events, **newest first** |

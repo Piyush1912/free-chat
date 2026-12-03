@@ -91,9 +91,35 @@ export default [
     await never(async () => (await lineCount(a.page)) !== before, 'a cancelled photo was sent');
   }),
 
+  test('images: blur in the browser, the whole photo, and back', ['UPLOAD-8', 'UPLOAD-9', 'UPLOAD-11', 'UPLOAD-12'], async (t) => {
+    const a = await t.person({ label: 'Ori' });
+    await a.page.setInputFiles('#room-photo', photoFile(45));
+    await seen(a.page, sheet);
+    const stored = a.page.waitForResponse((r) => r.url().includes('/blurred') && r.status() === 201, { timeout: 30000 });
+    const blur = a.page.locator(`${sheet} .switch-row`, { hasText: 'Blur faces' }).locator('input');
+    await blur.check();
+    // The test photos are drawn, not real faces: the detector runs in the
+    // page and finds none, and the copy is still made and stored.
+    await seen(a.page, `${sheet} .send-status`, { text: 'No faces found.', timeout: 30000 });
+    await stored;
+    t.step('the whole photo');
+    await a.page.locator(`${sheet} button`, { hasText: 'Blur the whole photo' }).click();
+    await seen(a.page, `${sheet} .send-status`, { text: 'Whole photo blurred.', timeout: 30000 });
+    t.step('blur off shows the original, and it sends');
+    await blur.uncheck();
+    await until(async () => (await a.page.locator(`${sheet} .send-status`).textContent()) === '', 'the status cleared');
+    const before = await lineCount(a.page);
+    await a.page.locator(`${sheet} button`, { hasText: 'Send photo' }).click();
+    await until(async () => (await lineCount(a.page)) > before, 'the photo reached the room');
+  }, { timeout: 90000 }),
+
   test('images: blur fails closed, and GIFs cannot be blurred', ['UPLOAD-8', 'UPLOAD-10', 'UPLOAD-14'], async (t) => {
     const a = await t.person({ label: 'Pim' });
+    // No detector in the browser, so blur falls back to the server's face
+    // service, which the suite does not run: blur must fail closed.
+    await a.page.route('**/vendor/mediapipe/**', (route) => route.abort());
     a.expectHttpError('/blur');
+    a.expectHttpError('/vendor/mediapipe');
     await a.page.setInputFiles('#room-photo', photoFile(44));
     await seen(a.page, sheet);
     const blur = a.page.locator(`${sheet} .switch-row`, { hasText: 'Blur faces' }).locator('input');

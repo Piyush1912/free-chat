@@ -329,3 +329,37 @@ func TestRemovedMessageImageNoLongerOpens(t *testing.T) {
 		t.Errorf("other message with the same image: %v", err)
 	}
 }
+
+// TestAttachBlurredLinksLikeTheSidecar checks a copy blurred in the
+// browser is stored as the sidecar's are: linked to the original, carrying
+// its hash, and openable as an original only by its owner; and that only a
+// same-size copy of one's own photo is accepted.
+func TestAttachBlurredLinksLikeTheSidecar(t *testing.T) {
+	s, m := newTestService(t, nil) // no face service: the browser did the work
+	ctx := context.Background()
+
+	blurred, err := s.AttachBlurred(ctx, owner, m.ID, grayJPEG(t, 400, 300))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if blurred.SourceID != m.ID || !bytes.Equal(blurred.SHA256, m.SHA256) || blurred.ID == m.ID {
+		t.Fatalf("blurred = %+v; must be a new image pointing at the original, with its hash", blurred)
+	}
+	again, err := s.AttachBlurred(ctx, owner, blurred.ID, grayJPEG(t, 400, 300))
+	if err != nil || again.SourceID != m.ID {
+		t.Fatalf("a copy of a copy must link to the original: %+v %v", again, err)
+	}
+	if _, _, err := s.OpenOwn(ctx, Viewer{ID: owner}, blurred.ID, mediapath.Original, testNow); err != nil {
+		t.Errorf("owner opening the original behind the copy: %v", err)
+	}
+	if _, _, err := s.OpenOwn(ctx, Viewer{ID: stranger}, blurred.ID, mediapath.Original, testNow); !errors.Is(err, ErrNotFound) {
+		t.Errorf("a stranger opening the original = %v, want ErrNotFound", err)
+	}
+
+	if _, err := s.AttachBlurred(ctx, owner, m.ID, grayJPEG(t, 200, 150)); !errors.Is(err, ErrBlurredSize) {
+		t.Errorf("a different-size image = %v, want ErrBlurredSize", err)
+	}
+	if _, err := s.AttachBlurred(ctx, friend, m.ID, grayJPEG(t, 400, 300)); !errors.Is(err, ErrNotOwner) {
+		t.Errorf("attaching to someone else's photo = %v, want ErrNotOwner", err)
+	}
+}

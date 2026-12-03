@@ -3,6 +3,7 @@
 // recents kept on this device. Showing images in chat is shots.js.
 
 import { IMAGE_TYPES, api, uploadPhoto } from '../core/api.js';
+import { BlurUnavailable, blurInBrowser } from './blur.js';
 import { closeButton, closeIconButton, labelledSwitch, sheet, tabButton } from '../ui/controls.js';
 import { append, debounce, h, icon, toast } from '../core/dom.js';
 import { RECENTS_KEY, SEND_PREFS_KEY } from '../core/keys.js';
@@ -65,9 +66,21 @@ export function mediaButtons(where, onSend, title) {
   ];
 }
 
+// blurredCopy blurs in the browser (blur.js), and asks the server's face
+// service only when the browser's detector cannot run here.
+async function blurredCopy(upload, whole) {
+  try {
+    return await blurInBrowser(upload, whole);
+  } catch (ex) {
+    if (!(ex instanceof BlurUnavailable)) throw ex;
+    return api('POST', `/media/${upload.id}/blur`, { whole });
+  }
+}
+
 // openSendSheet previews a new photo with the two privacy switches before
-// it is sent. Blur runs on the server, which keeps the original for the
-// sender and staff; the preview always shows exactly what will be sent.
+// it is sent. The blurred copy is made in the browser (or by the server's
+// face service) and stored next to the original, which only the sender
+// and staff can open; the preview always shows exactly what will be sent.
 // Blur fails closed: if it cannot run, the switch turns off and says so.
 function openSendSheet(upload, title, deliver) {
   const prefs = { blur: false, once: false, ...readJSON(SEND_PREFS_KEY) };
@@ -98,7 +111,7 @@ function openSendSheet(upload, title, deliver) {
     wholeBtn.hidden = true;
     status.textContent = t('findingFaces');
     try {
-      const v = await api('POST', `/media/${upload.id}/blur`, { whole });
+      const v = await blurredCopy(upload, whole);
       if (mine !== seq || !blurBox.checked) return;
       const words = whole ? t('wholeBlurred') : v.faces === 1 ? t('faceBlurred') : v.faces ? t('facesBlurred', { n: v.faces }) : t('noFaces');
       // Detection can miss small or turned faces, so blurring everything

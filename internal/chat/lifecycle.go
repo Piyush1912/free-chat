@@ -22,7 +22,7 @@ func (h *Hub) register(c *Client) {
 	online := make([]json.RawMessage, 0, len(h.clients)-1)
 	for _, other := range h.clients {
 		if other != c && !blockedLocked(c, other) {
-			online = append(online, other.card)
+			online = append(online, other.compact)
 		}
 	}
 	doors := []doorView{}

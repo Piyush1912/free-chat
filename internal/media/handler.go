@@ -36,6 +36,7 @@ func Routes(mux *http.ServeMux, svc *Service, authSvc *auth.Service, ipOf httpx.
 	h := handler{svc: svc, cfg: cfg}
 	mux.Handle("POST /media/upload", authSvc.RequireBearer(ipOf, h.upload))
 	mux.Handle("POST /media/{id}/blur", authSvc.RequireBearer(ipOf, h.blur))
+	mux.Handle("POST /media/{id}/blurred", authSvc.RequireBearer(ipOf, h.blurred))
 	mux.Handle("GET /media/own/{id}/{variant}", authSvc.RequireBearer(ipOf, h.openOwn))
 	mux.Handle("GET /media/t/{ticket}/{variant}", authSvc.RequireBearer(ipOf, h.open))
 	mux.Handle("POST /media/t/{ticket}/captured", authSvc.RequireBearer(ipOf, h.captured))
@@ -91,6 +92,30 @@ func (h handler) blur(w http.ResponseWriter, r *http.Request, id auth.Identity) 
 	v := ViewOf(m)
 	v.Faces = &faces
 	httpx.JSON(w, http.StatusCreated, v)
+}
+
+// blurred stores a copy the browser blurred. It spends an upload, like blur.
+func (h handler) blurred(w http.ResponseWriter, r *http.Request, id auth.Identity) {
+	mediaID, err := strconv.ParseUint(r.PathValue("id"), 10, 64)
+	if err != nil {
+		httpx.Error(w, ErrNotFound)
+		return
+	}
+	if err := h.svc.Admit(id.UserID); err != nil {
+		httpx.Error(w, err)
+		return
+	}
+	raw, err := h.readUpload(w, r)
+	if err != nil {
+		httpx.Error(w, err)
+		return
+	}
+	m, err := h.svc.AttachBlurred(r.Context(), id.UserID, mediaID, raw)
+	if err != nil {
+		httpx.Error(w, err)
+		return
+	}
+	httpx.JSON(w, http.StatusCreated, ViewOf(m))
 }
 
 func (h handler) open(w http.ResponseWriter, r *http.Request, id auth.Identity) {

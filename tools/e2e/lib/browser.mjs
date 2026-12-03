@@ -63,6 +63,12 @@ const DESKTOP = { width: 1280, height: 900 };
 // expectHttpError; any other one fails the test.
 const FAILED_RESOURCE = /^(Failed to load resource|WebSocket connection to)/;
 
+// isRuntimeInfo is an informational line from the MediaPipe face detector's
+// WebAssembly runtime (web/media/blur.js), which prints everything to
+// console.error ("INFO: Created TensorFlow Lite XNNPACK delegate for CPU.").
+// Only INFO lines from that one runtime pass; its errors still fail a test.
+const isRuntimeInfo = (text, url) => url.includes('/vendor/mediapipe/') && text.startsWith('INFO:');
+
 // Console lines can carry a socket URL with the session token in it; it
 // never reaches the test output.
 const redact = (text) => text.replace(/token=[^&\s'"]+/g, 'token=[hidden]');
@@ -89,6 +95,7 @@ export async function createPerson(browser, { base, ip, label, phone = false }) 
       const url = m.location()?.url || '';
       const text = m.text();
       if (FAILED_RESOURCE.test(text) && allowed.some((part) => url.includes(part) || text.includes(part))) return;
+      if (isRuntimeInfo(text, url)) return;
       errors.push(redact(`${label}: console error: ${text}${url ? ` (${url})` : ''}`));
     });
   };

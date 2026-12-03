@@ -3,7 +3,7 @@
 # =============================================================================
 
 .PHONY: start build run dev test test-coverage fmt lint vet tidy \
-        db-reset db-shell geoip clean help
+        db-reset db-shell geoip mediapipe clean help
 
 # Database settings come from .env (the same ones the server uses).
 -include .env
@@ -85,6 +85,26 @@ geoip: ## Download the country database used for flags
 	@mkdir -p data
 	curl -fsSL "https://download.db-ip.com/free/dbip-country-lite-$(GEOIP_MONTH).mmdb.gz" | gunzip > data/dbip-country-lite.mmdb
 	$(call done,Saved data/dbip-country-lite.mmdb)
+
+# Face detection in the browser (web/media/blur.js): Google's MediaPipe
+# runtime and its BlazeFace model, served by Drift itself, so a photo and
+# its viewer never touch a third party. Pinned by version and checked by hash.
+MEDIAPIPE_VERSION ?= 1.2.3
+MEDIAPIPE_SHA256  := 469602650dab70256df387983ea44e85fa66020335bae85a54fa8fda062ca0a0
+FACE_MODEL_SHA256 := b4578f35940bf5a1a655214a1cce5cab13eba73c1297cd78e1a04c2380b0152f
+MEDIAPIPE_DIR     := data/mediapipe/$(MEDIAPIPE_VERSION)
+
+mediapipe: ## Download the browser face detector for photo blur
+	$(call say,Downloading MediaPipe $(MEDIAPIPE_VERSION) and the BlazeFace model...)
+	@rm -rf $(MEDIAPIPE_DIR).tmp && mkdir -p $(MEDIAPIPE_DIR).tmp
+	@curl -fsSL "https://registry.npmjs.org/@mediapipe/tasks-vision/-/tasks-vision-$(MEDIAPIPE_VERSION).tgz" -o $(MEDIAPIPE_DIR).tmp/pkg.tgz
+	@echo "$(MEDIAPIPE_SHA256)  $(MEDIAPIPE_DIR).tmp/pkg.tgz" | shasum -a 256 -c --quiet
+	@tar -xzf $(MEDIAPIPE_DIR).tmp/pkg.tgz -C $(MEDIAPIPE_DIR).tmp package/vision_bundle.mjs package/wasm/vision_wasm_internal.js package/wasm/vision_wasm_internal.wasm
+	@curl -fsSL "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite" -o $(MEDIAPIPE_DIR).tmp/package/face.tflite
+	@echo "$(FACE_MODEL_SHA256)  $(MEDIAPIPE_DIR).tmp/package/face.tflite" | shasum -a 256 -c --quiet
+	@for f in vision_bundle.mjs wasm/vision_wasm_internal.js wasm/vision_wasm_internal.wasm face.tflite; do gzip -9 -k $(MEDIAPIPE_DIR).tmp/package/$$f; done
+	@rm -rf $(MEDIAPIPE_DIR) && mv $(MEDIAPIPE_DIR).tmp/package $(MEDIAPIPE_DIR) && rm -rf $(MEDIAPIPE_DIR).tmp
+	$(call done,Saved $(MEDIAPIPE_DIR))
 
 clean: ## Remove build output, coverage files and uploaded images
 	rm -rf $(BUILD_DIR) coverage.out coverage.html

@@ -1,6 +1,10 @@
 package chat
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/v3danth/free-chat/internal/user"
+)
 
 func TestParseCommand(t *testing.T) {
 	tests := []struct {
@@ -31,5 +35,34 @@ func TestParseCommand(t *testing.T) {
 		if got != tt.want || err != tt.err {
 			t.Errorf("parseCommand(%s) = (%#v, %v), want (%#v, %v)", tt.raw, got, err, tt.want, tt.err)
 		}
+	}
+}
+
+// TestCompactCard pins hello's short card form, which the web client reads
+// back (web/core/cards.js): the fixed order, the flags, and empty fields at
+// the end left off.
+func TestCompactCard(t *testing.T) {
+	full := user.Card{ID: 7, Kind: user.KindMember, Role: user.RoleModerator, Name: "Asha", Gender: user.GenderFemale,
+		Age: 25, Tags: []string{"music"}, About: "hi", Location: "Pune", Country: "IN", HasPhoto: true,
+		OnlineSince: 1700000000, Avatar: "/avatar/v3/female/asha", AvatarTier: "rare", KnocksFrom: user.KnocksMembers}
+	want := `[7,"Asha","female",25,1700000000,"/avatar/v3/female/asha","rare",7,["music"],"hi","Pune","IN","members"]`
+	if got := string(compactCard(full)); got != want {
+		t.Errorf("full card\n got %s\nwant %s", got, want)
+	}
+
+	plain := user.Card{ID: 8, Kind: user.KindGuest, Role: user.RoleUser, Name: "kit", Age: 30,
+		Avatar: "/avatar/v3/unset/kit", AvatarTier: "common"}
+	if got, want := string(compactCard(plain)), `[8,"kit","",30,0,"/avatar/v3/unset/kit","common",0]`; got != want {
+		t.Errorf("plain card\n got %s\nwant %s", got, want)
+	}
+
+	admin := plain
+	admin.Role, admin.Location = user.RoleAdmin, "Goa"
+	if got, want := string(compactCard(admin)), `[8,"kit","",30,0,"/avatar/v3/unset/kit","common",8,null,"","Goa"]`; got != want {
+		t.Errorf("a field after empty ones keeps its place\n got %s\nwant %s", got, want)
+	}
+
+	if full, short := len(encode(full)), len(compactCard(full)); short*2 > full {
+		t.Errorf("compact card is %d bytes, full %d; want under half", short, full)
 	}
 }

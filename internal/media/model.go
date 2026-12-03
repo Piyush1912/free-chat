@@ -63,5 +63,6 @@ var (
 	ErrAlreadyViewed  = apperr.New(apperr.Gone, "already opened. View-once photos can be opened one time")
 	ErrBlurOff        = apperr.New(apperr.Unsupported, "can't blur photos right now. Send without blur, or try again in a minute")
 	ErrBlurAnimated   = apperr.New(apperr.Unsupported, "GIFs can't be blurred")
+	ErrBlurredSize    = apperr.New(apperr.Invalid, "a blurred copy must be the same size as its photo")
 	ErrBadVariant     = apperr.New(apperr.NotFound, "image not found")
 )

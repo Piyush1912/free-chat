@@ -390,15 +390,66 @@ func historyFrame(room uint64, oldestFirst []chatEvent) []byte {
 // Each card was encoded when it last changed; json.Marshal would re-validate
 // every byte of them, which was most of an arrival's cost at 1000 online,
 // paid while the hub is locked.
+// Card flags in compactCard.
+const (
+	cardMember = 1 << iota
+	cardHasPhoto
+	cardModerator
+	cardAdmin
+)
+
+// compactCard is a Card as hello sends it: a JSON array in a fixed order,
+// [id, name, gender, age, online_since, avatar_url, avatar_tier, flags,
+// tags, about, location, country, knocks_from], with empty fields at the
+// end left off and the kind, role and photo packed into flags. A newcomer
+// gets everyone's card; at 12,000 people the objects were 1.5 MB per join,
+// and joining was what limited a crowd. The keys were most of it. Presence
+// frames still carry the full Card. The client turns this back into one
+// (web/session/frames.js, cardFromCompact).
+func compactCard(c user.Card) []byte {
+	flags := 0
+	if c.Kind == user.KindMember {
+		flags |= cardMember
+	}
+	if c.HasPhoto {
+		flags |= cardHasPhoto
+	}
+	switch c.Role {
+	case user.RoleModerator:
+		flags |= cardModerator
+	case user.RoleAdmin:
+		flags |= cardAdmin
+	}
+	fields := []any{c.ID, c.Name, c.Gender, c.Age, c.OnlineSince, c.Avatar, c.AvatarTier, flags,
+		c.Tags, c.About, c.Location, c.Country, c.KnocksFrom}
+	last := len(fields)
+	for last > 8 && isEmptyField(fields[last-1]) {
+		last--
+	}
+	return encode(fields[:last])
+}
+
+func isEmptyField(v any) bool {
+	switch v := v.(type) {
+	case []string:
+		return len(v) == 0
+	case string:
+		return v == ""
+	case user.KnockPolicy:
+		return v == ""
+	}
+	return false
+}
+
 func helloFrame(ev helloEvent, cards []json.RawMessage) []byte {
 	head := encode(ev)
-	size := len(head) + len(`,"online":[]`) + len(cards)
+	size := len(head) + len(`,"people":[]`) + len(cards)
 	for _, c := range cards {
 		size += len(c)
 	}
 	buf := make([]byte, 0, size)
 	buf = append(buf, head[:len(head)-1]...) // drop the closing brace
-	buf = append(buf, `,"online":[`...)
+	buf = append(buf, `,"people":[`...)
 	for i, c := range cards {
 		if i > 0 {
 			buf = append(buf, ',')

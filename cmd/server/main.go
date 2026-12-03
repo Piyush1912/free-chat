@@ -177,6 +177,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	mux.Handle("GET /vendor/mediapipe/{file...}", static.Vendor(cfg.MediaPipeDir))
 	mux.Handle("GET /", web)
 	mux.HandleFunc("GET /faces", func(w http.ResponseWriter, r *http.Request) { http.ServeFile(w, r, "./web/faces.html") })
 	avatar.Routes(mux, cfg.AvatarStyle)

@@ -36,7 +36,7 @@ func TestBotAsksCloserOnceTheChatHasGoneBackAndForth(t *testing.T) {
 func TestHelloRestoresDoors(t *testing.T) {
 	w, moves := react(world{}, frame{
 		"type": "hello", "you": map[string]any{"id": float64(1)},
-		"online": []any{map[string]any{"id": float64(2), "name": "Asha"}},
+		"people": []any{[]any{float64(2), "Asha"}},
 		"doors":  []any{map[string]any{"with": float64(2), "knocked_by_me": true}},
 	}, 0)
 	if w.Me != 1 || w.Online[2] != "Asha" || w.Chats[2].Phase != "outgoing" {

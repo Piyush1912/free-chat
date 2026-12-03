@@ -26,6 +26,7 @@ on first start.
 ```sh
 cp .env.example .env      # then fill in JWT_SECRET
 make geoip                # optional: country flags
+make mediapipe            # optional: photo blur in the browser (about 19 MB)
 make start                # http://localhost:8080
 ```
 

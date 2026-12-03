@@ -33,6 +33,10 @@ type Config struct {
 	// BehindProxy trusts X-Forwarded-For; enable only behind your own proxy.
 	BehindProxy bool
 
+	// MediaPipeDir holds the browser face detector (`make mediapipe`),
+	// served at /vendor/mediapipe/. Without it, photo blur uses the face
+	// service at BLUR_URL, if any.
+	MediaPipeDir string
 	// DatabasePath is the SQLite file; it is made, with the schema, if missing.
 	DatabasePath string
 	// DatabaseConns caps the connection pool. Readers run beside the one
@@ -142,6 +146,7 @@ func Load() (Config, error) {
 		BehindProxy: get(e, "BEHIND_PROXY", false, strconv.ParseBool),
 
 		DatabasePath:  get(e, "DATABASE_PATH", "./data/drift.db", text),
+		MediaPipeDir:  get(e, "MEDIAPIPE_DIR", "./data/mediapipe", text),
 		DatabaseConns: get(e, "DATABASE_CONNS", database.DefaultMaxConns, strconv.Atoi),
 
 		JWTSecret: e.required("JWT_SECRET"),

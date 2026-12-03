@@ -72,8 +72,17 @@ func withoutChat(w world, peer uint64) world {
 // which doors survived the reconnect.
 func fromHello(f frame) world {
 	w := world{Me: f.obj("you").id("id"), Online: map[uint64]string{}, Chats: map[uint64]chat{}}
-	for _, c := range asList(f["online"]) {
+	for _, c := range asList(f["online"]) { // older servers
 		w.Online[c.id("id")] = c.str("name")
+	}
+	// people is hello's short form: [id, name, ...] (chat.compactCard).
+	people, _ := f["people"].([]any)
+	for _, p := range people {
+		if a, ok := p.([]any); ok && len(a) > 1 {
+			id, _ := a[0].(float64)
+			name, _ := a[1].(string)
+			w.Online[uint64(id)] = name
+		}
 	}
 	for _, d := range asList(f["doors"]) {
 		phase := "incoming"

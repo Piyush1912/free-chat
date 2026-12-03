@@ -119,6 +119,37 @@ func (s *Service) Blur(ctx context.Context, owner, id uint64, whole bool) (Media
 	return m, out.Faces, err
 }
 
+// AttachBlurred stores a copy of one of owner's photos that the browser
+// blurred (web/media/blur.js), linked to its original exactly like Blur's
+// copies: the original stays for its owner and staff, and the copy carries
+// the original's hash, so banning either bans both. Blurring in the
+// browser costs the server nothing and needs no face service; it is safe
+// because the blur protects the sender's own photo. It must be the
+// original's size, so only a copy of that photo is accepted. The caller has
+// called Admit.
+func (s *Service) AttachBlurred(ctx context.Context, owner, id uint64, raw []byte) (Media, error) {
+	src, err := s.shareable(ctx, id, owner)
+	if err != nil {
+		return Media{}, err
+	}
+	if src.SourceID != 0 {
+		if src, err = s.shareable(ctx, src.SourceID, owner); err != nil {
+			return Media{}, err
+		}
+	}
+	if src.Animated() {
+		return Media{}, ErrBlurAnimated
+	}
+	p, err := s.process(ctx, raw)
+	if err != nil {
+		return Media{}, err
+	}
+	if p.Width != src.Width || p.Height != src.Height {
+		return Media{}, ErrBlurredSize
+	}
+	return s.save(ctx, Media{OwnerID: owner, SourceID: src.ID, SHA256: src.SHA256}, p)
+}
+
 // process decodes and re-encodes raw once the memory it needs is free.
 func (s *Service) process(ctx context.Context, raw []byte) (Processed, error) {
 	u, err := inspect(raw)
