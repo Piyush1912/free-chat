@@ -376,7 +376,7 @@ You register the domains. This is your decision.
 
 | Idea | Who links | Effort |
 |---|---|---|
-| "One room, 8,900 people, one CPU core": the load-test write-up from `docs/perf` | Show HN, Lobsters, r/golang, Go newsletters | Low (the data exists) |
+| "One room, 14,000 people, one CPU core": the load-test write-up from `docs/perf` | Show HN, Lobsters, r/golang, Go newsletters | Low (the data exists) |
 | "How we built consent into a stranger chat": knocks, the get-closer ladder, view-once with watermarks, face blur | Trust-and-safety people, journalists covering Omegle's successors, online-safety charities | Medium |
 | "Stranger chat in 2026": a public data report using the numbers in this doc, with sources | Journalists, bloggers writing "Omegle alternatives" | Medium |
 | The face maker (`/faces`): "what animal is your name?" | Social shares, small blogs | Low |
@@ -432,7 +432,7 @@ where we could read them.
 - "Make it easy for users to try your thing out, ideally without barriers
   such as signups or emails." Drift fits, because guests need no sign-up.
 - "Please don't ask friends to upvote or comment."
-- **Angle:** the engineering (Go, no build step, 8,900 people on one core)
+- **Angle:** the engineering (Go, no build step, 14,000 people on one core)
   and the safety design. Expect hard questions about moderation and minors.
   Have honest answers ready.
 
@@ -587,7 +587,7 @@ place at the same time, not by faking activity.
 | Weeks | Focus | Actions |
 |---|---|---|
 | 2 to 3 | Fix the funnel | Find the biggest drop (usually card to first message). Change one thing at a time. Talk to 5 users a week. Post 3 short videos a week |
-| 4 to 5 | Content | Publish the "8,900 on one core" post and the consent-design post. Pitch both to newsletters. Add `/text-chat` |
+| 4 to 5 | Content | Publish the "14,000 on one core" post and the consent-design post. Pitch both to newsletters. Add `/text-chat` |
 | 6 to 7 | Listicles and press | Follow up with the listicle writers. Pitch the consent design to journalists covering Omegle's successors. Apply for Google Ads certification if you want ads |
 | 8 to 9 | Retention | Push "keep your name" (become a member) after good chats. Measure promises kept and letters. Add a second open-hours window only if there are moderators for it |
 | 10 to 11 | Paid test (500 or 5,000 USD plans only) | Creator posts with #ad. Measure the cost per person who sends a first message |
@@ -664,7 +664,7 @@ These targets are our estimates for planning, not forecasts. They assume the
 
 Why these numbers: social apps keep about 32% on day 1 and 12% on day 7
 [19]. A website without push notifications should expect less, so we start
-below that. 200 peak concurrent is about 2% of the tested capacity of 8,900,
+below that. 200 peak concurrent is about 1.4% of the tested capacity of 14,000,
 so the server will not be the limit.
 
 ---
