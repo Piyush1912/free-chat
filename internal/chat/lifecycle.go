@@ -206,6 +206,10 @@ func (h *Hub) leaveLocked(c *Client, rid uint64) {
 	delete(c.rooms, rid)
 	if r, ok := h.rooms[rid]; ok {
 		delete(r.members, c)
+		delete(r.plain, c)
+		if r.topic != nil && c.fan != nil {
+			r.topic.Unsubscribe(c.fan)
+		}
 	}
 }
 

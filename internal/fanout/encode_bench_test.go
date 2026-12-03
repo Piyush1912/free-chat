@@ -38,3 +38,58 @@ func BenchmarkEncodeSharedBatch(b *testing.B) {
 	}
 	b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(b.N*conns), "ns/conn")
 }
+
+// fanoutPass runs one pass's encoding, as Sender.pass does, without the
+// sockets: the work that grows with listeners.
+func fanoutPass(s *Sender) {
+	s.mu.Lock()
+	dirty, topics := s.dirty, s.topics
+	s.dirty, s.topics = nil, nil
+	s.mu.Unlock()
+	s.encodePass(dirty, topics)
+	for _, t := range topics {
+		t.trim()
+	}
+}
+
+// BenchmarkRoomFanout is ten room lines reaching 2,000 listeners in one
+// pass: queued on every listener (as the hub did), or published once to
+// the room's topic.
+func BenchmarkRoomFanout(b *testing.B) {
+	const conns = 2000
+	lines := roomLines(10)
+	setup := func() (*Sender, []*Conn) {
+		s := &Sender{opts: Options{Separator: []byte("\n"), MaxBatch: 64 << 10, CompressFrom: 2 << 10, MaxQueue: 1 << 20}, fw: newFrameWriter()}
+		cs := make([]*Conn, conns)
+		for i := range cs {
+			cs[i] = &Conn{s: s, deflate: true}
+		}
+		return s, cs
+	}
+	b.Run("queue-each", func(b *testing.B) {
+		s, cs := setup()
+		for b.Loop() {
+			for _, l := range lines {
+				for _, c := range cs {
+					c.Send(l)
+				}
+			}
+			fanoutPass(s)
+		}
+		b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(b.N*conns), "ns/listener")
+	})
+	b.Run("topic", func(b *testing.B) {
+		s, cs := setup()
+		room := s.NewTopic()
+		for _, c := range cs {
+			room.Subscribe(c)
+		}
+		for b.Loop() {
+			for _, l := range lines {
+				room.Publish(l, nil)
+			}
+			fanoutPass(s)
+		}
+		b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(b.N*conns), "ns/listener")
+	})
+}

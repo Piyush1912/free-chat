@@ -83,10 +83,7 @@ func (h *Hub) RemoveMedia(mediaID uint64) {
 			return false
 		})
 		for _, mid := range gone {
-			frame := encode(removedEvent{Type: "removed", MessageID: mid})
-			for member := range r.members {
-				member.deliver(frame)
-			}
+			h.broadcastRoomLocked(r, encode(removedEvent{Type: "removed", MessageID: mid}), nil)
 		}
 	}
 	var changed []*Client

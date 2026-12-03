@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"github.com/v3danth/free-chat/internal/fanout"
 	"slices"
 
 	"github.com/v3danth/free-chat/internal/message"
@@ -12,6 +13,12 @@ type room struct {
 	name    string
 	members map[*Client]struct{}
 	recent  []chatEvent // oldest first, at most HistoryLimit
+	// topic is the room's log on the shared sender (nil without one):
+	// a line is published once and every member on the sender reads it
+	// from there (docs/perf/design-room-log.md). plain are the members
+	// the sender could not take, who still get each line queued.
+	topic *fanout.Topic
+	plain map[*Client]struct{}
 }
 
 func (r *room) push(ev chatEvent, limit int) {
@@ -39,9 +46,16 @@ func (h *Hub) join(c *Client, rid uint64) error {
 			history = append(history, ev)
 		}
 	}
-	h.mu.Unlock()
-
+	// History is queued before c reads the room's log, under the same
+	// lock as the snapshot, so no line is missed or sent twice and the
+	// history comes first.
 	c.deliver(historyFrame(rid, history))
+	if r.topic != nil && c.fan != nil {
+		r.topic.Subscribe(c.fan)
+	} else {
+		r.plain[c] = struct{}{}
+	}
+	h.mu.Unlock()
 	return nil
 }
 
@@ -65,11 +79,7 @@ func (h *Hub) sendRoom(c *Client, cmd roomSendCmd) error {
 	h.mu.Lock()
 	if r, ok := h.rooms[cmd.room]; ok {
 		r.push(ev, h.HistoryLimit)
-		for member := range r.members {
-			if !blockedLocked(member, c) {
-				member.deliver(frame)
-			}
-		}
+		h.broadcastRoomLocked(r, frame, c)
 	}
 	h.mu.Unlock()
 
@@ -77,9 +87,44 @@ func (h *Hub) sendRoom(c *Client, cmd roomSendCmd) error {
 	return nil
 }
 
-// newRoom is an empty live room.
-func newRoom(r rooms.Room) *room {
-	return &room{id: r.ID, name: r.Name, members: make(map[*Client]struct{})}
+// newRoom is an empty live room, with its log when there is a sender.
+func (h *Hub) newRoom(r rooms.Room) *room {
+	rm := &room{id: r.ID, name: r.Name, members: make(map[*Client]struct{}), plain: make(map[*Client]struct{})}
+	if h.sender != nil {
+		rm.topic = h.sender.NewTopic()
+	}
+	return rm
+}
+
+// broadcastRoomLocked sends frame to everyone in r, except anyone on
+// either side of a block with from (nil: no one is skipped). On the
+// shared sender this is one publish, whatever the room's size; the skip
+// list comes from from's own block set, which holds both directions
+// (block and unblock update both people), so it costs the blocks, not the
+// room. The caller holds h.mu.
+func (h *Hub) broadcastRoomLocked(r *room, frame []byte, from *Client) {
+	if r.topic != nil {
+		var skip []*fanout.Conn
+		if from != nil {
+			for uid := range from.blocked {
+				if m := h.clients[uid]; m != nil && m.fan != nil {
+					if _, in := r.members[m]; in {
+						skip = append(skip, m.fan)
+					}
+				}
+			}
+		}
+		r.topic.Publish(frame, skip)
+	}
+	members := r.members
+	if r.topic != nil {
+		members = r.plain
+	}
+	for m := range members {
+		if from == nil || !blockedLocked(m, from) {
+			m.deliver(frame)
+		}
+	}
 }
 
 // OpenRoom shows an admin's new or reopened room to everyone at once, so
@@ -90,7 +135,7 @@ func (h *Hub) OpenRoom(r rooms.Room) {
 	if rm, ok := h.rooms[r.ID]; ok {
 		rm.name = r.Name
 	} else {
-		h.rooms[r.ID] = newRoom(r)
+		h.rooms[r.ID] = h.newRoom(r)
 		// Ids grow with age, so a reopened room goes back to its old place.
 		at, _ := slices.BinarySearch(h.order, r.ID)
 		h.order = slices.Insert(h.order, at, r.ID)
@@ -123,6 +168,9 @@ func (h *Hub) CloseRoom(id uint64) (name string) {
 	}
 	for member := range rm.members {
 		delete(member.rooms, id)
+		if rm.topic != nil && member.fan != nil {
+			rm.topic.Unsubscribe(member.fan)
+		}
 	}
 	delete(h.rooms, id)
 	h.order = slices.DeleteFunc(h.order, func(rid uint64) bool { return rid == id })

@@ -910,3 +910,38 @@ func TestSpamMutesGrowLonger(t *testing.T) {
 		t.Errorf("a day without spam starts over: count = %d", s.count)
 	}
 }
+
+// People on either side of a block never see each other's room lines,
+// while everyone else does. On the shared sender this is the room log's
+// skip list (docs/perf/design-room-log.md).
+func TestBlockedPeopleDoNotSeeEachOthersRoomLines(t *testing.T) {
+	h := newHarness(t)
+	asha, ravi, mira := h.join("asha"), h.join("ravi"), h.join("mira")
+	joinRoom(asha, ravi, mira)
+	asha.send(map[string]any{"type": "block", "user_id": ravi.id})
+	ravi.expect("presence") // asha leaves ravi's view
+
+	ravi.send(map[string]any{"type": "chat", "room_id": 1, "content": "from ravi"})
+	if ev := mira.expect("chat"); ev["content"] != "from ravi" {
+		t.Fatalf("mira got %v", ev)
+	}
+	asha.send(map[string]any{"type": "chat", "room_id": 1, "content": "from asha"})
+	if ev := mira.expect("chat"); ev["content"] != "from asha" {
+		t.Fatalf("mira got %v", ev)
+	}
+	mira.send(map[string]any{"type": "chat", "room_id": 1, "content": "from mira"})
+	// In order, each one's next line is mira's: the blocked line never came.
+	for _, p := range []*peer{asha, ravi} {
+		for {
+			ev := p.expect("chat")
+			if ev["content"] == "from mira" {
+				break
+			}
+			if s := ev["content"]; s == "from ravi" || s == "from asha" {
+				if uint64(ev["sender_id"].(float64)) != p.id {
+					t.Fatalf("%v saw a blocked person's line: %v", p.id, ev)
+				}
+			}
+		}
+	}
+}

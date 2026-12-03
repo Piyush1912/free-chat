@@ -14,6 +14,32 @@ To open a profile as a flame graph (a picture of where CPU time goes):
 go tool pprof -http=localhost:0 docs/perf/profiles/flame-room-final.pb.gz
 ```
 
+## One log per room (2026-12-03, Linux)
+
+Each room is now a topic on the shared sender (`internal/fanout/topic.go`,
+design in `design-room-log.md`): a line is published once, and every
+listener keeps a cursor into the room's log, as a market-data feed works.
+A listener whose whole send is the room's new lines points its send at
+the one shared frame, with no copy. Blocks are a skip list on each line,
+built from the sender's own block set. Subscriptions are a small slice,
+not a map: starting to range over a tiny map cost 100 ns, twice per
+listener per pass.
+
+`BenchmarkRoomFanout` (ten lines to 2,000 listeners, one pass): 350 ns
+per listener before, 64 ns after, and 2,025 allocations to 2.
+
+The 12,000-person trial, step by step (same load tester):
+
+| Step | CPU time | Peak CPU | Peak memory |
+|---|---|---|---|
+| Before 2026-12-03 | 72.4 s | 94% | 701 MB |
+| Compress each batch once | 51.6 s | 52% | 131 MB |
+| One log per room | 47.4 s | 52% | 65 MB |
+| Subscriptions as a slice | 45.9 s | 49% | 64 MB |
+
+Now 75% of the CPU is the `write` system calls and Drift's own code is
+about 9%. Profile: `profiles/cpu-12000-room-log.pb.gz`.
+
 ## Compress each batch once per pass (2026-12-03, Linux)
 
 A profile at 12,000 people showed 35% of the CPU compressing each

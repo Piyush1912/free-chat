@@ -47,18 +47,37 @@ func (fw *frameWriter) appendFrame(dst []byte, op byte, payload []byte, deflate 
 	if deflate && op == opText && compressFrom >= 0 && len(payload) >= compressFrom {
 		payload, rsv1 = fw.deflate(payload), 0x40
 	}
-	dst = append(dst, 0x80|rsv1|op) // FIN: one frame per message
-	switch n := len(payload); {
+	dst = appendHeader(dst, 0x80|rsv1|op, len(payload)) // FIN: one frame per message
+	return append(dst, payload...)
+}
+
+// appendHeader appends a frame header with first byte b for an n-byte
+// payload.
+func appendHeader(dst []byte, b byte, n int) []byte {
+	dst = append(dst, b)
+	switch {
 	case n < 126:
-		dst = append(dst, byte(n))
+		return append(dst, byte(n))
 	case n <= 0xFFFF:
 		dst = append(dst, 126)
-		dst = binary.BigEndian.AppendUint16(dst, uint16(n))
-	default:
-		dst = append(dst, 127)
-		dst = binary.BigEndian.AppendUint64(dst, uint64(n))
+		return binary.BigEndian.AppendUint16(dst, uint16(n))
 	}
-	return append(dst, payload...)
+	dst = append(dst, 127)
+	return binary.BigEndian.AppendUint64(dst, uint64(n))
+}
+
+// appendJoinedText appends one uncompressed text frame of msgs joined with
+// sep, size bytes in all, written straight into dst: no joined copy is
+// made first.
+func appendJoinedText(dst []byte, msgs []item, sep []byte, size int) []byte {
+	dst = appendHeader(dst, 0x80|opText, size)
+	for i, it := range msgs {
+		if i > 0 {
+			dst = append(dst, sep...)
+		}
+		dst = append(dst, it.msg...)
+	}
+	return dst
 }
 
 // deflate compresses p as one message with no context carried over, which

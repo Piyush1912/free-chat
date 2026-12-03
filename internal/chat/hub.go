@@ -195,7 +195,7 @@ func NewHub(d Deps, live []rooms.Room, recent map[uint64][]message.Entry) *Hub {
 		}
 	}
 	for _, r := range live {
-		rm := newRoom(r)
+		rm := h.newRoom(r)
 		entries := recent[r.ID]
 		for i := len(entries) - 1; i >= 0; i-- {
 			rm.push(h.entryEvent(entries[i]), d.HistoryLimit)

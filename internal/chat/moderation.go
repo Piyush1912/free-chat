@@ -54,9 +54,7 @@ func (h *Hub) RemoveMessage(m message.Message) {
 	if !m.IsDirect() {
 		if r, ok := h.rooms[m.RoomID]; ok {
 			r.recent = slices.DeleteFunc(r.recent, func(ev chatEvent) bool { return ev.ID == m.ID })
-			for member := range r.members {
-				member.deliver(frame)
-			}
+			h.broadcastRoomLocked(r, frame, nil)
 		}
 		return
 	}

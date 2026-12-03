@@ -74,10 +74,32 @@ func TestMemoCollisionIsNotAHit(t *testing.T) {
 	lines := roomLines(3)
 	s.startPass()
 	first := []item{{msg: lines[0]}, {msg: lines[1]}}
-	s.appendBatch(first, len(lines[0])+1+len(lines[1]))
+	s.appendBatch(first, len(lines[0])+1+len(lines[1]), true)
 	// Pretend lines[2] alone hashes like the first batch.
 	other := []item{{msg: lines[2]}}
-	if s.sameBatch(s.memo.byHash[batchHash(first)], other) {
+	if s.sameBatch(s.memo.byHash[batchHash(first, true)], other, true) {
 		t.Fatal("a different batch matched")
 	}
+}
+
+// A frame made compressed is never handed to a listener that did not
+// agree to compression, or the other way round.
+func TestMemoKeepsDeflatedAndPlainApart(t *testing.T) {
+	s := &Sender{opts: Options{Separator: []byte("\n"), MaxBatch: 64 << 10, CompressFrom: 64}, fw: newFrameWriter()}
+	lines := roomLines(3)
+	items := []item{{msg: lines[0]}, {msg: lines[1]}, {msg: lines[2]}}
+	size := len(lines[0]) + len(lines[1]) + len(lines[2]) + 2
+	s.startPass()
+	a1, b1 := s.batchFrame(items, size, true)
+	a2, b2 := s.batchFrame(items, size, false)
+	if a1 == a2 {
+		t.Fatal("a plain listener got the compressed frame")
+	}
+	if s.arena[a1]&0x40 == 0 || s.arena[a2]&0x40 != 0 {
+		t.Fatalf("compression bits: %x %x", s.arena[a1], s.arena[a2])
+	}
+	if a3, b3 := s.batchFrame(items, size, true); a3 != a1 || b3 != b1 {
+		t.Fatal("the same compressed batch was made twice")
+	}
+	_ = b2
 }

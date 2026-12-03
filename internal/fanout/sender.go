@@ -114,10 +114,11 @@ type Sender struct {
 	ring backend
 	fw   *frameWriter
 
-	mu    sync.Mutex
-	dirty []*Conn
-	conns map[*Conn]struct{}
-	dead  bool
+	mu     sync.Mutex
+	dirty  []*Conn
+	topics []*Topic // published to since the last pass (topic.go)
+	conns  map[*Conn]struct{}
+	dead   bool
 
 	wake, hurry   chan struct{}
 	stop, stopped chan struct{}
@@ -133,6 +134,17 @@ type Sender struct {
 	jobs    []job
 	results []result
 	memo    batchMemo // batch frames made this pass (memo.go)
+	passNo  uint64    // counts passes, to list a connection once per pass
+	inPass  []*Conn   // the connections this pass encodes
+	segBuf  []item    // a subscriber's filtered log segment (topic.go)
+	joinBuf []byte    // a batch joined for deflate (joined)
+	reads   []topicRead
+}
+
+// topicRead is one subscription a connection reads in a pass.
+type topicRead struct {
+	t      *Topic
+	cursor uint64
 }
 
 // Conn is one attached WebSocket connection.
@@ -147,6 +159,12 @@ type Conn struct {
 	pingDue bool
 	pong    []byte
 
+	// subs are c's topics and how far it has read each; guarded by mu.
+	// A slice, not a map: a person reads one or two rooms, and starting to
+	// range over even a tiny map cost 100 ns, twice per listener per pass
+	// (10% of the CPU at 12,000 people).
+	subs []topicRead
+
 	// Owned by the sender goroutine.
 	fd      int
 	deflate bool
@@ -154,6 +172,7 @@ type Conn struct {
 	spare   []item
 	gone    bool
 	closeBy time.Time
+	passNo  uint64 // the last pass that listed c
 }
 
 type job struct {
@@ -394,7 +413,7 @@ func (s *Sender) drain() {
 	deadline := time.Now().Add(s.opts.CloseWait)
 	for time.Now().Before(deadline) {
 		s.mu.Lock()
-		idle := len(s.dirty) == 0
+		idle := len(s.dirty) == 0 && len(s.topics) == 0
 		s.mu.Unlock()
 		if idle {
 			break
@@ -426,10 +445,10 @@ func (s *Sender) duePings() {
 // them, ringEntries at a time.
 func (s *Sender) pass() {
 	s.mu.Lock()
-	dirty, dead := s.dirty, s.dead
-	s.dirty = nil
+	dirty, topics, dead := s.dirty, s.topics, s.dead
+	s.dirty, s.topics = nil, nil
 	s.mu.Unlock()
-	if dead || len(dirty) == 0 {
+	if dead || len(dirty) == 0 && len(topics) == 0 {
 		return
 	}
 	start := time.Now().UnixNano()
@@ -439,13 +458,7 @@ func (s *Sender) pass() {
 		s.passStart.Store(0)
 	}()
 	s.passes.Add(1)
-	s.arena, s.jobs = s.arena[:0], s.jobs[:0]
-	s.startPass()
-	for _, c := range dirty {
-		if j, ok := s.encode(c); ok {
-			s.jobs = append(s.jobs, j)
-		}
-	}
+	s.encodePass(dirty, topics)
 	for i := 0; i < len(s.jobs); {
 		n := min(len(s.jobs)-i, ringEntries)
 		if !s.submit(s.jobs[i : i+n]) {
@@ -453,9 +466,40 @@ func (s *Sender) pass() {
 		}
 		i += n
 	}
+	for _, t := range topics {
+		t.trim()
+	}
 	if cap(s.arena) > 64<<20 {
 		s.arena = nil // one huge pass should not pin its memory for good
 	}
+}
+
+// encodePass makes this pass's jobs: every connection with something
+// queued, and every subscriber of a topic published to, once each.
+func (s *Sender) encodePass(dirty []*Conn, topics []*Topic) {
+	s.arena, s.jobs = s.arena[:0], s.jobs[:0]
+	s.startPass()
+	s.passNo++
+	s.inPass = s.inPass[:0]
+	add := func(c *Conn) {
+		if c.passNo != s.passNo {
+			c.passNo = s.passNo
+			s.inPass = append(s.inPass, c)
+		}
+	}
+	for _, c := range dirty {
+		add(c)
+	}
+	for _, t := range topics {
+		t.snapshot(add)
+		t.passNo = s.passNo
+	}
+	for _, c := range s.inPass {
+		if j, ok := s.encode(c); ok {
+			s.jobs = append(s.jobs, j)
+		}
+	}
+	clear(s.inPass) // do not keep closed connections alive
 }
 
 // encode prepares c's send. A connection still holding bytes the kernel
@@ -471,32 +515,51 @@ func (s *Sender) encode(c *Conn) (job, bool) {
 	if closing && c.closeBy.IsZero() {
 		c.closeBy = time.Now().Add(s.opts.CloseWait)
 	}
+	s.reads = s.reads[:0]
+	for _, r := range c.subs {
+		if r.t.passNo == s.passNo {
+			s.reads = append(s.reads, r)
+		}
+	}
 	if len(c.pending) > 0 {
 		c.queued = false
 		c.mu.Unlock()
+		for _, r := range s.reads {
+			r.t.passMin = min(r.t.passMin, r.cursor) // its log waits too
+		}
 		return job{c: c, own: true}, true
 	}
 	items, ping, pong := c.out, c.pingDue, c.pong
 	c.out, c.pingDue, c.pong, c.queued = c.spare[:0], false, nil, false
 	c.mu.Unlock()
 
-	start := len(s.arena)
-	for i := 0; i < len(items); {
-		if p := items[i].prep; p != nil {
-			s.arena = append(s.arena, p.frame(s.fw, c.deflate, s.opts.CompressFrom)...)
-			i++
-			continue
-		}
-		n, size := s.span(items[i:])
-		if c.deflate && s.opts.CompressFrom >= 0 && size >= s.opts.CompressFrom {
-			s.appendBatch(items[i:i+n], size)
-		} else {
-			s.arena = s.fw.appendFrame(s.arena, opText, s.joined(items[i:i+n], size), c.deflate, s.opts.CompressFrom)
-		}
-		i += n
+	if j, ok := s.sharedJob(c, items, ping, pong, closing); ok {
+		return j, true
 	}
+	start := len(s.arena)
+	s.appendItems(c, items)
 	clear(items)
 	c.spare = items
+	// The connection's own queue first, then its room logs: history queued
+	// on joining always comes before the lines after it.
+	for i, r := range s.reads {
+		end := r.t.snapBase + uint64(len(r.t.snap))
+		if end-r.cursor > uint64(s.opts.MaxQueue) {
+			s.arena = s.arena[:start]
+			s.drop(c, ErrTooSlow)
+			return job{}, false
+		}
+		seg := r.t.segment(c, r.cursor, s.segBuf)
+		s.appendItems(c, seg)
+		s.reads[i].cursor = end
+	}
+	if len(s.reads) > 0 {
+		c.mu.Lock()
+		for _, r := range s.reads {
+			c.setCursorLocked(r.t, r.cursor)
+		}
+		c.mu.Unlock()
+	}
 	if pong != nil {
 		s.arena = s.fw.appendFrame(s.arena, opPong, pong, false, -1)
 	}
@@ -506,7 +569,30 @@ func (s *Sender) encode(c *Conn) (job, bool) {
 	if closing {
 		s.arena = s.fw.appendFrame(s.arena, opClose, nil, false, -1)
 	}
+	if len(s.arena) == start {
+		return job{}, false // a subscriber with nothing new to read
+	}
 	return job{c: c, start: start, end: len(s.arena), closing: closing}, true
+}
+
+// deflates reports whether a size-byte batch to c is compressed.
+func (s *Sender) deflates(c *Conn, size int) bool {
+	return c.deflate && s.opts.CompressFrom >= 0 && size >= s.opts.CompressFrom
+}
+
+// appendItems appends the frames for items to the arena: Prepared ones
+// as encoded, plain ones joined into batches.
+func (s *Sender) appendItems(c *Conn, items []item) {
+	for i := 0; i < len(items); {
+		if p := items[i].prep; p != nil {
+			s.arena = append(s.arena, p.frame(s.fw, c.deflate, s.opts.CompressFrom)...)
+			i++
+			continue
+		}
+		n, size := s.span(items[i:])
+		s.appendBatch(items[i:i+n], size, s.deflates(c, size))
+		i += n
+	}
 }
 
 // span is how many plain messages from the front of items go out as one
@@ -525,19 +611,21 @@ func (s *Sender) span(items []item) (n, size int) {
 	return n, size
 }
 
-// joined is items joined with the separator, size bytes (from span). One
-// message goes as it is, uncopied.
+// joined is items joined with the separator, size bytes (from span), in
+// a buffer reused across calls: deflate copies it out at once. One message
+// goes as it is, uncopied.
 func (s *Sender) joined(items []item, size int) []byte {
 	if len(items) == 1 {
 		return items[0].msg
 	}
-	msg := make([]byte, 0, size)
+	msg := s.joinBuf[:0]
 	for i, it := range items {
 		if i > 0 {
 			msg = append(msg, s.opts.Separator...)
 		}
 		msg = append(msg, it.msg...)
 	}
+	s.joinBuf = msg
 	return msg
 }
 
@@ -619,7 +707,11 @@ func (s *Sender) settle(j job, res int32) {
 	c.mu.Lock()
 	closing := c.closed
 	more := len(c.out) > 0 || c.pingDue || c.pong != nil // waited behind a backlog
+	lagging := s.lagging(c)
 	c.mu.Unlock()
+	for _, t := range lagging {
+		t.requeue() // its log waited behind the backlog too
+	}
 	switch {
 	case len(c.pending) > s.opts.MaxPending:
 		s.drop(c, ErrTooSlow)
@@ -647,6 +739,15 @@ func (s *Sender) drop(c *Conn, why error) {
 // while a send is queued could hand the descriptor to a new connection.
 func (s *Sender) finish(c *Conn) {
 	c.Close()
+	c.mu.Lock()
+	topics := make([]*Topic, 0, len(c.subs))
+	for _, r := range c.subs {
+		topics = append(topics, r.t)
+	}
+	c.mu.Unlock()
+	for _, t := range topics {
+		t.Unsubscribe(c)
+	}
 	c.gone, c.pending = true, nil
 	_ = c.ws.Close()
 	s.mu.Lock()
@@ -675,4 +776,56 @@ func (s *Sender) retire(why error) {
 		s.finish(c)
 	}
 	_ = s.ring.Close()
+}
+
+// lagging lists c's topics with entries c has not read. The caller holds
+// c.mu; requeue them after letting it go (lock order).
+func (s *Sender) lagging(c *Conn) []*Topic {
+	var out []*Topic
+	for _, r := range c.subs {
+		if r.t.head.Load() > r.cursor {
+			out = append(out, r.t)
+		}
+	}
+	return out
+}
+
+// sharedJob points c's send straight at a batch frame already in the
+// arena, with no copy, when all c gets this pass is one stretch of one
+// topic that fits in one batch: the usual case for a room listener. The
+// kernel only reads the arena, so many sends may share a frame.
+func (s *Sender) sharedJob(c *Conn, items []item, ping bool, pong []byte, closing bool) (job, bool) {
+	if len(items) > 0 || ping || pong != nil || closing || len(s.reads) != 1 {
+		return job{}, false
+	}
+	r := s.reads[0]
+	end := r.t.snapBase + uint64(len(r.t.snap))
+	if end == r.cursor || end-r.cursor > uint64(s.opts.MaxQueue) {
+		return job{}, false
+	}
+	seg := r.t.segment(c, r.cursor, s.segBuf)
+	if len(seg) == 0 {
+		return job{}, false
+	}
+	n, size := s.span(seg)
+	if n != len(seg) || seg[0].prep != nil {
+		return job{}, false
+	}
+	start, stop := s.batchFrame(seg, size, s.deflates(c, size))
+	c.spare = items
+	c.mu.Lock()
+	c.setCursorLocked(r.t, end)
+	c.mu.Unlock()
+	return job{c: c, start: start, end: stop}, true
+}
+
+// setCursorLocked moves c's place in t, if c still reads t. The caller
+// holds c.mu.
+func (c *Conn) setCursorLocked(t *Topic, cursor uint64) {
+	for i := range c.subs {
+		if c.subs[i].t == t {
+			c.subs[i].cursor = cursor
+			return
+		}
+	}
 }
