@@ -132,6 +132,7 @@ type Sender struct {
 	arena   []byte
 	jobs    []job
 	results []result
+	memo    batchMemo // batch frames made this pass (memo.go)
 }
 
 // Conn is one attached WebSocket connection.
@@ -439,6 +440,7 @@ func (s *Sender) pass() {
 	}()
 	s.passes.Add(1)
 	s.arena, s.jobs = s.arena[:0], s.jobs[:0]
+	s.startPass()
 	for _, c := range dirty {
 		if j, ok := s.encode(c); ok {
 			s.jobs = append(s.jobs, j)
@@ -485,8 +487,12 @@ func (s *Sender) encode(c *Conn) (job, bool) {
 			i++
 			continue
 		}
-		msg, n := s.join(items[i:])
-		s.arena = s.fw.appendFrame(s.arena, opText, msg, c.deflate, s.opts.CompressFrom)
+		n, size := s.span(items[i:])
+		if c.deflate && s.opts.CompressFrom >= 0 && size >= s.opts.CompressFrom {
+			s.appendBatch(items[i:i+n], size)
+		} else {
+			s.arena = s.fw.appendFrame(s.arena, opText, s.joined(items[i:i+n], size), c.deflate, s.opts.CompressFrom)
+		}
 		i += n
 	}
 	clear(items)
@@ -503,32 +509,36 @@ func (s *Sender) encode(c *Conn) (job, bool) {
 	return job{c: c, start: start, end: len(s.arena), closing: closing}, true
 }
 
-// join joins plain messages from the front of items with the separator,
-// up to MaxBatch bytes (at least one), stopping at a Prepared one, and says
-// how many it took. Without a separator, or for one message, the message
-// goes as it is, uncopied.
-func (s *Sender) join(items []item) ([]byte, int) {
+// span is how many plain messages from the front of items go out as one
+// message, and its size once joined with the separator: up to MaxBatch
+// bytes (at least one), stopping at a Prepared one.
+func (s *Sender) span(items []item) (n, size int) {
 	sep, limit := s.opts.Separator, s.opts.MaxBatch
-	first := items[0].msg
-	if sep == nil || len(items) == 1 || len(first) >= limit {
-		return first, 1
+	size, n = len(items[0].msg), 1
+	if sep == nil || size >= limit {
+		return n, size
 	}
-	size, n := len(first), 1
 	for n < len(items) && items[n].prep == nil && size+len(sep)+len(items[n].msg) <= limit {
 		size += len(sep) + len(items[n].msg)
 		n++
 	}
-	if n == 1 {
-		return first, 1
+	return n, size
+}
+
+// joined is items joined with the separator, size bytes (from span). One
+// message goes as it is, uncopied.
+func (s *Sender) joined(items []item, size int) []byte {
+	if len(items) == 1 {
+		return items[0].msg
 	}
 	msg := make([]byte, 0, size)
-	for i, it := range items[:n] {
+	for i, it := range items {
 		if i > 0 {
-			msg = append(msg, sep...)
+			msg = append(msg, s.opts.Separator...)
 		}
 		msg = append(msg, it.msg...)
 	}
-	return msg, n
+	return msg
 }
 
 func (s *Sender) buf(j job) []byte {

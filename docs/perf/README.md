@@ -14,6 +14,37 @@ To open a profile as a flame graph (a picture of where CPU time goes):
 go tool pprof -http=localhost:0 docs/perf/profiles/flame-room-final.pb.gz
 ```
 
+## Compress each batch once per pass (2026-12-03, Linux)
+
+A profile at 12,000 people showed 35% of the CPU compressing each
+listener's batch, though most listeners in a pass get the same batch (the
+same shared room lines and presence changes). Messages compress with no
+carried-over context, so the same bytes give the same frame. The sender
+now compresses a batch once per pass and copies the frame to everyone
+else holding it (`internal/fanout/memo.go`). A hit is checked against the
+full list of messages, never a hash alone.
+
+`BenchmarkEncodeSharedBatch` (2,000 listeners, the same 3 KB): 8.3 µs to
+0.2 µs per listener, and 7 MB to 7 KB allocated per pass.
+
+The 12,000-person trial, before and after (same load tester):
+
+| | Before | After |
+|---|---|---|
+| Result | fail (1.47% lost) | pass (0.49% lost) |
+| CPU, average | 45% | 32% |
+| CPU, peak | 94% | 52% |
+| Memory, peak | 701 MB | 131 MB |
+| Line trip p50 / p99 | 135 / 932 ms | 99 / 274 ms |
+
+Now 60% of the CPU is the `write` system calls themselves (one per socket
+per window) and 19% is queueing each room line onto every listener. The
+profile is `profiles/cpu-12000-memo.pb.gz`.
+
+The load tester's lines changed for this: they differed only in a number,
+and "x12.de" read as a web address, so the spam rules (rightly) refused
+them. Lines now differ in a word, after a space.
+
 ## One shared sender (2026-12-02, Linux)
 
 These trials ran on Linux (an Ubuntu VM on the same laptop, kernel 7.2),
