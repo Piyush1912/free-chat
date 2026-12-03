@@ -63,7 +63,7 @@ type Client struct {
 	compact json.RawMessage
 	rooms   map[uint64]struct{}
 	blocked map[uint64]struct{}
-	repeats repeatRun
+	spam    spamRecord
 }
 
 func newClient(u user.User, blocked map[uint64]struct{}, conn *websocket.Conn, stats *hubStats) *Client {

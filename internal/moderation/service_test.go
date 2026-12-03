@@ -348,13 +348,13 @@ func TestWordsReloadLive(t *testing.T) {
 	if err := f.svc.AddWord(ctx, mod, "Telegram.me", filter.Block); err != nil {
 		t.Fatal(err)
 	}
-	if !f.words.Load().Apply("join telegram.me/x").Blocked {
+	if !f.words.Load().Apply("join telegram me now").Blocked {
 		t.Fatal("new rule must apply to the live filter immediately")
 	}
 	if err := f.svc.RemoveWord(ctx, mod, 1); err != nil {
 		t.Fatal(err)
 	}
-	if f.words.Load().Apply("join telegram.me/x").Blocked {
+	if f.words.Load().Apply("join telegram me now").Blocked {
 		t.Fatal("removed rule must stop applying")
 	}
 }

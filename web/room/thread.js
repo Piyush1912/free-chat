@@ -21,6 +21,7 @@ import { declineKnock } from './knocks.js';
 import { openChat } from './layout.js';
 import { composeLetter } from './letters.js';
 import { blockPerson, openPerson } from './people.js';
+import { guarded } from './sendguard.js';
 
 // markerText is what a marker says, in the thread and in the chat list.
 export function markerText(m, peer) {
@@ -164,7 +165,7 @@ function dmComposer(peerId, c) {
     class: 'input', id: 'dm-input', maxlength: 1000, autocomplete: 'off', disabled: !canSend,
     placeholder: { none: t('knockPh'), incoming: t('replyPh'), outgoing: t('knockSent') }[phase] ?? t('msgPh'), 'aria-label': t('msgPh'),
   });
-  return h('form', { class: 'composer', onsubmit: submitText(input, (content) => send({ type: 'dm', to: peerId, content })) },
+  return h('form', { class: 'composer', onsubmit: submitText(input, guarded(`dm${peerId}`, (content) => send({ type: 'dm', to: peerId, content }))) },
     // A knock must be words; photos and GIFs wait until both get closer.
     phase === 'open' && c.ladder === 'close' ? mediaButtons('dm', (m, opts = {}) => send({ type: 'dm', to: peerId, media_id: m.id, view_once: !!opts.once }), t('sendTo', { name: c.peer.name })) : null,
     canSend ? h('button', {

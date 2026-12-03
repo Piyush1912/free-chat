@@ -26,6 +26,7 @@ export const state = {
   side: 'people',    // desktop right pane: people | chats
   ws: null,
   retry: 0,
+  pace: null,        // { lines, seconds }: the server's burst limit, from hello
   mentions: 0,       // mentions of me not yet seen in the room
   unseenFeed: 0,     // room lines that arrived while scrolled up
   gifSearchOff: false, // the server has no GIF library configured

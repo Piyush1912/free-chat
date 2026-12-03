@@ -472,13 +472,17 @@ Every message, card and letter goes through the word filter:
 | Built-in slurs | Refuse the message |
 | Built-in insults (bitch, slut, ...) | Replaced with a silly word ("biscuit", "sweet pea"), with the same upper or lower case. No confirmation is asked |
 | Other apps' names (Instagram, Snapchat, Discord, Telegram, WhatsApp, ...) | Replaced with `[hidden]`. This includes look-alike spellings (`sn@p`, `1nsta`, `s n a p`). Allowed only in a private chat where both people chose to get closer |
+| Phone numbers (9 digits or more, also spaced out, with `+` or brackets, or written as words), UPI IDs (`name@okaxis`) and email addresses | Replaced with `[hidden]`, the same as app names |
+| Links to other websites (`https://`, `www.`, `pics.com`, `t.me/x`, `pics dot com`) | Refuse the message everywhere, also in close chats, with the warning "links to other websites are not allowed on Drift". The third link within 10 minutes mutes the sender for 10 minutes (`muted` notice). A card with a link is refused too |
 
 If a moderator adds a rule for a word, it replaces the built-in rule.
 
 ### Repeat spam
-Sending the same line (ignoring case and punctuation) to the same room or
-person more than 3 times, each within 2 minutes of the last, counts as
-spam. The server does not send it. The sender gets a `muted` notice and is
+Sending the same line (ignoring case, punctuation and numbers) to the same
+room or person more than 3 times within 2 minutes counts as spam. A line
+of 16 letters or more counts as a copy of any of the sender's lines in
+those 2 minutes, so rotating a few pitches does not get past. A shorter
+line ("lol") counts only when it is said again in a row. The server does not send it. The sender gets a `muted` notice and is
 muted for 10 minutes. The server saves the mute, so reconnecting does not
 remove it. The count of repeats also survives a reconnect within
 `REJOIN_GRACE`.

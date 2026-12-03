@@ -26,7 +26,7 @@ func TestApply(t *testing.T) {
 		{"oh, HECK!", "oh, H***!", false, []string{ViolationProhibited}},
 		{"darned", "darned", false, nil}, // whole words only
 		{"total scam", "total scam", true, []string{ViolationBlocked}},
-		{"telegram.me", "telegram.me", true, []string{ViolationBlocked}},
+		{"telegram.me", "telegram.me", true, []string{ViolationLink}}, // a link, caught before the word rule
 		{"Telegram Me", "Telegram Me", true, []string{ViolationBlocked}},
 		// Devanagari: the matras (vowel signs) must stay part of the word.
 		{"तू कमीना है", "तू क**** है", false, []string{ViolationProhibited}},

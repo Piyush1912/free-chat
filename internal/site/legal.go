@@ -44,7 +44,7 @@ func terms() Page {
 				"If someone shares your photo without consent, report it. We remove it and act against the account.",
 			}},
 			{H2: "5. Moderation", Body: []string{
-				"Drift uses automatic tools and human moderators to keep the room safe. Automatic tools may turn insults into silly words, refuse messages with slurs or blocked words, hide the names of other apps until two people choose to get closer, and mute anyone who repeats the same message over and over.",
+				"Drift uses automatic tools and human moderators to keep the room safe. Automatic tools may turn insults into silly words, refuse messages with slurs or blocked words, hide the names of other apps, phone numbers, UPI IDs and email addresses until two people choose to get closer, refuse links to other websites, and mute anyone who repeats the same message over and over or keeps sending links.",
 				"Moderators may hide or remove content, mute, kick or ban anyone who breaks these terms, at any time and without notice. You can report any message, image or person; reports are read by people.",
 			}},
 			{H2: "6. Your content", Body: []string{

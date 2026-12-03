@@ -70,6 +70,11 @@ type Config struct {
 	MessageMaxLength    int
 	MessageRateLimit    int
 	MessageRateWindow   time.Duration
+	// MessageBurstLimit caps lines per MessageBurstWindow on top of the
+	// rate limit, so 30 a minute cannot all land in the same few seconds
+	// and flood the room (cmd/spambot did).
+	MessageBurstLimit  int
+	MessageBurstWindow time.Duration
 
 	// KnockRateLimit caps how many new private chats one person may start
 	// per KnockRateWindow.
@@ -174,6 +179,8 @@ func Load() (Config, error) {
 		MessageMaxLength:    get(e, "MESSAGE_MAX_LENGTH", 1000, strconv.Atoi),
 		MessageRateLimit:    get(e, "MESSAGE_RATE_LIMIT", 30, strconv.Atoi),
 		MessageRateWindow:   get(e, "MESSAGE_RATE_WINDOW", 60*time.Second, seconds),
+		MessageBurstLimit:   get(e, "MESSAGE_BURST_LIMIT", 5, strconv.Atoi),
+		MessageBurstWindow:  get(e, "MESSAGE_BURST_WINDOW", 5*time.Second, seconds),
 
 		KnockRateLimit:  get(e, "KNOCK_RATE_LIMIT", 6, strconv.Atoi),
 		KnockRateWindow: get(e, "KNOCK_RATE_WINDOW", 10*time.Minute, seconds),
@@ -210,6 +217,7 @@ func Load() (Config, error) {
 	e.check(cfg.MessageMaxLength >= 1 && cfg.MessageMaxLength <= 1000, "MESSAGE_MAX_LENGTH must be 1-1000 (messages.body is VARCHAR(1000))")
 	e.check(cfg.MessageHistoryLimit >= 0 && cfg.MessageHistoryLimit <= 50, "MESSAGE_HISTORY_LIMIT must be 0-50")
 	e.check(cfg.MessageRateLimit > 0 && cfg.MessageRateWindow > 0, "MESSAGE_RATE_LIMIT and MESSAGE_RATE_WINDOW must be positive")
+	e.check(cfg.MessageBurstLimit > 0 && cfg.MessageBurstWindow > 0, "MESSAGE_BURST_LIMIT and MESSAGE_BURST_WINDOW must be positive")
 	e.check(cfg.KnockRateLimit > 0 && cfg.KnockRateWindow > 0, "KNOCK_RATE_LIMIT and KNOCK_RATE_WINDOW must be positive")
 	e.check(cfg.LetterDelay >= time.Minute && cfg.LetterDelay < cfg.Retention, "LETTER_DELAY must be at least 60 seconds and shorter than DATA_RETENTION")
 	e.check(cfg.GCPercent >= 50 && cfg.GCPercent <= 1000, "GC_PERCENT must be 50-1000")

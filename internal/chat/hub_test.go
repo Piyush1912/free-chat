@@ -5,10 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -733,16 +735,75 @@ func TestRepeatSpamMutes(t *testing.T) {
 
 func TestRepeatRun(t *testing.T) {
 	t0 := time.Unix(1_800_000_000, 0)
-	r := repeatRun{}.next("a", t0).next("a", t0.Add(time.Minute))
-	if r.count != 2 {
-		t.Fatalf("count = %d, want 2", r.count)
+	at := func(d time.Duration) time.Time { return t0.Add(d) }
+	room := destination{room: 1}
+	line := func(s string) (uint64, bool) { return lineHash(room, s), len(s) >= pitchLen }
+	next := func(r repeatRun, s string, when time.Time) (repeatRun, int) {
+		h, long := line(s)
+		return r.next(h, long, when)
 	}
-	if r.next("b", t0.Add(time.Minute)).count != 1 {
-		t.Error("a different line starts a new run")
+	pitch := "hot singles near you message me now"
+	r, _ := next(repeatRun{}, "lol", at(0))
+	if _, n := next(r, "lol", at(time.Minute)); n != 2 {
+		t.Fatalf("a short line again in a row: copies = %d, want 2", n)
 	}
-	if r.next("a", t0.Add(time.Minute+repeatWindow)).count != 1 {
-		t.Error("a line long after the last starts a new run")
+	r, _ = next(r, "ok", at(time.Second))
+	if _, n := next(r, "lol", at(2*time.Second)); n != 1 {
+		t.Error("a short line with another between starts a new run")
 	}
+	r, _ = next(repeatRun{}, pitch, at(0))
+	r, _ = next(r, "lonely tonight message me now", at(time.Second))
+	r, _ = next(r, "free pics for you message me now", at(2*time.Second))
+	if _, n := next(r, pitch, at(3*time.Second)); n != 2 {
+		t.Errorf("a long line is a copy of any recent one: copies = %d, want 2", n)
+	}
+	if _, n := next(r, pitch, at(repeatWindow+time.Second)); n != 1 {
+		t.Error("a line long after the last copy starts a new run")
+	}
+	if lineHash(destination{room: 1}, pitch) == lineHash(destination{user: 1}, pitch) {
+		t.Error("the same words to a room and to a person must be different lines")
+	}
+}
+
+func TestLineShapeIgnoresNumbers(t *testing.T) {
+	if a, b := lineShape("Lonely tonight? message me now 12"), lineShape("lonely TONIGHT, message me now 7!"); a != b {
+		t.Fatalf("%q != %q", a, b)
+	}
+}
+
+// A spammer rotating a few pitches with a changing number is muted, as a
+// plain repeater is (cmd/spambot's "reworded lines").
+func TestReworderPitchesMute(t *testing.T) {
+	h := newHarness(t)
+	ravi := h.join("ravi")
+	joinRoom(ravi)
+	pitches := []string{"Hot singles near you, message me now", "Lonely tonight? message me now", "Free pics for you, message me now", "Bored? Lets talk, message me now", "Want some fun? message me now"}
+	for i := range len(pitches) * repeatLimit {
+		ravi.send(map[string]any{"type": "chat", "room_id": 1, "content": fmt.Sprintf("%s %d", pitches[i%len(pitches)], i)})
+		ravi.expect("chat")
+	}
+	ravi.send(map[string]any{"type": "chat", "room_id": 1, "content": pitches[0] + " 99"})
+	if n := ravi.expect("notice"); n["code"] != "muted" {
+		t.Fatalf("notice = %v", n)
+	}
+}
+
+// A link is refused with a warning; the third mutes the sender.
+func TestLinksWarnThenMute(t *testing.T) {
+	h := newHarness(t)
+	ravi := h.join("ravi")
+	joinRoom(ravi)
+	for i := range linkStrikes - 1 {
+		ravi.send(map[string]any{"type": "chat", "room_id": 1, "content": fmt.Sprintf("see pics%d.com", i)})
+		if e := ravi.expect("error"); e["error"] != errLink.Msg {
+			t.Fatalf("link %d: %v", i, e)
+		}
+	}
+	ravi.send(map[string]any{"type": "chat", "room_id": 1, "content": "join t.me/pics"})
+	if n := ravi.expect("notice"); n["code"] != "muted" {
+		t.Fatalf("notice = %v", n)
+	}
+	ravi.expectError("FORBIDDEN")
 }
 
 // Other apps' names are hidden in the room and in private chats, until
@@ -812,5 +873,40 @@ func TestCounts(t *testing.T) {
 	runtime.KeepAlive(ravi)
 	if c.Online != 2 || c.Connects != 2 || c.Lines != 1 || c.SlowDrops != 0 || c.StoreDrops != 0 {
 		t.Fatalf("counts = %+v", c)
+	}
+}
+
+// A burst past BurstLimiter is refused even under the per-minute limit,
+// and hello tells the client the pace so it can hold lines back itself.
+func TestBurstLimit(t *testing.T) {
+	h := newHarness(t)
+	h.hub.BurstLimiter = ratelimit.New(ratelimit.Config{Rate: 2, Window: time.Minute})
+	ravi := h.join("ravi")
+	joinRoom(ravi)
+	for _, line := range []string{"first line", "second line"} {
+		ravi.send(map[string]any{"type": "chat", "room_id": 1, "content": line})
+		ravi.expect("chat")
+	}
+	ravi.send(map[string]any{"type": "chat", "room_id": 1, "content": "third line"})
+	ravi.expectError("RATE_LIMITED")
+	if pace := h.hub.paceView(); pace == nil || pace.Lines != 2 || pace.Seconds != 60 {
+		t.Fatalf("pace = %+v", pace)
+	}
+}
+
+func TestSpamMutesGrowLonger(t *testing.T) {
+	t0 := time.Unix(1_800_000_000, 0)
+	var s spamStrikes
+	var got []time.Duration
+	for i := range 4 {
+		s = s.next(t0.Add(time.Duration(i) * time.Hour))
+		got = append(got, spamMutes[s.muteIndex()].length)
+	}
+	want := []time.Duration{spamMute, time.Hour, 24 * time.Hour, 24 * time.Hour}
+	if !slices.Equal(got, want) {
+		t.Fatalf("mutes = %v, want %v", got, want)
+	}
+	if s = s.next(t0.Add(3*time.Hour + spamMemory)); s.count != 1 {
+		t.Errorf("a day without spam starts over: count = %d", s.count)
 	}
 }

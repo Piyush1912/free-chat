@@ -3,11 +3,16 @@
 
 import { assert, clearToasts, never, seen, toastSeen, unseen, until } from '../lib/check.mjs';
 import {
-  cardOf, deliverFrame, dialogOpen, dropSocket, helloCount, said, sayInRoom, showSide, signUpGuest, waitLive,
+  cardOf, deliverFrame, dialogOpen, dropSocket, helloCount, said, sayInRoom, sendRaw, showSide, signUpGuest, waitLive,
 } from '../lib/drift.mjs';
 import { test } from '../lib/suite.mjs';
 
 const lineCount = (page) => page.locator('#feed .line').count();
+
+// tag is a two-letter word for i: lines that differ only in a number count
+// as the same line on the server (a reworded pitch), so a run of test
+// lines differs in a word instead.
+const tag = (i) => String.fromCharCode(97 + (i % 26)) + String.fromCharCode(97 + Math.floor(i / 26));
 
 export default [
   test('room: send a line, mention someone, both see it', [
@@ -65,8 +70,16 @@ export default [
   test('room: reading back while lines arrive', ['FEED-2', 'FEED-3', 'FEED-4', 'FEED-5'], async (t) => {
     const a = await t.person({ label: 'Cy' });
     const b = await t.person({ label: 'Di' });
-    for (let i = 1; i <= 16; i++) await sayInRoom(a.page, said(`filler line ${i} from cy`));
-    await seen(b.page, '#feed .line .text', { text: said('filler line 16 from cy') });
+    // Four bots share the filler: one person sending 16 lines at test speed
+    // would trip the burst limit (5 lines in 5 seconds).
+    const bots = [];
+    for (let k = 0; k < 4; k++) bots.push(await t.bot(`fill${k}`));
+    for (const bot of bots) bot.send({ type: 'join', room_id: 1 });
+    for (let i = 1; i <= 16; i++) {
+      bots[i % 4].send({ type: 'chat', room_id: 1, content: said(`filler line ${tag(i)} from cy`) });
+      await seen(b.page, '#feed .line .text', { text: said(`filler line ${tag(i)} from cy`) });
+    }
+    await seen(b.page, '#feed .line .text', { text: said(`filler line ${tag(16)} from cy`) });
     const scrollUp = () => b.page.evaluate(() => {
       const feed = document.querySelector('#feed');
       feed.scrollTop = 0;
@@ -90,11 +103,17 @@ export default [
     await until(atEnd, 'my own line scrolling to the end');
   }),
 
-  test('room: the same line over and over mutes the sender', ['COMPOSER-5', 'SESSION-3'], async (t) => {
+  test('room: the same line over and over mutes the sender', ['COMPOSER-5', 'COMPOSER-13', 'SESSION-3'], async (t) => {
     const a = await t.person({ label: 'Eve' });
     for (let i = 0; i < 3; i++) await sayInRoom(a.page, 'same thing again');
+    t.step('the browser keeps a fourth copy back');
     await a.page.fill('#room-input', 'same thing again');
     await a.page.press('#room-input', 'Enter');
+    await toastSeen(a.page, 'You already sent that');
+    assert((await a.page.inputValue('#room-input')) === 'same thing again', 'the held-back line left the box');
+    await clearToasts(a.page);
+    t.step('a client without that check (a bot) is muted by the server');
+    await sendRaw(a.page, { type: 'chat', room_id: 1, content: 'same thing again' });
     await toastSeen(a.page, 'you are muted for 10 minutes');
     await clearToasts(a.page);
     await a.page.fill('#room-input', 'something new');
@@ -102,10 +121,35 @@ export default [
     await toastSeen(a.page, 'you are muted for now');
   }),
 
+  test('room: links are refused with a warning, the third mutes; numbers are hidden', [
+    'COMPOSER-11', 'COMPOSER-12', 'FEED-9',
+  ], async (t) => {
+    const a = await t.person({ label: 'Lin' });
+    const b = await t.person({ label: 'Max' });
+    await a.page.fill('#room-input', said('call me on 98765 43210 please'));
+    await a.page.press('#room-input', 'Enter');
+    await seen(b.page, '#feed .line', { text: said('call me on [hidden] please') });
+    t.step('the browser keeps a link back, with the words in the box');
+    await a.page.fill('#room-input', 'see hotpics.com');
+    await a.page.press('#room-input', 'Enter');
+    await toastSeen(a.page, 'Links to other websites are not allowed');
+    assert((await a.page.inputValue('#room-input')) === 'see hotpics.com', 'the held-back link left the box');
+    await clearToasts(a.page);
+    t.step('a client without that check: two warnings, then a mute');
+    for (const link of ['see hotpics.com', 'hotpics dot com']) {
+      await sendRaw(a.page, { type: 'chat', room_id: 1, content: link });
+      await toastSeen(a.page, 'Send more and you will be muted');
+      await clearToasts(a.page);
+    }
+    await sendRaw(a.page, { type: 'chat', room_id: 1, content: 'join t.me/hotgroup' });
+    await toastSeen(a.page, 'links to other websites, so you are muted for 10 minutes');
+    await never(async () => (await b.page.locator('#feed .line', { hasText: 'hotpics' }).count()) > 0, 'a link reached the room');
+  }),
+
   test('room: sending too fast is refused', ['COMPOSER-4'], async (t) => {
     const a = await t.person({ label: 'Fay' });
     for (let i = 0; i < 31; i++) {
-      await a.page.fill('#room-input', `quick line number ${i}`);
+      await a.page.fill('#room-input', `quick line ${tag(i)}`);
       await a.page.press('#room-input', 'Enter');
     }
     await toastSeen(a.page, 'slow down, you are sending too fast');

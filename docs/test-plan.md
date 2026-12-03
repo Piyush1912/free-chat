@@ -375,13 +375,16 @@ The room's message box.
 | COMPOSER-1 | empty | submit | empty | nothing is sent |
 | COMPOSER-2 | typed | submit, socket live | empty | the line comes back from the server |
 | COMPOSER-3 | typed | submit, socket down | typed | must keep the text (finding F5) |
-| COMPOSER-4 | sent | RATE_LIMITED | empty | toast "slow down" |
-| COMPOSER-5 | sent | same line a 4th time | empty | `muted` notice; later sends say "you are muted" |
+| COMPOSER-4 | typed | submit a 6th line within 5 s (or RATE_LIMITED) | typed | toast "slow down"; the browser holds the line back at the server's pace (`hello.pace`) |
+| COMPOSER-5 | sent | same line a 4th time reaches the server (a client without the browser's check) | empty | `muted` notice; later sends say "you are muted"; each mute within a day is longer (10 min, 1 h, 24 h) |
 | COMPOSER-6 | sent | RECONSIDER | reconsider | sheet: Edit or Send anyway |
 | COMPOSER-7 | reconsider | Edit | typed | the words go back into the box |
 | COMPOSER-8 | reconsider | Send anyway | empty | sent again with `confirm` |
 | COMPOSER-9 | sent | blocked word | empty | toast |
 | COMPOSER-10 | typed | reconnect (`hello`) | typed | must keep the text (finding F6) |
+| COMPOSER-11 | typed | a link to another website | typed | the browser keeps it back with a toast; if it reaches the server, the server refuses it with a warning; nobody sees it |
+| COMPOSER-12 | sent | a third link within 10 minutes reaches the server | empty | `muted` notice; later sends say "you are muted" |
+| COMPOSER-13 | typed | the same line a 4th time in a row | typed | the browser keeps it back: toast "You already sent that" |
 
 ```mermaid
 stateDiagram-v2
@@ -408,6 +411,7 @@ The room's lines.
 | FEED-6 | any | history | pinned | join or reconnect rebuilds it |
 | FEED-7 | any | removed | same | the line disappears |
 | FEED-8 | any | line @me, room not showing | same | mention toast and `@n` badge |
+| FEED-9 | any | line with a phone number, UPI ID or email | same | shown with `[hidden]` in its place |
 
 ```mermaid
 stateDiagram-v2

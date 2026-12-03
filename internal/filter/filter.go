@@ -29,12 +29,14 @@ const (
 	ViolationTooLong    = "message exceeds maximum length"
 	ViolationProhibited = "contains prohibited content"
 	ViolationBlocked    = "contains blocked content"
+	ViolationLink       = "contains a link to another website"
 )
 
 type Result struct {
 	Content    string
 	Filtered   bool
 	Blocked    bool
+	Link       bool // refused for a web address; the sender is warned (HasLink)
 	Violations []string
 }
 
@@ -105,13 +107,13 @@ func skeletons(words []string) [][]byte {
 }
 
 // Apply filters a message for anyone who might see it: insults turn silly,
-// slurs and blocked words refuse it, masked words are starred, and other
-// apps' names are hidden.
+// slurs, blocked words and links refuse it, masked words are starred, and
+// other apps' names, phone numbers, UPI IDs and emails are hidden.
 func (f Filter) Apply(content string) Result { return f.apply(content, true) }
 
 // ApplyClose filters a private message between two people who both chose
-// to get closer: everything Apply does, except app names are left alone so
-// they can swap them.
+// to get closer: everything Apply does, except app names and contact
+// details are left alone so they can swap them. Links are still refused.
 func (f Filter) ApplyClose(content string) Result { return f.apply(content, false) }
 
 func (f Filter) apply(content string, hideApps bool) Result {
@@ -122,6 +124,9 @@ func (f Filter) apply(content string, hideApps bool) Result {
 		violations = append(violations, ViolationTooLong)
 	}
 
+	if HasLink(content) {
+		return Result{Content: content, Filtered: true, Blocked: true, Link: true, Violations: append(violations, ViolationLink)}
+	}
 	out, masked, swapped, blocked := f.scan(content)
 	switch {
 	case blocked:
@@ -131,7 +136,10 @@ func (f Filter) apply(content string, hideApps bool) Result {
 	}
 	hidden := false
 	if hideApps {
-		out, hidden = hideContacts(out)
+		var apps, personal bool
+		out, apps = hideContacts(out)
+		out, personal = HidePersonal(out)
+		hidden = apps || personal
 	}
 	return Result{Content: out, Filtered: len(violations) > 0 || swapped || hidden, Violations: violations}
 }

@@ -19,7 +19,7 @@ The API itself is in [SPEC.md](../SPEC.md).
 |---|---|---|
 | 1 | Karma (trust score) | Partly built |
 | 2 | Knock first before a private chat | Built |
-| 3 | Hide phone numbers, UPI IDs and outside links | Partly built |
+| 3 | Hide phone numbers, UPI IDs and outside links | Built |
 | 4 | Ban by device | Not built |
 | 5 | VPN blocking | Built |
 | 6 | Nudity detector | On hold; placeholder in code; decided: blur until tap |
@@ -69,18 +69,20 @@ default). See "Knocking" in SPEC.md.
 **Want:** for new accounts, hide phone numbers, UPI IDs and links to
 other apps (Telegram, WhatsApp) so scammers cannot move people off Drift.
 
-**Status: partly built.**
+**Status: built.** It applies to everyone, not only new accounts: the
+same rule as app names is simpler and safer.
 
-- Built: other apps' names (Instagram, Snapchat, Telegram, WhatsApp and
-  more, including tricky spellings) become `[hidden]`. This applies to
-  everyone, not only new accounts. It is allowed only in a private chat
-  where both people chose to get closer.
-- Not built: phone numbers, UPI IDs (like `name@okbank`), email
-  addresses and web links.
-
-**Open:** use the same rule as app names (hidden for everyone until both
-chose to get closer), or only for new accounts as asked? Using the same
-rule is simpler and safer.
+- Other apps' names (Instagram, Snapchat, Telegram, WhatsApp and more,
+  including tricky spellings), phone numbers (9 digits or more, also
+  spaced out or written as words), UPI IDs (like `name@okbank`) and
+  email addresses become `[hidden]`. They are allowed only in a private
+  chat where both people chose to get closer.
+- Links to other websites (`https://...`, `www.`, `pics.com`, `t.me/...`,
+  `pics dot com`) are refused everywhere, also in close chats. The sender
+  gets a warning; the third link within 10 minutes mutes them for 10
+  minutes.
+- `cmd/spambot` attacks a local server like a real spammer and reports
+  what got through. Run it after changing any of these rules.
 
 ### 4. Ban by device
 

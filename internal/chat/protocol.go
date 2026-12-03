@@ -214,12 +214,20 @@ type rateLimitView struct {
 	ResetIn   int64 `json:"reset_in_seconds"`
 }
 
+// paceView is the burst limit, so the client can hold a line back itself
+// instead of sending it to be refused.
+type paceView struct {
+	Lines   int   `json:"lines"`
+	Seconds int64 `json:"seconds"`
+}
+
 type helloEvent struct {
 	Type string    `json:"type"`
 	You  user.Self `json:"you"`
 	// Online is spliced in by helloFrame, from cards already encoded.
 	Rooms     []roomView    `json:"rooms"`
 	RateLimit rateLimitView `json:"rate_limit"`
+	Pace      *paceView     `json:"pace,omitempty"`
 	// Doors are this user's private chats that survive a reconnect.
 	Doors []doorView `json:"doors"`
 }

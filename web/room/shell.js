@@ -18,6 +18,7 @@ import { renderKnockTray } from './knocks.js';
 import { renderMobileTabs, sideTabs } from './layout.js';
 import { fillPeopleTo, peoplePane } from './people.js';
 import { roomHead } from './rooms.js';
+import { guarded } from './sendguard.js';
 
 export function renderRoom() {
   if (!screen.send('room')) return;
@@ -32,7 +33,7 @@ export function renderRoom() {
   });
   const input = h('input', { class: 'input', id: 'room-input', maxlength: 1000, value: draft, placeholder: t('sayRoom'), autocomplete: 'off', 'aria-label': t('sayRoom') });
   const sendMedia = (m, opts = {}) => send({ type: 'chat', room_id: state.roomId, media_id: m.id, view_once: !!opts.once });
-  const composer = h('form', { class: 'composer', onsubmit: submitText(input, (content) => send({ type: 'chat', room_id: state.roomId, content })) },
+  const composer = h('form', { class: 'composer', onsubmit: submitText(input, guarded(`room${state.roomId}`, (content) => send({ type: 'chat', room_id: state.roomId, content }))) },
     mediaButtons('room', sendMedia, t('sendToRoom')),
     h('div', { class: 'input-wrap' }, input, mentionBox(input)),
     h('button', { class: 'icon-btn send', type: 'submit', 'aria-label': t('send') }, icon('send')));

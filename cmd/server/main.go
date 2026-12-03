@@ -262,6 +262,7 @@ func newHub(ctx context.Context, cfg config.Config, roomStore *rooms.SQLiteStore
 	return chat.NewHub(chat.Deps{
 		Writer: writer, IDs: &id.Generator{}, Media: mediaSvc, Users: lastSeen, Mutes: users, Blocks: blocks,
 		Limiter:      ratelimit.New(ratelimit.Config{Rate: cfg.MessageRateLimit, Window: cfg.MessageRateWindow}),
+		BurstLimiter: ratelimit.New(ratelimit.Config{Rate: cfg.MessageBurstLimit, Window: cfg.MessageBurstWindow}),
 		KnockLimiter: ratelimit.New(ratelimit.Config{Rate: cfg.KnockRateLimit, Window: cfg.KnockRateWindow}),
 		Filter:       words,
 		HistoryLimit: cfg.MessageHistoryLimit,

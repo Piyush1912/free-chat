@@ -57,6 +57,7 @@ const HANDLERS = {
   hello(f) {
     if (!conn.send('hello')) return;
     state.me = f.you;
+    state.pace = f.pace || null;
     state.spent = new Set(readJSON(spentKey(f.you.id)) || []);
     rememberProfile(f.you);
     // The people list came just before (the people frame); older servers

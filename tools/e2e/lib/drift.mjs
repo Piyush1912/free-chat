@@ -44,7 +44,8 @@ export const said = (text) => `${text} ${RUN}`;
 // uniqueName is a name nobody else in the shared database has: member
 // names are kept for good. The random part is digits only: hex letters
 // once spelled "fb", which the name filter rightly refuses as an app name.
-export const uniqueName = (prefix) => `${prefix}_${randomInt(1e9).toString().padStart(9, '0')}`;
+// Eight digits, not nine: nine or more read as a phone number, also refused.
+export const uniqueName = (prefix) => `${prefix}_${randomInt(1e8).toString().padStart(8, '0')}`;
 
 const card = (over) => ({ gender: 'female', age: 25, tags: [], about: '', location: '', ...over });
 

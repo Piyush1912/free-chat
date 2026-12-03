@@ -26,6 +26,7 @@ var (
 	errRateLimited  = apperr.New(apperr.RateLimited, "slow down, you are sending too fast")
 	errMuted        = apperr.New(apperr.Forbidden, "you are muted for now")
 	errBlockedWords = apperr.New(apperr.Invalid, "your message contains words that are not allowed")
+	errLink         = apperr.New(apperr.Invalid, "links to other websites are not allowed on Drift. Send more and you will be muted")
 	errUnavailable  = apperr.New(apperr.NotFound, "this person is not available")
 	errSelf         = apperr.New(apperr.Invalid, "you cannot do that to yourself")
 	errWaitReply    = apperr.New(apperr.Forbidden, "wait for them to reply before sending more")
@@ -83,6 +84,10 @@ type Deps struct {
 	// KnockLimiter caps new chats per sender, so one person cannot open on
 	// everyone in the room at once.
 	KnockLimiter *ratelimit.Limiter
+	// BurstLimiter caps messages over a few seconds, on top of Limiter, so
+	// a sender's minute of messages cannot arrive all at once. Nil means
+	// none (most tests send faster than a person).
+	BurstLimiter *ratelimit.Limiter
 	// CommandLimiter caps every command that is not a message (joining,
 	// blocking, asking to get closer, "tomorrow"), so one client cannot
 	// flood a peer with frames or the database with writes. Nil uses
@@ -147,6 +152,9 @@ type Hub struct {
 	// ago and who still have chats, keyed by user id. Every door's two
 	// people are each in clients or in absent.
 	absent map[uint64]*absence
+	// spamMuted counts each person's spam mutes in a row, keyed by user
+	// id, so a reconnect does not reset it and the next mute is longer.
+	spamMuted map[uint64]spamStrikes
 	// closed is set by Close: sockets that end during shutdown start no grace
 	// period, or they would outlive the hub as timers.
 	closed bool
@@ -170,12 +178,13 @@ func NewHub(d Deps, live []rooms.Room, recent map[uint64][]message.Entry) *Hub {
 		d.CommandLimiter = ratelimit.New(defaultCommandRate)
 	}
 	h := &Hub{
-		Deps:     d,
-		clients:  make(map[uint64]*Client),
-		rooms:    make(map[uint64]*room),
-		doors:    make(map[pair]*door),
-		declined: make(map[pair]uint64),
-		absent:   make(map[uint64]*absence),
+		Deps:      d,
+		clients:   make(map[uint64]*Client),
+		rooms:     make(map[uint64]*room),
+		doors:     make(map[pair]*door),
+		declined:  make(map[pair]uint64),
+		absent:    make(map[uint64]*absence),
+		spamMuted: make(map[uint64]spamStrikes),
 	}
 	if h.RejoinGrace <= 0 {
 		h.RejoinGrace = defaultRejoinGrace

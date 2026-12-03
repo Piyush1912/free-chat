@@ -164,6 +164,9 @@ export default [
       await openChatWith(a.page, target.user.id);
       await writeInChat(a.page, `knock number ${i}`);
       await waitPhase(a.page, target.user.id, 'outgoing');
+      // A person's pace: six lines in a few seconds trips the burst limit
+      // (5 in 5 s) before the knock limit this step is about.
+      await new Promise((r) => setTimeout(r, 1000));
     }
     const last = await t.bot('tgtlast');
     await clearToasts(a.page);

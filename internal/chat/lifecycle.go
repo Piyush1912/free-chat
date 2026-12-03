@@ -12,7 +12,7 @@ func (h *Hub) register(c *Client) {
 	h.mu.Lock()
 	if old, ok := h.clients[c.id()]; ok {
 		h.detachLocked(old) // a reconnect replaces the old socket; doors survive
-		c.repeats = old.repeats
+		c.spam = old.spam
 	}
 	h.welcomeBackLocked(c)
 	h.clients[c.id()] = c
@@ -38,6 +38,7 @@ func (h *Hub) register(c *Client) {
 			Remaining: h.Limiter.Remaining(c.id()),
 			ResetIn:   int64(math.Ceil(h.Limiter.ResetIn(c.id()).Seconds())),
 		},
+		Pace:  h.paceView(),
 		Doors: doors,
 	}))
 	h.mu.Unlock()
@@ -94,7 +95,7 @@ func (h *Hub) holdChatsLocked(c *Client) {
 		return
 	}
 	uid := c.id()
-	repeating := c.repeats.count > 0 && time.Since(c.repeats.last) < repeatWindow
+	repeating := c.spam.lines.isRecent(time.Now())
 	if !repeating && !h.hasChatsLocked(uid) {
 		return
 	}
@@ -129,7 +130,7 @@ func (h *Hub) welcomeBackLocked(c *Client) {
 	}
 	a.timer.Stop()
 	delete(h.absent, c.id())
-	c.repeats = a.last.repeats
+	c.spam = a.last.spam
 }
 
 // endAbsence runs when a's grace period is over: the person did not come
@@ -206,4 +207,13 @@ func (h *Hub) leaveLocked(c *Client, rid uint64) {
 	if r, ok := h.rooms[rid]; ok {
 		delete(r.members, c)
 	}
+}
+
+// paceView is the burst limit for hello, or nil when there is none.
+func (h *Hub) paceView() *paceView {
+	if h.BurstLimiter == nil {
+		return nil
+	}
+	cfg := h.BurstLimiter.Config()
+	return &paceView{Lines: cfg.Rate, Seconds: int64(cfg.Window / time.Second)}
 }
