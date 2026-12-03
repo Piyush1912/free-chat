@@ -16,15 +16,16 @@ type batchInserter interface {
 	InsertBatch(ctx context.Context, msgs []Message) error
 }
 
-// Writer persists messages off the hot path. Chat delivery never waits on
-// MySQL: messages are queued and written in batches of up to 100 every
-// 20ms, one round trip and one commit per batch. The trade-off is that a
-// crash can lose the last batch window of the log.
+// Writer persists messages off the hot path, as group commits. Chat
+// delivery never waits on SQLite: messages are queued and written in
+// batches of up to 100 every 20ms, one multi-row INSERT and one commit per
+// batch, so a busy room costs one WAL append and one fsync-free commit
+// (synchronous=NORMAL) per 20ms rather than one per line. The trade-off
+// is that a crash can lose the last batch window of the log.
 //
-// Measured on a laptop against a fully durable local MySQL
-// (innodb_flush_log_at_trx_commit=1, sync_binlog=1): 54,000 messages a
-// second, 1.8 ms a batch. The per-person rate limit caps 1,000 people at
-// 500 a second, so a longer window or weaker durability would buy nothing.
+// Measured on a laptop (BenchmarkInsertBatch): 0.46 ms a batch, 218,000
+// messages a second. 16,000 people at the rate limit (30 a minute) send at
+// most 8,000 a second, so writes cost about 4% of one core at capacity.
 type Writer struct {
 	repo  batchInserter
 	in    chan Message
