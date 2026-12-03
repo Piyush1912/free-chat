@@ -107,7 +107,7 @@ func crowdTalks(ctx context.Context, server string, tokens []string, talkers int
 				}
 				return
 			}
-			members[i] = listen(conn, "x"+strconv.Itoa(i)+".", &delivered)
+			members[i] = listen(conn, "x"+strconv.Itoa(i)+" ", &delivered)
 			mu.Lock()
 			connects = append(connects, took)
 			mu.Unlock()
@@ -277,7 +277,7 @@ func (m *member) speak(i, n int, deadline time.Time) {
 	tick := time.NewTicker(chatGap)
 	defer tick.Stop()
 	for seq := 0; time.Now().Before(deadline); seq++ {
-		key := strconv.Itoa(seq)
+		key := seqWord(seq)
 		m.mu.Lock()
 		m.sent[key] = time.Now()
 		m.res.sent++
@@ -305,4 +305,16 @@ func (m *member) stop() talkResult {
 	defer m.mu.Unlock()
 	m.res.lost = len(m.sent)
 	return m.res
+}
+
+// seqWord is seq written in letters ("a", "b", ... "ba"): the server
+// counts lines that differ only in numbers as one line said again, and
+// mutes a sender who repeats it, so each test line differs in a word. A
+// space, not a dot, comes before it: "x12.de" reads as a web address.
+func seqWord(seq int) string {
+	b := []byte{byte('a' + seq%26)}
+	for seq /= 26; seq > 0; seq /= 26 {
+		b = append(b, byte('a'+seq%26))
+	}
+	return string(b)
 }

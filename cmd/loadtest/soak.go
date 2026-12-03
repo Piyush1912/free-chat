@@ -136,7 +136,7 @@ func soakTrial(ctx context.Context, server string, tokens []string, cfg soakConf
 				}
 				return
 			}
-			m := listen(conn, "s"+strconv.Itoa(len(tokens))+"x"+strconv.Itoa(i)+".", &delivered)
+			m := listen(conn, "s"+strconv.Itoa(len(tokens))+"x"+strconv.Itoa(i)+" ", &delivered)
 			members[i] = m // each goroutine owns one slot; wg.Wait publishes them
 			if i < cfg.talkers {
 				m.speak(i, cfg.talkers, deadline)
