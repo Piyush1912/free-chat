@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"github.com/v3danth/free-chat/internal/device"
 	"log/slog"
 	"net/http"
 	"net/http/pprof"
@@ -155,11 +156,15 @@ func run() error {
 	go letters.Run(ctx, letterStore, hub, time.Minute)
 	// The hub knows who is online, which decides when a guest name is free.
 	authSvc := auth.NewService(users, auth.NewTokens(cfg.JWTSecret), ipBans, hub, locator, words, entryGuards(ctx, cfg), cfg.JWTSecret)
+	devices := device.NewRepository(db)
 
 	modSvc := moderation.NewService(moderation.Deps{
 		Store: ipBans, Users: users, Messages: messages, Writer: writer, Images: mediaSvc,
 		Live: hub, Filter: words, MaxLength: cfg.MessageMaxLength, AutoHide: cfg.ReportAutoHideThreshold,
+		Devices: devices,
 	})
+	// Set before the server starts, so before any socket connects.
+	hub.CheckDevice = checkDevice(devices, modSvc, authSvc.HashIP)
 	if err := modSvc.ReloadWords(ctx); err != nil {
 		return fmt.Errorf("load banned words: %w", err)
 	}
@@ -311,6 +316,37 @@ func newObscurer(blurURL string) media.Obscurer {
 		return nil
 	}
 	return media.NewSidecar(blurURL)
+}
+
+// checkDevice runs before a socket is accepted. A browser on the banned
+// list (the same browser, or a similar device on the same network) gets
+// its account banned at once, with no moderator: moderation is meant to be
+// hands-off. Otherwise the signals are recorded off the connect path. A
+// failed check lets the person in and is logged: a database hiccup must
+// not lock everyone out.
+func checkDevice(devices *device.Repository, mod *moderation.Service, hash device.Hasher) func(context.Context, user.User, string, string) bool {
+	return func(ctx context.Context, u user.User, id, print string) bool {
+		signals := device.ParseSignals(hash, id, print)
+		if len(signals) == 0 {
+			return false
+		}
+		banned, err := mod.AutoBan(ctx, u, signals)
+		if err != nil {
+			slog.Warn("device check", "user", u.ID, "err", err)
+		}
+		if banned {
+			slog.Info("banned automatically by device", "user", u.ID)
+			return true
+		}
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if err := devices.Seen(ctx, u.ID, signals); err != nil {
+				slog.Warn("record device", "user", u.ID, "err", err)
+			}
+		}()
+		return false
+	}
 }
 
 // newVoiceEncoder is ffmpeg for voice notes, or nil (stored as recorded)

@@ -381,7 +381,23 @@ frames) and the chance of each rank.
 
 ---
 
-## 3. WebSocket: GET /ws?token=...
+## 3. WebSocket: GET /ws?token=...&device=...&print=...
+
+`device` and `print` are optional device signals (internal/device):
+`device` is a random id the browser keeps (16 to 64 letters, digits or
+`-`), `print` a 64-digit hex SHA-256 of coarse traits. The server stores
+only keyed hashes of them and ignores values of the wrong shape. A ban
+keeps the banned account's device hashes, with its network's, until it
+ends; an unban drops them. Device rows not seen for the data retention are
+deleted.
+
+Before the upgrade, a strong match against a running ban bans the account
+at once and answers `403` ("you are banned"): the same `device`, or the same
+`print` from the banned account's network. The new ban ends with the old
+one, the audit log records it as automatic (no actor), and the account's
+own devices join the list, so the next account is caught too. Staff are
+never banned this way. A `print` match from another network bans no one; it
+is listed for moderators (`GET /admin/evasion`).
 
 When the server is too busy to take more people (its sender is a second or
 more behind), it answers the upgrade with `503` and a `Retry-After` of 2 to
@@ -575,6 +591,7 @@ lists open reports oldest first, and closed reports newest first.
 |---|---|---|
 | GET /admin/overview | moderator, admin | Live counts (online, guests, members, staff, open chats, knocks waiting, by country and top tags), sign-ups for 24h and 7 days, messages per hour for 24h, open reports, report reasons for 7 days, bans, mutes, device bans |
 | GET /admin/mutes | moderator, admin | Everyone muted now: `[{"user_id": 7, "until": "..."}]`. Only staff see mutes; Cards never show them |
+| GET /admin/evasion | moderator, admin | Possible ban evasion: accounts seen in the last 7 days, not banned, on a device an account with a running ban used. `[{"user_id", "name", "last_seen", "banned_user_id", "banned_name", "signal": "id"\|"print"}]`, newest first, at most 200. `id` is the same browser (strong); `print` a similar device (weak: two people with the same phone model can match). Strong matches are banned on arrival and never listed here; this is the weak ones, a hint for a moderator, never acted on by itself |
 | GET /admin/staff | admin | Every moderator and admin, with email |
 | POST /admin/staff | admin | Creates a staff account. Body: the member sign-up fields plus `"role": "moderator"` or `"admin"`. Written to the audit log |
 | GET /admin/rooms | admin | Open rooms: `[{"id": 1, "slug": "main", "name": "Main Room", "people": 12}]`. `people` is how many are in it now |

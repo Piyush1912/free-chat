@@ -3,7 +3,9 @@ package moderation
 import (
 	"context"
 	"errors"
+	"github.com/v3danth/free-chat/internal/device"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -218,20 +220,56 @@ type fixture struct {
 	live   *liveLog
 	users  *usertest.Memory
 	words  *filter.Live
+	// devices is who has device signals on the banned list, and until when.
+	devices *memDevices
+}
+
+// memDevices is the banned-device list, by account.
+type memDevices struct {
+	banned map[uint64]time.Time
+	match  *device.Match
+	seen   []uint64
+}
+
+func (d *memDevices) Ban(_ context.Context, user uint64, _ string, _ []byte, until time.Time) error {
+	d.banned[user] = until
+	return nil
+}
+
+func (d *memDevices) Seen(_ context.Context, user uint64, _ device.Signals) error {
+	d.seen = append(d.seen, user)
+	return nil
+}
+
+func (d *memDevices) Unban(_ context.Context, user uint64) error {
+	delete(d.banned, user)
+	return nil
+}
+
+func (d *memDevices) Suspects(context.Context) ([]device.Suspect, error) { return nil, nil }
+
+// Match matches every browser while match is set, as the device store
+// would for a browser on its banned list.
+func (d *memDevices) Match(context.Context, device.Signals, []byte) (device.Match, bool, error) {
+	if d.match == nil {
+		return device.Match{}, false, nil
+	}
+	return *d.match, true, nil
 }
 
 func newFixture(t *testing.T) *fixture {
 	users := usertest.NewMemory()
 	f := &fixture{
-		store:  &memStore{users: users, ipBans: map[string]time.Time{}},
-		msgs:   &memMessages{byID: map[uint64]message.Message{}, hidden: map[uint64]bool{}},
-		images: &memImages{byID: map[uint64]media.Media{}, hidden: map[uint64]bool{}, removed: map[uint64]bool{}},
-		live:   &liveLog{shared: map[[2]uint64]bool{}},
-		users:  users,
-		words:  filter.NewLive(filter.New(100, nil)),
+		store:   &memStore{users: users, ipBans: map[string]time.Time{}},
+		msgs:    &memMessages{byID: map[uint64]message.Message{}, hidden: map[uint64]bool{}},
+		images:  &memImages{byID: map[uint64]media.Media{}, hidden: map[uint64]bool{}, removed: map[uint64]bool{}},
+		live:    &liveLog{shared: map[[2]uint64]bool{}},
+		users:   users,
+		words:   filter.NewLive(filter.New(100, nil)),
+		devices: &memDevices{banned: map[uint64]time.Time{}},
 	}
 	f.svc = NewService(Deps{Store: f.store, Users: users, Messages: f.msgs, Writer: noFlush{}, Images: f.images,
-		Live: f.live, Filter: f.words, MaxLength: 100, AutoHide: 2})
+		Live: f.live, Filter: f.words, MaxLength: 100, AutoHide: 2, Devices: f.devices})
 	return f
 }
 
@@ -334,6 +372,15 @@ func TestBanCapsIPBanAndKicks(t *testing.T) {
 	}
 	if len(f.live.kicked) != 1 {
 		t.Fatal("a banned user is disconnected immediately")
+	}
+	if got := f.devices.banned[troll.UserID]; !got.Equal(*u.BannedUntil) {
+		t.Fatalf("device ban until %v, want the account's %v", got, u.BannedUntil)
+	}
+	if err := f.svc.Unban(ctx, mod, troll.UserID); err != nil {
+		t.Fatal(err)
+	}
+	if _, kept := f.devices.banned[troll.UserID]; kept {
+		t.Fatal("unban must drop the device signals")
 	}
 }
 
@@ -552,5 +599,48 @@ func TestUnmuteLiftsAMuteAndFollowsTheLadder(t *testing.T) {
 	}
 	if err := f.svc.Unmute(ctx, mod, mod2.UserID); !errors.Is(err, ErrOutranked) {
 		t.Fatalf("mod unmuting a mod: %v", err)
+	}
+}
+
+// A browser on the banned list is banned on arrival, hands-off: until the
+// old ban ends, its devices join the list, it is kicked, and the audit log
+// says it was automatic. Staff are never banned this way, and no match
+// bans no one.
+func TestAutoBanOnABannedBrowser(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	again := f.person(t, "again", user.KindGuest, user.RoleUser)
+	mod := f.person(t, "mod1", user.KindMember, user.RoleModerator)
+	signals := device.Signals{device.KindID: []byte("browser")}
+	u, _ := f.users.GetByID(ctx, again.UserID)
+
+	if banned, err := f.svc.AutoBan(ctx, u, signals); err != nil || banned {
+		t.Fatalf("no match: banned=%v, %v", banned, err)
+	}
+
+	until := time.Now().Add(3 * time.Hour).Truncate(time.Second)
+	f.devices.match = &device.Match{BannedID: 30, BannedName: "troll", Until: until, Kind: device.KindID}
+	banned, err := f.svc.AutoBan(ctx, u, signals)
+	if err != nil || !banned {
+		t.Fatalf("match: banned=%v, %v", banned, err)
+	}
+	u, _ = f.users.GetByID(ctx, again.UserID)
+	if u.BannedUntil == nil || !u.BannedUntil.Equal(until) {
+		t.Fatalf("banned until %v, want the old ban's %v", u.BannedUntil, until)
+	}
+	if !slices.Contains(f.devices.seen, again.UserID) || !f.devices.banned[again.UserID].Equal(until) {
+		t.Fatal("the new account's devices must join the list, so the next one is caught too")
+	}
+	if len(f.live.kicked) != 1 {
+		t.Fatal("not kicked")
+	}
+	last := f.store.actions[len(f.store.actions)-1]
+	if last.Action != ActBan || last.ActorID != 0 || !strings.Contains(last.Detail, "automatic: same browser as banned troll") {
+		t.Fatalf("audit = %+v", last)
+	}
+
+	staff, _ := f.users.GetByID(ctx, mod.UserID)
+	if banned, _ := f.svc.AutoBan(ctx, staff, signals); banned {
+		t.Fatal("staff must never be banned automatically")
 	}
 }

@@ -20,7 +20,7 @@ The API itself is in [SPEC.md](../SPEC.md).
 | 1 | Karma (trust score) | Partly built |
 | 2 | Knock first before a private chat | Built |
 | 3 | Hide phone numbers, UPI IDs and outside links | Built |
-| 4 | Ban by device | Not built |
+| 4 | Ban by device | Built: automatic on a strong match |
 | 5 | VPN blocking | Built |
 | 6 | Nudity detector | On hold; placeholder in code; decided: blur until tap |
 | 7 | Chats that leave no record | Not built; decided: memory plus copy on report |
@@ -87,18 +87,31 @@ same rule as app names is simpler and safer.
 ### 4. Ban by device
 
 **Want:** recognise a banned person's browser or device, so they cannot
-come back after changing network or using a VPN.
+come back after changing network or using a VPN. Hands-off: no moderator
+needed.
 
-**Status: not built.** Today bans are by account. VPNs are already
-blocked (item 5).
+**Status: built.**
 
-**Open:**
-
-- Browser fingerprints can be beaten (private window, another browser),
-  and they can wrongly match two people on the same phone model. Use it
-  as one signal for moderators, not as an automatic ban on its own.
-- Privacy law (for example in the EU and UK) may need it named in the
-  privacy page. Store only a hash, never the raw values.
+- The browser sends two signals with its socket: a random id it keeps
+  (strong, but gone after clearing site data or in a private window) and a
+  hash of coarse traits (survives clearing, but two people with the same
+  phone model can match).
+- The server stores only keyed hashes. A ban keeps the banned account's
+  device hashes and network hash until the ban ends, even after the account
+  is deleted; an unban drops them.
+- **Automatic ban:** the same browser id, or the same traits from the
+  banned account's network, bans the new account before it gets in, until
+  the first ban ends. Its own devices join the list, so a chain of new
+  accounts is caught too. The audit log marks it automatic. Staff are
+  never banned this way.
+- **Hint only:** the same traits from another network ban no one (it could
+  be another person with the same phone). The desk's People page lists
+  these as "Similar device to banned X".
+- Tested with real bots against a server: same browser, similar device on
+  the banned network, and a chain were banned on arrival; a similar device
+  elsewhere and an unrelated one got in.
+- The privacy page names both signals, the automatic ban and how long the
+  hashes are kept.
 
 ### 5. VPN blocking
 

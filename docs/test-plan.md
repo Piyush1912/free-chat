@@ -937,6 +937,8 @@ The control panel for staff. Every page loads the same way.
 | DESK-28 | rooms | Rename | sheet | a refused name keeps the sheet open and says why |
 | DESK-29 | rooms | Close | confirm | says who moves to the main room; the main room has no Close |
 | DESK-30 | confirm | Close room | rooms | reloaded, toast; the room leaves every picker |
+| DESK-31 | people | possible ban evasion listed | people | a box above the list names each account and the banned one, "Same browser" (strong) or "Similar device" (weak); the row of anyone online is marked |
+| DESK-32 | any page | a socket connects | same | it carries this browser's random id (kept across reloads) and a hash of coarse traits, for the evasion signal |
 
 ```mermaid
 stateDiagram-v2

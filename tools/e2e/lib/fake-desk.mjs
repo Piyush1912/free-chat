@@ -31,6 +31,12 @@ export function freshDesk(role) {
     staff: [{ ...me }, { id: 90, kind: 'member', role: 'moderator', name: 'mod_dana', gender: 'non-binary', age: 41, tags: [], email: 'dana@example.test', avatar_url: '', avatar_tier: 'common' }],
     audit: [{ id: 3, actor_id: 1, action: 'ban', target_user_id: 30, target_name: 'troll', detail: 'until tomorrow; spam', created_at: iso(NOW - 4000) }],
     mutes: [], // { user_id, until }
+    // GET /admin/evasion: kit is on troll's browser; a stranger offline
+    // only has a similar device.
+    evasion: [
+      { user_id: 12, name: 'kit', last_seen: iso(NOW - 60), banned_user_id: 30, banned_name: 'troll', signal: 'id' },
+      { user_id: 44, name: 'lookalike', last_seen: iso(NOW - 7200), banned_user_id: 30, banned_name: 'troll', signal: 'print' },
+    ],
     rooms: [{ id: 1, slug: 'the-room', name: 'The Room', people: 3 }],
     nextId: 1000,
     fail: {}, // path prefix -> 500 | 'empty'
@@ -68,6 +74,7 @@ function answerAdmin(d, route, method, path, body, deliver) {
   if (key === 'GET /admin/words') return json(route, 200, d.words);
   if (key === 'GET /admin/audit') return json(route, 200, d.audit);
   if (key === 'GET /admin/mutes') return json(route, 200, d.mutes);
+  if (key === 'GET /admin/evasion') return json(route, 200, d.evasion);
   if (key === 'GET /admin/staff') return d.me.role === 'admin' ? json(route, 200, d.staff) : json(route, 403, { error: 'you do not have permission to do that' });
   if (path === '/admin/rooms' || path.startsWith('/admin/rooms/')) return answerRooms(d, route, method, path, body, deliver);
   if (key === 'POST /admin/words') {

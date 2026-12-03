@@ -6,6 +6,9 @@
 // one tap.
 export const TOKEN_KEY = 'drift.token';
 export const PROFILE_KEY = 'drift.profile';
+// DEVICE_KEY holds this browser's random id (web/core/device.js); it is
+// not tied to an account and stays when someone leaves.
+export const DEVICE_KEY = 'drift.device';
 
 // Past chats, notes, promises and letters are kept per account, on this
 // device only.

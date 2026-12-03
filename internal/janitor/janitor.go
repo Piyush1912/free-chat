@@ -5,6 +5,7 @@ package janitor
 import (
 	"context"
 	"database/sql"
+	"github.com/v3danth/free-chat/internal/device"
 	"log/slog"
 	"time"
 
@@ -21,6 +22,9 @@ type Store interface {
 	// ids and the file keys of their images, whose rows the delete cascades away.
 	ExpireGuests(ctx context.Context, cutoff time.Time, online []uint64) (guests []uint64, keys []string, err error)
 	PurgeExpiredIPBans(ctx context.Context) (int64, error)
+	// PurgeDevices forgets device signals not seen since cutoff, and device
+	// bans that have ended (internal/device).
+	PurgeDevices(ctx context.Context, cutoff time.Time) error
 	// PurgeLetters deletes letters written before cutoff, delivered or not.
 	PurgeLetters(ctx context.Context, cutoff uint64) (int64, error)
 	// PurgeViews forgets who opened view-once images in messages before cutoff.
@@ -92,6 +96,9 @@ func Sweep(ctx context.Context, store Store, files Files, online Live, retention
 
 	if _, err := store.PurgeExpiredIPBans(ctx); err != nil {
 		slog.Error("janitor purge ip bans", "err", err)
+	}
+	if err := store.PurgeDevices(ctx, cutoff); err != nil {
+		slog.Error("janitor purge devices", "err", err)
 	}
 	if _, err := store.PurgeLetters(ctx, id.Floor(cutoff)); err != nil {
 		slog.Error("janitor purge letters", "err", err)
@@ -204,6 +211,10 @@ func (s *SQLiteStore) PurgeOriginals(ctx context.Context, cutoff time.Time) ([]s
 		return nil, err
 	}
 	return keys, tx.Commit()
+}
+
+func (s *SQLiteStore) PurgeDevices(ctx context.Context, cutoff time.Time) error {
+	return device.NewRepository(s.db).Purge(ctx, cutoff)
 }
 
 func (s *SQLiteStore) PurgeExpiredIPBans(ctx context.Context) (int64, error) {

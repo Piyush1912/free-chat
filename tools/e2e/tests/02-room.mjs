@@ -146,6 +146,18 @@ export default [
     await never(async () => (await b.page.locator('#feed .line', { hasText: 'hotpics' }).count()) > 0, 'a link reached the room');
   }),
 
+  test('device: the socket carries the device signals; the id stays across a reload', ['DESK-32'], async (t) => {
+    const a = await t.person({ label: 'Dev' });
+    const params = () => a.page.evaluate(() => Object.fromEntries(new URL(window.__e2e.sockets.at(-1).url).searchParams));
+    const first = await params();
+    assert(/^[0-9a-f-]{36}$/.test(first.device), `device id: ${first.device}`);
+    assert(/^[0-9a-f]{64}$/.test(first.print), `print: ${first.print}`);
+    await a.page.reload();
+    await waitLive(a.page);
+    const again = await params();
+    assert(again.device === first.device && again.print === first.print, 'the signals changed across a reload');
+  }),
+
   test('room: sending too fast is refused', ['COMPOSER-4'], async (t) => {
     const a = await t.person({ label: 'Fay' });
     for (let i = 0; i < 31; i++) {

@@ -25,6 +25,9 @@ let peopleQuery = '';
 // mutedUntil maps the id of everyone muted now to when the mute ends (ms).
 // Mutes are staff-only, so they come from /admin/mutes, not from the cards.
 let mutedUntil = new Map();
+// evasion maps an account to the banned account it may be (GET
+// /admin/evasion): a hint for a moderator to look at, never a ban.
+let evasion = new Map();
 
 // deskTabs lists the pages this staff member may open: Rooms and Staff are
 // admin only.
@@ -109,10 +112,39 @@ function deskPeople(page) {
     oninput: debounce((e) => { peopleQuery = e.target.value; drawPeopleList(); }, PEOPLE_REDRAW_MS),
   });
   page.append(deskHead('People online', h('span', { class: 'muted', id: 'desk-people-count' })),
+    h('div', { id: 'desk-evasion' }),
     h('div', { class: 'desk-search' }, search),
     h('div', { id: 'desk-people' }));
   drawPeopleList(page);
   refreshMutes();
+  refreshEvasion(page);
+}
+
+// evasionWords says which signal matched: the same stored browser id is
+// strong; similar traits may be two people with the same phone model.
+const evasionWords = (s) => (s.signal === 'id'
+  ? `Same browser as banned ${s.banned_name}`
+  : `Similar device to banned ${s.banned_name}`);
+
+// refreshEvasion loads accounts that may be banned people back, marks
+// them in the list, and lists them all (online or not) above it.
+async function refreshEvasion(root = document) {
+  let suspects;
+  try {
+    suspects = await api('GET', '/admin/evasion');
+  } catch (ex) {
+    toast(t('loadFailed', { what: 'possible ban evasion', why: asSentence(ex.message) }), true, 'evasion');
+    return;
+  }
+  evasion = new Map(suspects.map((s) => [s.user_id, s]));
+  const box = $('#desk-evasion', root);
+  if (box) {
+    box.replaceChildren(suspects.length ? h('div', { class: 'evasion' },
+      h('b', {}, `Possible ban evasion (${suspects.length})`),
+      h('small', { class: 'muted' }, ' A hint to look at, not proof: a similar device can be someone else.'),
+      h('ul', {}, suspects.map((s) => h('li', {}, h('b', {}, s.name), ` · ${evasionWords(s)} · seen ${clock(Date.parse(s.last_seen) / 1000)}`)))) : '');
+  }
+  refreshDeskPeople();
 }
 
 // refreshMutes reloads who is muted and redraws the list. The list works
@@ -184,6 +216,7 @@ function personRow(p) {
     h('span', { class: 'grow' },
       h('b', { class: 'who-name', 'data-gender': role ? null : p.gender || null, 'data-role': role }, p.name), ' ', flag(p.country),
       muted ? [' ', h('span', { class: 'tag muted-until' }, t('mutedUntil', { time: clock(mutedUntil.get(p.id) / 1000) }))] : null,
+      evasion.has(p.id) ? [' ', h('span', { class: `tag evasion-tag ${evasion.get(p.id).signal}` }, evasionWords(evasion.get(p.id)))] : null,
       h('br'), h('span', { class: 'muted' }, facts),
       more ? [h('br'), h('small', { class: 'muted' }, more)] : null),
     role

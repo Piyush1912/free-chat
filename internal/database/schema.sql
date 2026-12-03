@@ -212,3 +212,31 @@ CREATE TABLE ip_bans (
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX idx_ip_bans_expires ON ip_bans (expires_at);
+
+-- Device signals (internal/device): keyed hashes of a browser's stored id
+-- and of its coarse traits, never the raw values. A signal for moderators,
+-- never a ban on its own.
+CREATE TABLE devices (
+    user_id   INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    kind      TEXT NOT NULL CHECK (kind IN ('id', 'print')),
+    hash      BLOB NOT NULL,
+    last_seen DATETIME NOT NULL,
+    PRIMARY KEY (user_id, kind, hash)
+);
+CREATE INDEX idx_devices_hash ON devices (kind, hash);
+CREATE INDEX idx_devices_seen ON devices (last_seen);
+
+-- A banned account's device hashes, kept for as long as the ban, even
+-- after the account is deleted (no foreign key on purpose).
+CREATE TABLE banned_devices (
+    kind           TEXT NOT NULL CHECK (kind IN ('id', 'print')),
+    hash           BLOB NOT NULL,
+    banned_user_id INTEGER NOT NULL,
+    banned_name    TEXT NOT NULL,
+    -- The banned account's network: a similar device on the same network
+    -- counts as the same person (internal/device Match).
+    ip_hash        BLOB NULL,
+    expires_at     DATETIME NOT NULL,
+    PRIMARY KEY (kind, hash, banned_user_id)
+);
+CREATE INDEX idx_banned_devices_user ON banned_devices (banned_user_id);

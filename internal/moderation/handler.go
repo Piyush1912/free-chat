@@ -2,6 +2,7 @@ package moderation
 
 import (
 	"context"
+	"github.com/v3danth/free-chat/internal/device"
 	"net/http"
 	"time"
 
@@ -37,6 +38,7 @@ func Routes(mux *http.ServeMux, svc *Service, authSvc *auth.Service, ipOf httpx.
 	mux.Handle("POST /admin/messages/{id}/remove", mod(h.byID(svc.RemoveMessage)))
 	mux.Handle("POST /admin/media/{id}/remove", mod(h.byID(svc.RemoveMedia)))
 	mux.Handle("GET /admin/users/{id}/messages", mod(h.userMessages))
+	mux.Handle("GET /admin/evasion", mod(h.evasion))
 	mux.Handle("POST /admin/users/{id}/kick", mod(h.byID(svc.Kick)))
 	mux.Handle("POST /admin/users/{id}/mute", mod(h.mute))
 	mux.Handle("POST /admin/users/{id}/unmute", mod(h.byID(svc.Unmute)))
@@ -90,6 +92,12 @@ func (h handler) listReports(w http.ResponseWriter, r *http.Request, _ auth.Iden
 		return
 	}
 	list(w, func() ([]Report, error) { return h.svc.Reports(r.Context(), status, listLimit) })
+}
+
+// evasion lists accounts that may be banned people back on the same
+// device (internal/device).
+func (h handler) evasion(w http.ResponseWriter, r *http.Request, _ auth.Identity) {
+	list(w, func() ([]device.Suspect, error) { return h.svc.EvasionSuspects(r.Context()) })
 }
 
 func (h handler) userMessages(w http.ResponseWriter, r *http.Request, _ auth.Identity) {

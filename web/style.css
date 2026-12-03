@@ -857,3 +857,9 @@ body[data-away] .bubbles-wrap::after { content: attr(data-curtain); position: ab
   background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer;
 }
 .toast { display: flex; align-items: center; }
+
+/* Possible ban evasion on the desk (web/desk/desk.js refreshEvasion) */
+.evasion { margin: 8px 0 12px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--danger); background: var(--danger-soft); }
+.evasion ul { margin: 6px 0 0; padding-left: 18px; }
+.evasion-tag { border: 1px solid var(--danger); color: var(--danger); }
+.evasion-tag.print { border-style: dashed; }

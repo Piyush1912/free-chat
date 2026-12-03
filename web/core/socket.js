@@ -6,6 +6,7 @@ import { api } from './api.js';
 import { toast } from './dom.js';
 import { conn, state } from './state.js';
 import { t } from './words.js';
+import { deviceQuery } from './device.js';
 
 const RETRY_FIRST_MS = 500;
 const RETRY_MAX_MS = 15000;
@@ -32,7 +33,7 @@ export function connect(onFrame, onRefused) {
   handlers = { onFrame, onRefused };
   clearTimeout(retryTimer);
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  const ws = new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(state.token)}`);
+  const ws = new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(state.token)}${deviceQuery()}`);
   state.ws = ws;
   let opened = false;
 

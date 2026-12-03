@@ -21,13 +21,32 @@ import (
 var schema string
 
 // schemaVersion is stored in PRAGMA user_version once schema.sql is loaded.
-const schemaVersion = 2
+const schemaVersion = 4
 
 // upgrades bring a database from the version it is keyed by to the next,
 // so a dev database keeps its accounts across a small schema change.
 // schema.sql always holds the newest schema for a fresh database.
 var upgrades = map[int]string{
 	1: `ALTER TABLE media ADD COLUMN duration_ms INTEGER NOT NULL DEFAULT 0`,
+	2: `CREATE TABLE devices (
+		user_id   INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+		kind      TEXT NOT NULL CHECK (kind IN ('id', 'print')),
+		hash      BLOB NOT NULL,
+		last_seen DATETIME NOT NULL,
+		PRIMARY KEY (user_id, kind, hash)
+	);
+	CREATE INDEX idx_devices_hash ON devices (kind, hash);
+	CREATE INDEX idx_devices_seen ON devices (last_seen);
+	CREATE TABLE banned_devices (
+		kind           TEXT NOT NULL CHECK (kind IN ('id', 'print')),
+		hash           BLOB NOT NULL,
+		banned_user_id INTEGER NOT NULL,
+		banned_name    TEXT NOT NULL,
+		expires_at     DATETIME NOT NULL,
+		PRIMARY KEY (kind, hash, banned_user_id)
+	);
+	CREATE INDEX idx_banned_devices_user ON banned_devices (banned_user_id);`,
+	3: `ALTER TABLE banned_devices ADD COLUMN ip_hash BLOB NULL`,
 }
 
 // DefaultMaxConns sizes the pool. WAL lets readers run beside the one

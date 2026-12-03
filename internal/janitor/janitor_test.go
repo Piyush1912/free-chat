@@ -31,6 +31,7 @@ func (f *fakeStore) ExpireGuests(_ context.Context, _ time.Time, online []uint64
 }
 
 func (f *fakeStore) PurgeExpiredIPBans(context.Context) (int64, error)   { return 0, nil }
+func (f *fakeStore) PurgeDevices(context.Context, time.Time) error       { return nil }
 func (f *fakeStore) PurgeLetters(context.Context, uint64) (int64, error) { return 0, nil }
 func (f *fakeStore) PurgeViews(context.Context, uint64) (int64, error)   { return 0, nil }
 func (f *fakeStore) PurgeOriginals(context.Context, time.Time) ([]string, error) {

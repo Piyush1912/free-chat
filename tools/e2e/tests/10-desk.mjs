@@ -110,12 +110,17 @@ export default [
   }),
 
   test('desk: people, banned words, staff and the audit log', fake([
-    'DESK-15', 'DESK-16', 'DESK-17', 'DESK-18', 'DESK-19', 'DESK-21', 'DESK-22', 'DESK-23', 'DESK-24',
+    'DESK-15', 'DESK-16', 'DESK-17', 'DESK-18', 'DESK-19', 'DESK-21', 'DESK-22', 'DESK-23', 'DESK-24', 'DESK-31',
   ]), async (t) => {
     const { p } = await staff(t, 'Yul');
     p.expectHttpError('/admin/words');
     await deskTab(p.page, 'People online');
     await seen(p.page, `${main} .table`, { text: 'rahul' });
+    t.step('possible ban evasion: listed above, marked on the row, strength said');
+    await seen(p.page, `${main} .evasion`, { text: 'Possible ban evasion (2)' });
+    await seen(p.page, `${main} .evasion li`, { text: 'lookalike · Similar device to banned troll' });
+    await seen(row(p.page, 'kit'), '.evasion-tag', { text: 'Same browser as banned troll' });
+    assert(!(await row(p.page, 'maya').locator('.evasion-tag').count()), 'maya is marked');
     await p.page.fill(`${main} input[type=search]`, 'nobody-like-this');
     await seen(p.page, main, { text: 'Nobody online has a name with "nobody-like-this" in it.' });
     await p.page.fill(`${main} input[type=search]`, '');

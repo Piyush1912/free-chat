@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/v3danth/free-chat/internal/device"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -110,6 +111,18 @@ type Deps struct {
 	// AutoHide is how many open reports from trusted reporters hide a
 	// message or image pending review (see trustedReporterAge).
 	AutoHide int
+	// Devices keeps banned accounts' device signals for moderators
+	// (internal/device); nil keeps none.
+	Devices Devices
+}
+
+// Devices is the device-signal store moderation needs.
+type Devices interface {
+	Seen(ctx context.Context, user uint64, s device.Signals) error
+	Ban(ctx context.Context, user uint64, name string, ipHash []byte, until time.Time) error
+	Unban(ctx context.Context, user uint64) error
+	Suspects(ctx context.Context) ([]device.Suspect, error)
+	Match(ctx context.Context, s device.Signals, ipHash []byte) (device.Match, bool, error)
 }
 
 // trustedReporterAge is how old a guest account must be before its reports
@@ -378,6 +391,13 @@ func (s *Service) Ban(ctx context.Context, actor auth.Identity, userID uint64, d
 		}
 		detail += "; network until " + ipUntil.Format(time.DateTime)
 	}
+	if s.Devices != nil {
+		// The signal outlives the account: a banned guest is deleted after
+		// the retention, but their device stays on the list until the ban ends.
+		if err := s.Devices.Ban(ctx, u.ID, u.Profile.Name, u.IPHash, until); err != nil {
+			return err
+		}
+	}
 	s.Live.Kick(u.ID, "banned", "You have been banned.", until)
 	if reason != "" {
 		detail += "; " + reason
@@ -394,7 +414,57 @@ func (s *Service) Unban(ctx context.Context, actor auth.Identity, userID uint64)
 	if err := s.Users.SetBan(ctx, u.ID, nil); err != nil {
 		return err
 	}
+	if s.Devices != nil {
+		if err := s.Devices.Unban(ctx, u.ID); err != nil {
+			return err
+		}
+	}
 	return s.log(ctx, actor, Action{Action: ActUnban, TargetUserID: u.ID, TargetName: u.Profile.Name})
+}
+
+// AutoBan bans u at once, with no moderator, when its browser strongly
+// matches a running ban (device.Repository.Match): the same browser, or a
+// similar device on the banned account's network. Moderation is meant to
+// be hands-off, and a banned person back on the same browser is the same
+// person. The new ban ends with the old one, its devices join the list,
+// so the next account is caught too, and the audit log says it was
+// automatic. It reports whether u is now banned. A weak match (a similar
+// device elsewhere) bans no one; EvasionSuspects lists it.
+func (s *Service) AutoBan(ctx context.Context, u user.User, signals device.Signals) (bool, error) {
+	if s.Devices == nil || len(signals) == 0 {
+		return false, nil
+	}
+	m, found, err := s.Devices.Match(ctx, signals, u.IPHash)
+	if err != nil || !found || u.Role.AtLeast(user.RoleModerator) {
+		return false, err
+	}
+	if err := s.Users.SetBan(ctx, u.ID, &m.Until); err != nil {
+		return false, err
+	}
+	// Record this browser first: Ban copies the account's recorded
+	// devices, and a browser refused at the door was never recorded.
+	if err := s.Devices.Seen(ctx, u.ID, signals); err != nil {
+		return true, err
+	}
+	if err := s.Devices.Ban(ctx, u.ID, u.Profile.Name, u.IPHash, m.Until); err != nil {
+		return true, err
+	}
+	why := "same browser as banned " + m.BannedName
+	if m.Kind == device.KindPrint {
+		why = "similar device on the same network as banned " + m.BannedName
+	}
+	s.Live.Kick(u.ID, "banned", "You have been banned.", m.Until)
+	return true, s.log(ctx, auth.Identity{}, Action{Action: ActBan, TargetUserID: u.ID, TargetName: u.Profile.Name,
+		Detail: "automatic: " + why + "; until " + m.Until.Format(time.DateTime)})
+}
+
+// EvasionSuspects lists recent accounts on a device a banned account used:
+// a signal for a moderator to look at, never acted on by itself.
+func (s *Service) EvasionSuspects(ctx context.Context) ([]device.Suspect, error) {
+	if s.Devices == nil {
+		return []device.Suspect{}, nil
+	}
+	return s.Devices.Suspects(ctx)
 }
 
 // SetRole is admin-only (enforced by the route). Staff must be members.

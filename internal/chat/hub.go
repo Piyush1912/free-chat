@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"github.com/v3danth/free-chat/internal/user"
 	"log/slog"
 	"sync"
 	"time"
@@ -115,6 +116,11 @@ type Deps struct {
 	// EpollReads reads the shared sender's sockets from one epoll loop
 	// (Linux only) instead of a goroutine each; off until load-tested.
 	EpollReads bool
+	// CheckDevice looks at the device signals a browser sent with its
+	// socket (internal/device) before it is accepted: it bans the account
+	// at once when the browser is a banned one, and reports so; otherwise
+	// it records the signals. Nil checks nothing.
+	CheckDevice func(ctx context.Context, u user.User, id, print string) (banned bool)
 }
 
 // defaultRejoinGrace covers a reload (a second or two) and a dropped
