@@ -14,6 +14,24 @@ To open a profile as a flame graph (a picture of where CPU time goes):
 go tool pprof -http=localhost:0 docs/perf/profiles/flame-room-final.pb.gz
 ```
 
+## Epoll reads: tried, kept off (2026-12-03, Linux)
+
+`EPOLL_READS=true` reads every socket from one epoll loop instead of a
+goroutine each (`design-epoll-reads.md`). With the 1,400 MB cap of a 2 GB
+box, against a reader goroutine per connection:
+
+| People | Reader per connection | Epoll reader |
+|---|---|---|
+| 28,000 | pass; CPU 89%, 1,440 MB, 0 dropped, p99 570 ms | pass; CPU 91%, 1,364 MB, 7 dropped, p99 688 ms |
+| 32,000 | pass; CPU 99%, 1,452 MB, 125 dropped, p99 1.3 s | pass; CPU 99%, 1,400 MB, 173 dropped, 39 not connected, p99 3.5 s |
+
+It did not help. Under a memory cap the heap grows to the cap whatever is
+live, so the memory saved shows only as less collector work, and that did
+not appear; each read also copies the message and starts a short-lived
+goroutine, while Go's own poller still watches the socket. At ~30,000 people
+the limit is the CPU, mostly `write` calls, not memory per connection. The
+reader stays in the code, tested, and off.
+
 ## One log per room (2026-12-03, Linux)
 
 Each room is now a topic on the shared sender (`internal/fanout/topic.go`,
