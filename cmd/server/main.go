@@ -77,6 +77,8 @@ func run() error {
 		return err
 	}
 
+	tuneGC(cfg.GCPercent, cfg.MemoryLimitMB)
+
 	db, err := database.Open(ctx, database.Config{Path: cfg.DatabasePath, MaxConns: cfg.DatabaseConns})
 	if err != nil {
 		return err

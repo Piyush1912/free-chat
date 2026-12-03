@@ -21,12 +21,13 @@ import (
 // defaultCapacity is the soak-test result on the reference machine: Linux
 // (an Ubuntu VM on an Apple laptop) with the server held to one core
 // (taskset -c 0, GOMAXPROCS=1), SQLite, the shared sender (plain writes)
-// and the load generator on the other cores. 14,000 people joined at 100 a
-// second and stayed 90 s with 0.01% failing (newcomers waited when the
-// server was busy, as the app does); at 16,000, 1.5% failed. Measure again
-// on the machine Drift runs on and set CAPACITY_USERS; see CapacityUsers
-// and docs/perf.
-const defaultCapacity = 14000
+// and the load generator on the other cores, with GC_PERCENT 200 and a
+// 1,400 MB memory limit (a 2 GB box). 16,000 people joined at 100 a second
+// and stayed 90 s with 0.2-0.3% failing in two runs (newcomers waited when
+// the server was busy, as the app does), memory held at 1.43 GB. Measure
+// again on the machine Drift runs on and set CAPACITY_USERS; see
+// CapacityUsers and docs/perf.
+const defaultCapacity = 16000
 
 type Config struct {
 	ServerPort string
@@ -35,6 +36,11 @@ type Config struct {
 	// BehindProxy trusts X-Forwarded-For; enable only behind your own proxy.
 	BehindProxy bool
 
+	// GCPercent and MemoryLimitMB tune Go's garbage collector (GOGC and
+	// GOMEMLIMIT, which .env cannot set: Go reads them before it loads).
+	// MemoryLimitMB 0 means 70% of the machine's memory.
+	GCPercent     int
+	MemoryLimitMB int
 	// MediaPipeDir holds the browser face detector (`make mediapipe`),
 	// served at /vendor/mediapipe/. Without it, photo blur uses the face
 	// service at BLUR_URL, if any.
@@ -149,6 +155,8 @@ func Load() (Config, error) {
 
 		DatabasePath:  get(e, "DATABASE_PATH", "./data/drift.db", text),
 		MediaPipeDir:  get(e, "MEDIAPIPE_DIR", "./data/mediapipe", text),
+		GCPercent:     get(e, "GC_PERCENT", 200, strconv.Atoi),
+		MemoryLimitMB: get(e, "MEMORY_LIMIT_MB", 0, strconv.Atoi),
 		DatabaseConns: get(e, "DATABASE_CONNS", database.DefaultMaxConns, strconv.Atoi),
 
 		JWTSecret: e.required("JWT_SECRET"),
@@ -204,6 +212,8 @@ func Load() (Config, error) {
 	e.check(cfg.MessageRateLimit > 0 && cfg.MessageRateWindow > 0, "MESSAGE_RATE_LIMIT and MESSAGE_RATE_WINDOW must be positive")
 	e.check(cfg.KnockRateLimit > 0 && cfg.KnockRateWindow > 0, "KNOCK_RATE_LIMIT and KNOCK_RATE_WINDOW must be positive")
 	e.check(cfg.LetterDelay >= time.Minute && cfg.LetterDelay < cfg.Retention, "LETTER_DELAY must be at least 60 seconds and shorter than DATA_RETENTION")
+	e.check(cfg.GCPercent >= 50 && cfg.GCPercent <= 1000, "GC_PERCENT must be 50-1000")
+	e.check(cfg.MemoryLimitMB >= 0, "MEMORY_LIMIT_MB must be 0 (automatic) or more")
 	e.check(slices.Contains([]string{"goroutines", "auto", "ring", "writes"}, cfg.SendMode), "SEND_MODE must be goroutines, auto, ring or writes")
 	e.check(cfg.RejoinGrace >= time.Second && cfg.RejoinGrace <= 10*time.Minute, "REJOIN_GRACE must be 1-600 seconds")
 	e.check(cfg.Retention >= time.Hour, "DATA_RETENTION must be at least 3600 seconds")

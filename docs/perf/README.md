@@ -104,6 +104,20 @@ the server's Retry-After, with some randomness, up to 5 times):
 **Capacity on one core is now 14,000** (`CAPACITY_USERS` defaults to it). It
 was 8,900 before this work.
 
+Then Go's garbage collector. Collecting less often (`GC_PERCENT=200`, Go's
+default is 100) with a cap on the heap (`MEMORY_LIMIT_MB=1400`, as on a
+2 GB box):
+
+| People | Default collector | GC_PERCENT 200, 1,400 MB limit |
+|---|---|---|
+| 14,000 | pass, 0.01% failed, 1,179 waits, p99 1.85 s | pass, 0.00%, 267 waits, p99 1.35 s |
+| 16,000 | fail, 1.46%; memory up to 2.2 GB | **pass, 0.18% and 0.31% in two runs; memory held at 1.43 GB** |
+
+Go reads its own settings before Drift loads `.env`, so the server applies
+these itself at start. `MEMORY_LIMIT_MB=0` (the default) uses 70% of the
+machine's memory. **Capacity on one core with a 2 GB box is now 16,000**
+(`CAPACITY_USERS` defaults to it).
+
 How to run these trials: `docs/perf/design-sqlite-and-event-loop.md`.
 
 ## Capacity (one core): 8,900 after batching, 4,900 before
