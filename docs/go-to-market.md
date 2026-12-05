@@ -9,6 +9,12 @@ When a number is our own estimate, the text says so and says how we got it.
 
 ---
 
+> **Update 2026-12-05:** Drift is now positioned as an 18+ place for
+> flirting, sexting, dates and friends with benefits, not a "calm chat
+> room". The plan for getting people in (women first, channel by channel,
+> costs and budgets) is in [marketing/](marketing/README.md). This file
+> stays as the background research: market, competitors and search.
+
 ## Summary
 
 **Our position, in one line:** Drift is the calm chat room for adults. You

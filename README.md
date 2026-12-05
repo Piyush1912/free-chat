@@ -51,6 +51,8 @@ can add moderators, in the control panel.
 - [SPEC.md](SPEC.md): the HTTP and WebSocket API.
 - [docs/deploy.md](docs/deploy.md): putting Drift on a server, with HTTPS,
   backups and updates.
+- [docs/marketing/](docs/marketing/README.md): the marketing plan, women
+  first: Instagram, Snapchat, games, influencers, adult networks, search.
 - [docs/naming.md](docs/naming.md): the brand name, domains and the search
   data we used to choose them.
 - [internal/database/schema.sql](internal/database/schema.sql): the whole
