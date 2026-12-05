@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/v3danth/free-chat/internal/mediapath"
 )
 
 // VoiceEncoder turns a recording, in whatever container the browser made,
@@ -34,6 +36,13 @@ type FFmpeg struct {
 	// slots bounds encodes running at once: each is a process using a
 	// core for a fraction of a second, and the box has one.
 	slots chan struct{}
+}
+
+// inputFormats are ffmpeg's demuxer names for the containers checkVoiceFile
+// accepts, by key prefix.
+var inputFormats = map[string]string{
+	mediapath.VoiceWebMPrefix: "matroska",
+	mediapath.VoiceMP4Prefix:  "mov",
 }
 
 // encodeTimeout bounds one encode; a minute of speech takes well under a
@@ -95,8 +104,15 @@ func (f *FFmpeg) Encode(ctx context.Context, raw []byte) ([]byte, int, error) {
 	if err := os.WriteFile(in, raw, 0o600); err != nil {
 		return nil, 0, err
 	}
+	format := inputFormats[voiceKeyPrefix(raw)]
+	if format == "" {
+		return nil, 0, ErrInvalidVoice
+	}
+	// The recording is a stranger's: ffmpeg reads it as the one container
+	// the upload check saw, and may open no file or URL it names.
 	encode := exec.CommandContext(ctx, f.ffmpeg,
 		"-hide_banner", "-nostdin", "-loglevel", "error",
+		"-protocol_whitelist", "file", "-f", format,
 		"-i", in,
 		"-map", "0:a:0", "-map_metadata", "-1", "-map_chapters", "-1",
 		"-t", strconv.Itoa(MaxVoiceMS/1000),

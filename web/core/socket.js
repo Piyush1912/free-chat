@@ -7,6 +7,7 @@ import { toast } from './dom.js';
 import { conn, state } from './state.js';
 import { t } from './words.js';
 import { deviceQuery } from './device.js';
+import { isCompactLine, lineFromCompact } from './lines.js';
 
 const RETRY_FIRST_MS = 500;
 const RETRY_MAX_MS = 15000;
@@ -43,6 +44,7 @@ export function connect(onFrame, onRefused) {
     for (const line of e.data.split('\n')) {
       let frame;
       try { frame = JSON.parse(line); } catch { continue; }
+      if (isCompactLine(frame)) frame = lineFromCompact(frame);
       if (!isAnswerShown(frame)) onFrame(frame);
     }
   };

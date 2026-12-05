@@ -939,6 +939,7 @@ The control panel for staff. Every page loads the same way.
 | DESK-30 | confirm | Close room | rooms | reloaded, toast; the room leaves every picker |
 | DESK-31 | people | possible ban evasion listed | people | a box above the list names each account and the banned one, "Same browser" (strong) or "Similar device" (weak); the row of anyone online is marked |
 | DESK-32 | any page | a socket connects | same | it carries this browser's random id (kept across reloads) and a hash of coarse traits, for the evasion signal |
+| DESK-33 | people | trust scores loaded | people | each row shows "Karma N · band" (low and trusted coloured); its title lists why, largest first |
 
 ```mermaid
 stateDiagram-v2
@@ -1010,20 +1011,27 @@ stateDiagram-v2
 
 ## 29. ROOM (doc only)
 
-Which public room this device is in. Admins open and close rooms on the
-desk. The server sends the new list to everyone at once. With one room the
-pane's title reads "The Room"; with more it is a picker.
+Which public room this device shows. The server puts everyone in the main
+room, their country's and city's rooms and a room for each tag on their
+card, all at once, and names the room to show first: the most specific
+place room with 5 people in it, else the main room. Admins also open and
+close rooms on the desk, which people join by picking them. No room is
+ever left: rooms not on screen keep their lines and an unread count in
+the picker. With one room the pane's title reads "The Room"; with more it
+is a picker.
 
 | id | state | event | next | notes |
 | --- | --- | --- | --- | --- |
 | ROOM-1 | single | hello with one room | single | title only, no picker |
 | ROOM-2 | single | a room opens | picker | the picker lists every open room |
-| ROOM-3 | picker | pick another room | picker | leave the old room, join the new one; the feed shows only its lines; new lines go to it |
+| ROOM-3 | picker | pick another room | picker | the feed shows only its lines and new lines go to it; a desk room is joined, nothing is left |
 | ROOM-4 | picker | the room is renamed | picker | the new name shows; the person stays |
 | ROOM-5 | picker, in a room that closes | room closes | single or picker | back in the main room, toast "X closed. You are back in Y." |
 | ROOM-6 | picker | reload | picker | back in the same room |
-| ROOM-7 | any | hello, and the saved room has closed | single or picker | the main room |
+| ROOM-7 | any | hello, and the saved room has closed | single or picker | the room the server names first; no join sent |
 | ROOM-8 | picker | rooms close until one is left | single | the picker goes |
+| ROOM-9 | picker | a line in a room not on screen | picker | its unread count shows in the picker; a mention there still toasts |
+| ROOM-10 | any | hello from a place or with tags | picker | in the main, country, city and tag rooms at once; the first room is the place room with 5 people, else main |
 
 ```mermaid
 stateDiagram-v2

@@ -51,12 +51,19 @@ func socketOrigin(publicURL string) string {
 
 // SecurityHeaders sets the browser protections on every response: the
 // content policy, no framing (clickjacking), no MIME sniffing, and no
-// full URLs leaking to other sites in the Referer header.
-func SecurityHeaders(policy string) func(http.Handler) http.Handler {
+// full URLs leaking to other sites in the Referer header. With https (the
+// public address is https://), browsers are also told to use HTTPS only
+// for the next year (HSTS), so nobody can be talked down to plain HTTP;
+// browsers ignore that header on a plain HTTP page, such as development.
+func SecurityHeaders(policy string, https bool) func(http.Handler) http.Handler {
 	// Every request runs this, so the values are built once and shared:
 	// Header.Set would allocate a fresh slice per header per request. The
 	// slices have capacity 1, so a later Add copies instead of writing here.
 	csp, deny, sameOrigin, nosniff := []string{policy}, []string{"DENY"}, []string{"same-origin"}, []string{"nosniff"}
+	var hsts []string
+	if https {
+		hsts = []string{"max-age=31536000"}
+	}
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			h := w.Header()
@@ -64,6 +71,9 @@ func SecurityHeaders(policy string) func(http.Handler) http.Handler {
 			h["X-Frame-Options"] = deny
 			h["Referrer-Policy"] = sameOrigin
 			h["X-Content-Type-Options"] = nosniff
+			if hsts != nil {
+				h["Strict-Transport-Security"] = hsts
+			}
 			next.ServeHTTP(w, r)
 		})
 	}

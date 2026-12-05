@@ -2,7 +2,6 @@ package chat
 
 import (
 	"context"
-	"github.com/v3danth/free-chat/internal/user"
 	"log/slog"
 	"sync"
 	"time"
@@ -10,13 +9,16 @@ import (
 	"github.com/v3danth/free-chat/internal/apperr"
 	"github.com/v3danth/free-chat/internal/fanout"
 	"github.com/v3danth/free-chat/internal/filter"
+	"github.com/v3danth/free-chat/internal/geo"
 	"github.com/v3danth/free-chat/internal/id"
+	"github.com/v3danth/free-chat/internal/karma"
 	"github.com/v3danth/free-chat/internal/letters"
 	"github.com/v3danth/free-chat/internal/media"
 	"github.com/v3danth/free-chat/internal/mediaticket"
 	"github.com/v3danth/free-chat/internal/message"
 	"github.com/v3danth/free-chat/internal/ratelimit"
 	"github.com/v3danth/free-chat/internal/rooms"
+	"github.com/v3danth/free-chat/internal/user"
 )
 
 const dbTimeout = 5 * time.Second
@@ -65,7 +67,7 @@ type Muter interface {
 
 type Blocks interface {
 	Between(ctx context.Context, user uint64) (map[uint64]struct{}, error)
-	Add(ctx context.Context, blocker, blocked uint64) error
+	Add(ctx context.Context, blocker, blocked uint64) (added bool, err error)
 	Remove(ctx context.Context, blocker, blocked uint64) error
 }
 
@@ -121,6 +123,17 @@ type Deps struct {
 	// at once when the browser is a banned one, and reports so; otherwise
 	// it records the signals. Nil checks nothing.
 	CheckDevice func(ctx context.Context, u user.User, id, print string) (banned bool)
+	// Place finds where an address is (internal/geo), and PlaceRooms opens
+	// and closes the rooms for those places (places.go). Either nil means
+	// no place rooms: everyone is in the main room only.
+	Place      func(ip string) geo.Place
+	PlaceRooms PlaceRooms
+	// Karma records what people do for their trust score (internal/karma);
+	// nil records nothing.
+	Karma KarmaRecorder
+	// KarmaTimeUnit is the time in the room worth one karma.TimeOnline
+	// (default 10 minutes; shorter in tests).
+	KarmaTimeUnit time.Duration
 }
 
 // defaultRejoinGrace covers a reload (a second or two) and a dropped
@@ -156,7 +169,9 @@ type Hub struct {
 	// roomList is order with names, as hello sends it. It is replaced, never
 	// changed in place, so a hello can send it without copying.
 	roomList []roomView
-	doors    map[pair]*door
+	// placeRooms maps a place ("IN", "IN/Mumbai") to its open room.
+	placeRooms map[string]uint64
+	doors      map[pair]*door
 	// declined maps a pair to whoever declined the other's knock, so the
 	// knocker cannot knock again until one of them leaves.
 	declined map[pair]uint64
@@ -184,19 +199,20 @@ type absence struct {
 }
 
 // NewHub starts with the live rooms and their recent messages (newest
-// first, as the repository returns them), so joining never reads MySQL.
+// first, as the repository returns them), so joining never reads the database.
 func NewHub(d Deps, live []rooms.Room, recent map[uint64][]message.Entry) *Hub {
 	if d.CommandLimiter == nil {
 		d.CommandLimiter = ratelimit.New(defaultCommandRate)
 	}
 	h := &Hub{
-		Deps:      d,
-		clients:   make(map[uint64]*Client),
-		rooms:     make(map[uint64]*room),
-		doors:     make(map[pair]*door),
-		declined:  make(map[pair]uint64),
-		absent:    make(map[uint64]*absence),
-		spamMuted: make(map[uint64]spamStrikes),
+		Deps:       d,
+		clients:    make(map[uint64]*Client),
+		rooms:      make(map[uint64]*room),
+		placeRooms: make(map[string]uint64),
+		doors:      make(map[pair]*door),
+		declined:   make(map[pair]uint64),
+		absent:     make(map[uint64]*absence),
+		spamMuted:  make(map[uint64]spamStrikes),
 	}
 	if h.RejoinGrace <= 0 {
 		h.RejoinGrace = defaultRejoinGrace
@@ -210,13 +226,12 @@ func NewHub(d Deps, live []rooms.Room, recent map[uint64][]message.Entry) *Hub {
 		}
 	}
 	for _, r := range live {
-		rm := h.newRoom(r)
+		h.addRoomLocked(r)
+		rm := h.rooms[r.ID]
 		entries := recent[r.ID]
 		for i := len(entries) - 1; i >= 0; i-- {
 			rm.push(h.entryEvent(entries[i]), d.HistoryLimit)
 		}
-		h.rooms[r.ID] = rm
-		h.order = append(h.order, r.ID)
 	}
 	h.roomList = h.roomListLocked()
 	return h
@@ -283,4 +298,25 @@ func (h *Hub) withDB(fn func(context.Context) error) error {
 	ctx, cancel := context.WithTimeout(context.Background(), dbTimeout)
 	defer cancel()
 	return fn(ctx)
+}
+
+// KarmaRecorder takes karma events without waiting (karma.Recorder).
+type KarmaRecorder interface {
+	Add(user uint64, e karma.Event)
+	AddBy(user uint64, e karma.Event, actor uint64)
+}
+
+// karma records that user did e, when there is a recorder.
+func (h *Hub) karma(user uint64, e karma.Event) {
+	if h.Karma != nil {
+		h.Karma.Add(user, e)
+	}
+}
+
+// karmaBy records that actor caused e for user, for events that count
+// once per person (karma.Rule Distinct).
+func (h *Hub) karmaBy(user uint64, e karma.Event, actor uint64) {
+	if h.Karma != nil {
+		h.Karma.AddBy(user, e, actor)
+	}
 }

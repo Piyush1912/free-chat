@@ -17,7 +17,7 @@ The API itself is in [SPEC.md](../SPEC.md).
 
 | # | Feature | Status |
 |---|---|---|
-| 1 | Karma (trust score) | Partly built |
+| 1 | Karma (trust score) | Skeleton built; rules to set |
 | 2 | Knock first before a private chat | Built |
 | 3 | Hide phone numbers, UPI IDs and outside links | Built |
 | 4 | Ban by device | Built: automatic on a strong match |
@@ -40,21 +40,31 @@ The API itself is in [SPEC.md](../SPEC.md).
 score (spammers, abusive people) are quietly moved into their own pool,
 where they mostly meet each other.
 
-**Status: partly built.**
+**Status: skeleton built; the rules are placeholders.**
 
-- Built: a "trusted person" is a member, or a guest whose account is at
-  least 30 minutes old. Only trusted people's reports can hide a message
-  on their own.
-- Built: sending the same line more than 3 times mutes for 10 minutes.
-- Not built: a score that goes up and down, and the separate pool.
+- Built before: a "trusted person" is a member, or a guest whose account
+  is at least 30 minutes old. Only trusted people's reports can hide a
+  message on their own. Repeats and links mute automatically.
+- Built now (internal/karma): every event below is recorded where it
+  happens, off the hot path, and a score is the sum of the last 30 days'
+  events, each capped per day so nothing can be farmed. Only the events
+  are stored, not points, so changing a number in `karma.Rules` changes
+  every score at once.
+  - Raises it: time in the room, a knock answered, a long conversation
+    (both wrote 20+ lines), getting closer, a profile photo, a photo or
+    voice note shared, a report of theirs upheld.
+  - Lowers it: a report against them upheld, a spam mute, a link or
+    blocked word refused, being blocked, a knock declined, sending faster
+    than a person, being kicked or banned, a report of theirs dismissed.
+  - Not wired: "came back as promised", since the server does not keep
+    "see you tomorrow" promises (the browser does).
+- The desk's People page shows each person's score and band, and why.
+- Not built: anything that acts on the score (the separate pool, looser
+  limits for trusted people). It waits for the rules.
 
-**Open:**
-
-- What raises the score (long chats, being thanked, accepted knocks) and
-  what lowers it (reports a moderator agreed with, mutes, blocks).
-- Moderators must be able to see the score and why it changed.
-- A moved person should not be able to tell from the app that they were
-  moved. Moderators can undo it.
+**Open (the rules):** the points, caps and bands in `internal/karma/rules.go`,
+the long-conversation length (`longChatLines`), the 30-day window, and what
+each band changes.
 
 ### 2. Knock first before a private chat
 

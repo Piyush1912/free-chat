@@ -20,6 +20,10 @@ import (
 	"github.com/v3danth/free-chat/internal/httpx"
 )
 
+// Go's own table has no type for the web manifest, and a host's
+// /etc/mime.types may or may not, so it is registered here.
+func init() { _ = mime.AddExtensionType(".webmanifest", "application/manifest+json") }
+
 // maxCached bounds what is held in memory; larger files stream from disk.
 const maxCached = 2 << 20
 

@@ -116,10 +116,6 @@ func (r *SQLiteRepository) IsHashBanned(ctx context.Context, sha []byte) (bool, 
 // ClaimView relies on the primary key: of two racing opens, exactly one
 // inserts the row.
 func (r *SQLiteRepository) ClaimView(ctx context.Context, messageID, viewer uint64) (bool, error) {
-	res, err := r.stmts.ExecContext(ctx, `INSERT OR IGNORE INTO message_views (message_id, viewer_id) VALUES (?, ?)`, messageID, viewer)
-	if err != nil {
-		return false, err
-	}
-	n, err := res.RowsAffected()
+	n, err := database.Affected(r.stmts.ExecContext(ctx, `INSERT OR IGNORE INTO message_views (message_id, viewer_id) VALUES (?, ?)`, messageID, viewer))
 	return n == 1, err
 }

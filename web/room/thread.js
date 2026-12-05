@@ -2,7 +2,7 @@
 // thread of bubbles and markers, the reveal ladder, and the composer or
 // the bar that replaces it once the chat has ended.
 
-import { sheet, submitText } from '../ui/controls.js';
+import { fillText, sheet, submitText, trackTyping } from '../ui/controls.js';
 import { append, h, icon } from '../core/dom.js';
 import { mediaButtons } from '../media/media.js';
 import { richText } from '../ui/mentions.js';
@@ -166,15 +166,20 @@ function dmComposer(peerId, c) {
     class: 'input', id: 'dm-input', maxlength: 1000, autocomplete: 'off', disabled: !canSend,
     placeholder: { none: t('knockPh'), incoming: t('replyPh'), outgoing: t('knockSent') }[phase] ?? t('msgPh'), 'aria-label': t('msgPh'),
   });
-  return h('form', { class: 'composer', onsubmit: submitText(input, guarded(`dm${peerId}`, (content) => send({ type: 'dm', to: peerId, content }))) },
+  const form = h('form', { class: 'composer', onsubmit: submitText(input, guarded(`dm${peerId}`, (content) => send({ type: 'dm', to: peerId, content }))) },
     // A knock must be words; photos and GIFs wait until both get closer.
     phase === 'open' && c.ladder === 'close' ? mediaButtons('dm', (m, opts = {}) => send({ type: 'dm', to: peerId, media_id: m.id, view_once: !!opts.once }), t('sendTo', { name: c.peer.name })) : null,
     canSend ? h('button', {
       class: 'icon-btn bare', type: 'button', title: t('opener'), 'aria-label': t('opener'),
-      onclick: () => { input.value = opener(c.peer, Date.now()); input.focus(); },
+      onclick: () => {
+        fillText(input, opener(c.peer, Date.now()));
+        input.focus();
+      },
     }, icon('spark')) : null,
     input,
     h('button', { class: 'icon-btn send', type: 'submit', disabled: !canSend, 'aria-label': t('send') }, icon('send')));
+  trackTyping(form, input);
+  return form;
 }
 
 // openChatMenu is the sheet behind a chat's "more" button.

@@ -3,7 +3,7 @@
 // The overview page is desk-overview.js.
 
 import { api } from '../core/api.js';
-import { chipGroup, closeButton, confirmDialog, dialog, errorState, formSheet, withBusyButton } from '../ui/controls.js';
+import { chipGroup, closeButton, confirmDialog, dialog, errorState, formSheet, withBusyButton, withBusyForm } from '../ui/controls.js';
 import { $, debounce, focusedKey, h, icon, refocus, toast } from '../core/dom.js';
 import { deskOverview } from './overview.js';
 import { banUser, dismissReports, kickUser, muteUser, removeMedia, removeMessage, unbanUser, unmuteUser } from './moderation.js';
@@ -28,6 +28,8 @@ let mutedUntil = new Map();
 // evasion maps an account to the banned account it may be (GET
 // /admin/evasion): a hint for a moderator to look at, never a ban.
 let evasion = new Map();
+// karmaScores maps an account to its trust score (GET /admin/karma).
+let karmaScores = new Map();
 
 // deskTabs lists the pages this staff member may open: Rooms and Staff are
 // admin only.
@@ -120,6 +122,38 @@ function deskPeople(page) {
   refreshEvasion(page);
 }
 
+// KARMA_BATCH is how many scores one request asks for (the server's cap).
+const KARMA_BATCH = 200;
+
+// karmaAsked holds who has been asked for, so each person shown is asked
+// once, as they first appear in the list.
+const karmaAsked = new Set();
+
+// loadKarma fetches the trust scores of shown people not asked for yet.
+// The list works without them, so a failure only says they are missing.
+async function loadKarma(shown) {
+  const ids = shown.map((p) => p.id).filter((id) => !karmaAsked.has(id));
+  if (!ids.length) return;
+  for (const id of ids) karmaAsked.add(id);
+  try {
+    for (let i = 0; i < ids.length; i += KARMA_BATCH) {
+      const scores = await api('GET', `/admin/karma?ids=${ids.slice(i, i + KARMA_BATCH).join(',')}`);
+      for (const sc of scores) karmaScores.set(sc.user_id, sc);
+    }
+  } catch (ex) {
+    for (const id of ids) karmaAsked.delete(id); // try again on the next draw
+    toast(t('loadFailed', { what: 'karma', why: asSentence(ex.message) }), true, 'karma');
+    return;
+  }
+  refreshDeskPeople();
+}
+
+// karmaTag shows a score and its band; its title says why, largest first.
+function karmaTag(sc) {
+  const why = sc.reasons.map((r) => `${r.points > 0 ? '+' : ''}${r.points} ${r.why} (${r.count})`).join('\n') || 'Nothing yet';
+  return h('span', { class: `tag karma-tag ${sc.band}`, title: why }, `Karma ${sc.points} · ${sc.band}`);
+}
+
 // evasionWords says which signal matched: the same stored browser id is
 // strong; similar traits may be two people with the same phone model.
 const evasionWords = (s) => (s.signal === 'id'
@@ -194,6 +228,7 @@ function peopleListBody(everyone, matches, query) {
   if (!everyone.length) return h('div', { class: 'empty' }, conn.is('live') ? 'Nobody else is online right now.' : 'Connecting to the room...');
   if (!matches.length) return h('div', { class: 'empty' }, `Nobody online has a name with "${query}" in it.`);
   const shown = matches.slice(0, PEOPLE_SHOWN);
+  loadKarma(shown);
   return [
     h('div', { class: 'table' }, shown.map(personRow)),
     matches.length > shown.length
@@ -217,6 +252,7 @@ function personRow(p) {
       h('b', { class: 'who-name', 'data-gender': role ? null : p.gender || null, 'data-role': role }, p.name), ' ', flag(p.country),
       muted ? [' ', h('span', { class: 'tag muted-until' }, t('mutedUntil', { time: clock(mutedUntil.get(p.id) / 1000) }))] : null,
       evasion.has(p.id) ? [' ', h('span', { class: `tag evasion-tag ${evasion.get(p.id).signal}` }, evasionWords(evasion.get(p.id)))] : null,
+      karmaScores.has(p.id) ? [' ', karmaTag(karmaScores.get(p.id))] : null,
       h('br'), h('span', { class: 'muted' }, facts),
       more ? [h('br'), h('small', { class: 'muted' }, more)] : null),
     role
@@ -299,21 +335,12 @@ function staffForm() {
   const submit = h('button', { class: 'btn primary', type: 'submit' }, 'Create staff account');
   const form = h('form', {
     class: 'panel-card staff-form',
-    onsubmit: async (e) => {
-      e.preventDefault();
-      err.textContent = '';
+    onsubmit: withBusyForm(err, submit, async () => {
       const v = (k) => form.querySelector(`[name=${k}]`).value.trim();
-      submit.disabled = true;
-      try {
-        await api('POST', '/admin/staff', { name: v('name'), age: Number(v('age')), gender, email: v('email'), password: form.querySelector('[name=password]').value, role });
-        toast(`Staff account for ${v('name')} created. Give them the email and password in private.`);
-        await reloadDeskPage();
-      } catch (ex) {
-        err.textContent = asSentence(ex.message);
-      } finally {
-        submit.disabled = false;
-      }
-    },
+      await api('POST', '/admin/staff', { name: v('name'), age: Number(v('age')), gender, email: v('email'), password: form.querySelector('[name=password]').value, role });
+      toast(`Staff account for ${v('name')} created. Give them the email and password in private.`);
+      await reloadDeskPage();
+    }),
   },
     h('h2', {}, 'Add a staff member'),
     h('p', { class: 'fine' }, 'They sign in with this email and password. Give them the password in private and ask them to change it.'),
@@ -400,20 +427,11 @@ function roomForm() {
   const submit = h('button', { class: 'btn primary', type: 'submit' }, 'Open room');
   return h('form', {
     class: 'panel-card room-form',
-    onsubmit: async (e) => {
-      e.preventDefault();
-      err.textContent = '';
-      submit.disabled = true;
-      try {
-        const room = await api('POST', '/admin/rooms', { name: name.value });
-        toast(`${room.name} is open.`);
-        await reloadDeskPage();
-      } catch (ex) {
-        err.textContent = asSentence(ex.message);
-      } finally {
-        submit.disabled = false;
-      }
-    },
+    onsubmit: withBusyForm(err, submit, async () => {
+      const room = await api('POST', '/admin/rooms', { name: name.value });
+      toast(`${room.name} is open.`);
+      await reloadDeskPage();
+    }),
   },
     h('h2', {}, 'Open a room'),
     h('p', { class: 'fine' }, 'A room for a topic or a language. 2 to 32 letters, numbers, spaces or & \' -. Up to 30 rooms.'),
@@ -474,45 +492,35 @@ function reportEvidence(ev, notes) {
   return evidence;
 }
 
-// reportedImage shows a reported photo only when the moderator asks:
-// opening it is written to the audit log, and photos have no public URL,
-// so it is fetched with the session.
-// reportedVoice plays a reported voice note on request, from memory,
-// like reportedImage shows a photo; opening it is audited the same way.
-function reportedVoice(url) {
+// reportedMedia shows a reported photo, or plays a voice note, only when
+// the moderator asks: opening it is written to the audit log, and media
+// have no public URL, so it is fetched with the session. show makes what
+// is shown from the fetched file's address.
+function reportedMedia(url, { label, iconName, note, show }) {
   const box = h('div', { class: 'reported-image' });
-  const show = h('button', {
+  const open = h('button', {
     class: 'btn sm', type: 'button',
     onclick: withBusyButton(async () => {
       try {
-        const src = URL.createObjectURL(await fetchImage(url, state.token));
-        box.replaceChildren(h('audio', { controls: true, src, autoplay: true }));
+        box.replaceChildren(show(URL.createObjectURL(await fetchImage(url, state.token))));
       } catch (ex) {
         box.append(h('p', { class: 'error-text' }, asSentence(ex.message)));
       }
     }),
-  }, icon('play', 16), 'Play the voice note');
-  box.append(show, h('small', { class: 'muted' }, 'Playing it is written to the audit log.'));
+  }, icon(iconName, 16), label);
+  box.append(open, h('small', { class: 'muted' }, note));
   return box;
 }
 
-function reportedImage(url) {
-  const box = h('div', { class: 'reported-image' });
-  const show = h('button', {
-    class: 'btn sm', type: 'button',
-    onclick: withBusyButton(async () => {
-      try {
-        const src = URL.createObjectURL(await fetchImage(url, state.token));
-        const img = h('img', { src, alt: 'The reported photo', onload: () => URL.revokeObjectURL(src) });
-        box.replaceChildren(img);
-      } catch (ex) {
-        box.append(h('p', { class: 'error-text' }, asSentence(ex.message)));
-      }
-    }),
-  }, icon('eye', 16), 'Show the photo');
-  box.append(show, h('small', { class: 'muted' }, 'Opening it is written to the audit log.'));
-  return box;
-}
+const reportedImage = (url) => reportedMedia(url, {
+  label: 'Show the photo', iconName: 'eye', note: 'Opening it is written to the audit log.',
+  show: (src) => h('img', { src, alt: 'The reported photo', onload: () => URL.revokeObjectURL(src) }),
+});
+
+const reportedVoice = (url) => reportedMedia(url, {
+  label: 'Play the voice note', iconName: 'play', note: 'Playing it is written to the audit log.',
+  show: (src) => h('audio', { controls: true, src, autoplay: true }),
+});
 
 function reportCard(group) {
   const r = group[0];
@@ -567,22 +575,15 @@ async function deskWords(page) {
     h('p', { class: 'fine measure' }, t('wordHelp')),
     h('form', {
       class: 'word-form',
-      onsubmit: async (e) => {
-        e.preventDefault();
+      onsubmit: withBusyForm(err, submit, async () => {
         const text = word.value.trim();
-        err.textContent = wordProblem(text, action.value);
-        if (err.textContent) return;
-        submit.disabled = true;
-        try {
-          await api('POST', '/admin/words', { word: text, action: action.value });
-          toast(t('wordAdded', { word: text }));
-          await reloadDeskPage();
-        } catch (ex) {
-          err.textContent = asSentence(ex.message);
-        } finally {
-          submit.disabled = false;
-        }
-      },
+        const problem = wordProblem(text, action.value);
+        if (problem) return problem;
+        await api('POST', '/admin/words', { word: text, action: action.value });
+        toast(t('wordAdded', { word: text }));
+        await reloadDeskPage();
+        return '';
+      }),
     }, word, action, submit),
     err);
   const words = await deskData(page, 'banned words', '/admin/words');

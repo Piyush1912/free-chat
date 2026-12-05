@@ -35,9 +35,11 @@ func (r *SQLiteRepository) Between(ctx context.Context, user uint64) (map[uint64
 	return set, nil
 }
 
-func (r *SQLiteRepository) Add(ctx context.Context, blocker, blocked uint64) error {
-	_, err := r.stmts.ExecContext(ctx, `INSERT OR IGNORE INTO blocks (blocker_id, blocked_id) VALUES (?, ?)`, blocker, blocked)
-	return err
+// Add blocks blocked for blocker and reports whether the block is new: a
+// repeat is no news, and must not count against blocked twice.
+func (r *SQLiteRepository) Add(ctx context.Context, blocker, blocked uint64) (bool, error) {
+	n, err := database.Affected(r.stmts.ExecContext(ctx, `INSERT OR IGNORE INTO blocks (blocker_id, blocked_id) VALUES (?, ?)`, blocker, blocked))
+	return n == 1, err
 }
 
 func (r *SQLiteRepository) Remove(ctx context.Context, blocker, blocked uint64) error {

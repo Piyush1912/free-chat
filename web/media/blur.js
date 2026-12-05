@@ -13,7 +13,7 @@ import { state } from '../core/state.js';
 import { fetchImage } from './private-image.js';
 
 // MEDIAPIPE must match MEDIAPIPE_VERSION in the Makefile.
-const MEDIAPIPE = '/vendor/mediapipe/1.2.3';
+const MEDIAPIPE = '/vendor/mediapipe/1.3.0';
 
 // BlurUnavailable means the detector could not load here (not downloaded on
 // the server, an old browser, offline); the caller can use the server's face

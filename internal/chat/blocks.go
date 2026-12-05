@@ -3,6 +3,8 @@ package chat
 import (
 	"context"
 	"encoding/json"
+
+	"github.com/v3danth/free-chat/internal/karma"
 )
 
 // block is mutual and silent: each side simply disappears for the other.
@@ -10,8 +12,15 @@ func (h *Hub) block(c *Client, target uint64) error {
 	if target == c.id() {
 		return errSelf
 	}
-	if err := h.withDB(func(ctx context.Context) error { return h.Blocks.Add(ctx, c.id(), target) }); err != nil {
+	var added bool
+	if err := h.withDB(func(ctx context.Context) (err error) {
+		added, err = h.Blocks.Add(ctx, c.id(), target)
 		return err
+	}); err != nil {
+		return err
+	}
+	if added { // a repeat block, or block-unblock-block, must not pile up (karma counts distinct blockers)
+		h.karmaBy(target, karma.BlockedBy, c.id())
 	}
 
 	k := pairOf(c.id(), target)
@@ -61,7 +70,7 @@ func (h *Hub) unblock(c *Client, target uint64) error {
 	if peer != nil {
 		peer.blocked = theirs
 		visible = !blockedLocked(c, peer)
-		cCard, pCard = c.card, peer.card
+		cCard, pCard = c.compact, peer.compact
 	}
 	h.mu.Unlock()
 

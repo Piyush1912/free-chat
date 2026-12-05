@@ -1,5 +1,5 @@
 // Package usertest provides an in-memory user.Repository that enforces the
-// same constraints as the MySQL schema, for use in other packages' tests.
+// same constraints as the database schema, for use in other packages' tests.
 package usertest
 
 import (

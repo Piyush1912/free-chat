@@ -16,11 +16,7 @@ func Routes(mux *http.ServeMux, svc *Service, ipOf httpx.IPResolver) {
 
 	mux.HandleFunc("GET /auth/challenge", httpx.NoStore(func(w http.ResponseWriter, _ *http.Request) {
 		c, err := svc.Challenge(time.Now())
-		if err != nil {
-			httpx.Error(w, err)
-			return
-		}
-		httpx.JSON(w, http.StatusOK, c)
+		httpx.Reply(w, http.StatusOK, c, err)
 	}))
 
 	// Sign-in answers carry a token and the account's own details.
@@ -49,11 +45,7 @@ func Routes(mux *http.ServeMux, svc *Service, ipOf httpx.IPResolver) {
 
 	// Leave ends every session the account has, not only this tab's.
 	mux.Handle("POST /auth/logout", svc.RequireBearer(ipOf, func(w http.ResponseWriter, r *http.Request, id Identity) {
-		if err := svc.Logout(r.Context(), id.UserID); err != nil {
-			httpx.Error(w, err)
-			return
-		}
-		w.WriteHeader(http.StatusNoContent)
+		httpx.NoContent(w, svc.Logout(r.Context(), id.UserID))
 	}))
 }
 

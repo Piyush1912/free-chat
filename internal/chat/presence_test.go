@@ -53,8 +53,8 @@ func queued(t *testing.T, c *Client) [][]map[string]any {
 		case frame := <-c.send:
 			var lines []map[string]any
 			for _, line := range strings.Split(string(frame), "\n") {
-				var ev map[string]any
-				if err := json.Unmarshal([]byte(line), &ev); err != nil {
+				ev, err := decodeFrame([]byte(line))
+				if err != nil {
 					t.Fatalf("frame line %q: %v", line, err)
 				}
 				lines = append(lines, ev)

@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"github.com/v3danth/free-chat/internal/karma"
 	"github.com/v3danth/free-chat/internal/message"
 	"github.com/v3danth/free-chat/internal/user"
 )
@@ -37,6 +38,33 @@ type door struct {
 	// closer holds who asked to get closer. Photos are shared only once both
 	// have, so neither side is ever shown more than they agreed to.
 	closer map[uint64]bool
+	// lines counts each side's messages once the door is open, for karma's
+	// long conversation; long is set once it has been counted.
+	lines map[uint64]int
+	long  bool
+}
+
+// longChatLines is how many lines each side must write for a long
+// conversation (karma.LongChat). A placeholder, like karma.Rules.
+const longChatLines = 20
+
+// countLineLocked counts a line from from in an open door and reports
+// whether the door just became a long conversation. The caller holds h.mu.
+func (d *door) countLineLocked(from uint64) bool {
+	if d.lines == nil {
+		d.lines = make(map[uint64]int, 2)
+	}
+	d.lines[from]++
+	if d.long || len(d.lines) < 2 {
+		return false
+	}
+	for _, n := range d.lines {
+		if n < longChatLines {
+			return false
+		}
+	}
+	d.long = true
+	return true
 }
 
 func (d *door) isClose() bool { return len(d.closer) == 2 }
@@ -70,6 +98,7 @@ func (h *Hub) sendDM(c *Client, cmd dmCmd) error {
 		return err
 	}
 	if isKnock && !h.KnockLimiter.Allow(c.id()) {
+		h.karma(c.id(), karma.RateLimited)
 		return errTooManyKnock
 	}
 	m := message.NewDirect(h.IDs.Next(), cmd.to, c.id(), out.name, out.body, out.att.ID)
@@ -97,8 +126,19 @@ func (h *Hub) sendDM(c *Client, cmd dmCmd) error {
 		c.deliver(encode(doorEvent{Type: "door", With: user.ToKnown(peer.user, peer.since)}))
 		peer.deliver(encode(doorEvent{Type: "door", With: user.ToKnown(c.user, c.since)}))
 	}
+	long := !knock && !opened && h.doors[pairOf(c.id(), cmd.to)].countLineLocked(c.id())
 	h.mu.Unlock()
 
+	switch {
+	case opened:
+		h.karma(cmd.to, karma.KnockAnswered) // someone chose to talk to the knocker
+	case long:
+		h.karma(c.id(), karma.LongChat)
+		h.karma(cmd.to, karma.LongChat)
+	}
+	if out.att.ID != 0 {
+		h.karma(c.id(), karma.ImageShared)
+	}
 	h.store(m)
 	return nil
 }
@@ -204,7 +244,12 @@ func (h *Hub) askCloser(c *Client, target uint64) error {
 	if d.closer == nil {
 		d.closer = make(map[uint64]bool, 2)
 	}
+	wasClose := d.isClose()
 	d.closer[c.id()] = true
+	if !wasClose && d.isClose() { // once, as both have now chosen it
+		h.karma(c.id(), karma.GotCloser)
+		h.karma(target, karma.GotCloser)
+	}
 
 	mine := closerEvent{Type: "closer", With: target, ladderView: d.ladder(c.id(), target)}
 	theirs := closerEvent{Type: "closer", With: c.id(), ladderView: d.ladder(target, c.id())}
@@ -244,6 +289,7 @@ func (h *Hub) decline(c *Client, knocker uint64) error {
 	}
 	delete(h.doors, k)
 	h.declined[k] = c.id()
+	h.karma(knocker, karma.KnockDeclined)
 	c.deliver(encode(doorClosedEvent{Type: "door_closed", With: knocker, Reason: "declined", ByMe: true}))
 	if peer, online := h.clients[knocker]; online {
 		peer.deliver(encode(doorClosedEvent{Type: "door_closed", With: c.id(), Reason: "declined"}))

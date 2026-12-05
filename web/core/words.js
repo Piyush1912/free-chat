@@ -20,7 +20,7 @@ const WORDS = {
   email: 'Email', password: 'Password', signIn: 'Sign in', back: 'Back',
   room: 'The Room', lastLines: 'Only the last 20 lines are kept',
   pickRoom: 'Room', roomClosed: '{name} closed. You are back in {main}.',
-  sayRoom: 'Say something to the room...', send: 'Send', sendPhoto: 'Send a photo',
+  sayRoom: 'Message the room', send: 'Send', sendPhoto: 'Send a photo',
   people: 'Here now', chats: 'Chats',
   knock: 'Knock', open: 'Open chat', leave: 'Leave', you: 'you',
   noKnocks: 'Not taking knocks', membersKnock: 'Takes knocks from members',

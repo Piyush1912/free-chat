@@ -49,6 +49,12 @@ type Client struct {
 
 	mu     sync.Mutex // guards closed and the close of send
 	closed bool
+	// places are this person's place rooms, city first (places.go). Set
+	// before the client is registered and never changed.
+	places []uint64
+	// tagRooms are the rooms for the tags on this person's card, as they
+	// were when the socket connected.
+	tagRooms []uint64
 	// fan writes this socket from the hub's shared sender (fanout.go)
 	// instead of send and writePump; nil on the goroutine path.
 	fan *fanout.Conn
@@ -57,8 +63,9 @@ type Client struct {
 	user  user.User
 	since time.Time
 	// card is user's Card, encoded once per change rather than once per
-	// reader. compact is the same card in hello's short form (compactCard):
-	// every arrival sends the newcomer everyone's card.
+	// reader, for hello's list of chats. compact is the same card in the
+	// short form (compactCard) that the people list and every presence
+	// notice carry.
 	card    json.RawMessage
 	compact json.RawMessage
 	rooms   map[uint64]struct{}

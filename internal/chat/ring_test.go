@@ -27,12 +27,15 @@ func newRingHarness(t *testing.T) *harness {
 // then lines that arrive together and go out as one message.
 func TestRingFramesDecode(t *testing.T) {
 	h := newRingHarness(t)
-	const crowd = 28 // about 80 bytes a compact card, so the people list passes compressFrom (2 KB) and is deflated; 29 sign-ups stay under the 30 per network
+	// 28 cards with an "about" line are about 100 bytes each, so the people
+	// list passes compressFrom (2 KB) and is deflated; 29 sign-ups stay
+	// under the 30 per network.
+	const crowd = 28
 	// Kept reachable: Go closes a socket nobody references when it is
 	// garbage collected.
 	people := make([]*peer, 0, crowd)
 	for i := range crowd {
-		people = append(people, h.join("crowd"+string(rune('a'+i))))
+		people = append(people, h.joinAbout("crowd"+string(rune('a'+i)), "here for the late-night talk, music and the odd long walk"))
 	}
 	defer runtime.KeepAlive(people)
 
@@ -72,10 +75,8 @@ func TestRingFramesDecode(t *testing.T) {
 			t.Fatalf("after %v: %v", seen, err)
 		}
 		for line := range bytes.SplitSeq(msg, []byte("\n")) {
-			for _, s := range []string{"one", "two", "three"} {
-				if bytes.Contains(line, []byte(`"content":"`+s+`"`)) {
-					seen = append(seen, s)
-				}
+			if f, err := decodeFrame(line); err == nil && f["type"] == "chat" {
+				seen = append(seen, f["content"].(string))
 			}
 		}
 	}

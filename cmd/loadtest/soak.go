@@ -70,12 +70,12 @@ func nextTrial(cfg soakConfig, pass, fail int) int {
 
 // findCapacity runs trials until the search ends and prints the answer:
 // the largest crowd held for cfg.hold with under cfg.maxFail failing.
-func findCapacity(ctx context.Context, server string, cfg soakConfig) {
+func findCapacity(ctx context.Context, server, signupServer string, cfg soakConfig) {
 	var people []string
 	pass, fail := 0, 0
 	for n := nextTrial(cfg, 0, 0); n > 0; n = nextTrial(cfg, pass, fail) {
 		if len(people) < n {
-			more, err := signUpCrowd(ctx, server, n-len(people))
+			more, err := signUpCrowd(ctx, signupServer, n-len(people))
 			if err != nil {
 				slog.Error("could not sign up the crowd", "err", err)
 				return

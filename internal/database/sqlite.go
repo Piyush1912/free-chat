@@ -21,7 +21,7 @@ import (
 var schema string
 
 // schemaVersion is stored in PRAGMA user_version once schema.sql is loaded.
-const schemaVersion = 4
+const schemaVersion = 8
 
 // upgrades bring a database from the version it is keyed by to the next,
 // so a dev database keeps its accounts across a small schema change.
@@ -47,6 +47,23 @@ var upgrades = map[int]string{
 	);
 	CREATE INDEX idx_banned_devices_user ON banned_devices (banned_user_id);`,
 	3: `ALTER TABLE banned_devices ADD COLUMN ip_hash BLOB NULL`,
+	4: `CREATE TABLE karma_events (
+		id      INTEGER PRIMARY KEY,
+		user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+		event   TEXT NOT NULL,
+		at      DATETIME NOT NULL
+	);
+	CREATE INDEX idx_karma_user_at ON karma_events (user_id, at);
+	CREATE INDEX idx_karma_at ON karma_events (at);`,
+	5: `ALTER TABLE karma_events ADD COLUMN actor_id INTEGER NULL`,
+	// Room lines, most of all messages, have no recipient or photo: indexing
+	// only the rows that do skips two of four index writes per line.
+	6: `DROP INDEX idx_messages_recipient;
+	DROP INDEX idx_messages_media;
+	CREATE INDEX idx_messages_recipient ON messages (recipient_id) WHERE recipient_id IS NOT NULL;
+	CREATE INDEX idx_messages_media ON messages (media_id) WHERE media_id IS NOT NULL;`,
+	7: `ALTER TABLE rooms ADD COLUMN place TEXT NULL;
+	CREATE UNIQUE INDEX uniq_room_place ON rooms (place) WHERE place IS NOT NULL;`,
 }
 
 // DefaultMaxConns sizes the pool. WAL lets readers run beside the one

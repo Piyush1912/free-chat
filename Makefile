@@ -3,7 +3,7 @@
 # =============================================================================
 
 .PHONY: start build run dev test test-coverage fmt lint vet tidy \
-        db-reset db-shell geoip mediapipe clean help
+        db-reset db-shell geoip geoip-city mediapipe clean help
 
 # Database settings come from .env (the same ones the server uses).
 -include .env
@@ -22,7 +22,7 @@ done    = @printf '%b\n' "$(GREEN)$(1)$(NC)"
 # Run
 # -----------------------------------------------------------------------------
 
-start: ## Check MySQL, the schema and the port, then build and run
+start: ## Check the settings and the port, then build and run
 	@scripts/start.sh
 
 build: ## Build the server into bin/server
@@ -86,11 +86,17 @@ geoip: ## Download the country database used for flags
 	curl -fsSL "https://download.db-ip.com/free/dbip-country-lite-$(GEOIP_MONTH).mmdb.gz" | gunzip > data/dbip-country-lite.mmdb
 	$(call done,Saved data/dbip-country-lite.mmdb)
 
+geoip-city: ## Download the city database used for city rooms (about 125 MB)
+	$(call say,Downloading DB-IP city database ($(GEOIP_MONTH))...)
+	@mkdir -p data
+	curl -fsSL "https://download.db-ip.com/free/dbip-city-lite-$(GEOIP_MONTH).mmdb.gz" | gunzip > data/dbip-city-lite.mmdb
+	$(call done,Saved data/dbip-city-lite.mmdb)
+
 # Face detection in the browser (web/media/blur.js): Google's MediaPipe
 # runtime and its BlazeFace model, served by Drift itself, so a photo and
 # its viewer never touch a third party. Pinned by version and checked by hash.
-MEDIAPIPE_VERSION ?= 1.2.3
-MEDIAPIPE_SHA256  := 469602650dab70256df387983ea44e85fa66020335bae85a54fa8fda062ca0a0
+MEDIAPIPE_VERSION ?= 1.3.0
+MEDIAPIPE_SHA256  := 3cd0ef3e0e24d772580eb79c021c971d6efa0f8406bd72ae0c5b46acc9209e7a
 FACE_MODEL_SHA256 := b4578f35940bf5a1a655214a1cce5cab13eba73c1297cd78e1a04c2380b0152f
 MEDIAPIPE_DIR     := data/mediapipe/$(MEDIAPIPE_VERSION)
 

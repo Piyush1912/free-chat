@@ -1,5 +1,7 @@
 // Package rooms is the list of public chat rooms: the main room, which
-// always exists, and the rooms admins open and close from the desk.
+// always exists, the rooms admins open and close from the desk, and the
+// place rooms (a country, a city) that open by themselves when someone
+// from there arrives.
 package rooms
 
 import (
@@ -9,14 +11,16 @@ import (
 	"unicode/utf8"
 
 	"github.com/v3danth/free-chat/internal/apperr"
+	"github.com/v3danth/free-chat/internal/text"
 )
 
 // Main is the room everyone lands in. It cannot be closed, so there is
 // always somewhere to go when another room closes.
 const Main uint64 = 1
 
-// MaxLive caps the open rooms. Each keeps its last lines in memory and is
-// sent to everyone in hello, and a small site splits thin across many.
+// MaxLive caps the rooms admins open. Each keeps its last lines in memory
+// and is sent to everyone in hello, and a small site splits thin across
+// many. Place rooms do not count: each goes only to the people from there.
 const MaxLive = 30
 
 const (
@@ -29,6 +33,10 @@ type Room struct {
 	ID   uint64 `json:"id"`
 	Slug string `json:"slug"`
 	Name string `json:"name"`
+	// Place is what a room that opens by itself is for: a country code
+	// ("IN"), a country and a city ("IN/Mumbai"), or a tag ("#music").
+	// Empty for the main room and the rooms admins open.
+	Place string `json:"place,omitempty"`
 }
 
 var (
@@ -45,7 +53,7 @@ var namePattern = regexp.MustCompile(`^[\p{L}\p{M}\p{N} &'-]+$`)
 // characters that read well in a room list are allowed. Names must still
 // give a slug, so "Cricket" and "cricket!" cannot both be open.
 func ParseName(s string) (string, error) {
-	name := strings.Join(strings.Fields(s), " ")
+	name := text.SingleSpaced(s)
 	n := utf8.RuneCountInString(name)
 	if n < minName || n > maxName || !namePattern.MatchString(name) || slugOf(name) == "" {
 		return "", ErrName

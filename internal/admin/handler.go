@@ -23,29 +23,17 @@ func Routes(mux *http.ServeMux, svc *Service, authSvc *auth.Service, ipOf httpx.
 
 	mux.Handle("GET /admin/overview", mod(func(w http.ResponseWriter, r *http.Request, _ auth.Identity) {
 		o, err := svc.Overview(r.Context())
-		if err != nil {
-			httpx.Error(w, err)
-			return
-		}
-		httpx.JSON(w, http.StatusOK, o)
+		httpx.Reply(w, http.StatusOK, o, err)
 	}))
 
 	mux.Handle("GET /admin/mutes", mod(func(w http.ResponseWriter, r *http.Request, _ auth.Identity) {
 		mutes, err := svc.Mutes(r.Context())
-		if err != nil {
-			httpx.Error(w, err)
-			return
-		}
-		httpx.JSON(w, http.StatusOK, mutes)
+		httpx.ReplyList(w, mutes, err)
 	}))
 
 	mux.Handle("GET /admin/staff", admin(func(w http.ResponseWriter, r *http.Request, _ auth.Identity) {
 		staff, err := svc.Staff(r.Context())
-		if err != nil {
-			httpx.Error(w, err)
-			return
-		}
-		httpx.JSON(w, http.StatusOK, staff)
+		httpx.ReplyList(w, staff, err)
 	}))
 
 	mux.Handle("POST /admin/staff", admin(func(w http.ResponseWriter, r *http.Request, actor auth.Identity) {
@@ -55,11 +43,7 @@ func Routes(mux *http.ServeMux, svc *Service, authSvc *auth.Service, ipOf httpx.
 			return
 		}
 		m, err := svc.CreateStaff(r.Context(), actor, in)
-		if err != nil {
-			httpx.Error(w, err)
-			return
-		}
-		httpx.JSON(w, http.StatusCreated, m)
+		httpx.Reply(w, http.StatusCreated, m, err)
 	}))
 
 	roomRoutes(mux, svc, admin)
@@ -94,11 +78,7 @@ func parseNewStaff(w http.ResponseWriter, r *http.Request) (NewStaff, error) {
 func roomRoutes(mux *http.ServeMux, svc *Service, admin func(auth.AuthedHandler) http.Handler) {
 	mux.Handle("GET /admin/rooms", admin(func(w http.ResponseWriter, r *http.Request, _ auth.Identity) {
 		list, err := svc.Rooms(r.Context())
-		if err != nil {
-			httpx.Error(w, err)
-			return
-		}
-		httpx.JSON(w, http.StatusOK, list)
+		httpx.ReplyList(w, list, err)
 	}))
 
 	mux.Handle("POST /admin/rooms", admin(func(w http.ResponseWriter, r *http.Request, actor auth.Identity) {
@@ -108,11 +88,7 @@ func roomRoutes(mux *http.ServeMux, svc *Service, admin func(auth.AuthedHandler)
 			return
 		}
 		room, err := svc.OpenRoom(r.Context(), actor, name)
-		if err != nil {
-			httpx.Error(w, err)
-			return
-		}
-		httpx.JSON(w, http.StatusCreated, room)
+		httpx.Reply(w, http.StatusCreated, room, err)
 	}))
 
 	mux.Handle("PATCH /admin/rooms/{id}", admin(func(w http.ResponseWriter, r *http.Request, actor auth.Identity) {
@@ -127,24 +103,15 @@ func roomRoutes(mux *http.ServeMux, svc *Service, admin func(auth.AuthedHandler)
 			return
 		}
 		room, err := svc.RenameRoom(r.Context(), actor, id, name)
-		if err != nil {
-			httpx.Error(w, err)
-			return
-		}
-		httpx.JSON(w, http.StatusOK, room)
+		httpx.Reply(w, http.StatusOK, room, err)
 	}))
 
 	mux.Handle("DELETE /admin/rooms/{id}", admin(func(w http.ResponseWriter, r *http.Request, actor auth.Identity) {
 		id, err := httpx.PathID(r)
-		if err != nil {
-			httpx.Error(w, err)
-			return
+		if err == nil {
+			err = svc.CloseRoom(r.Context(), actor, id)
 		}
-		if err := svc.CloseRoom(r.Context(), actor, id); err != nil {
-			httpx.Error(w, err)
-			return
-		}
-		w.WriteHeader(http.StatusNoContent)
+		httpx.NoContent(w, err)
 	}))
 }
 

@@ -59,11 +59,7 @@ func (h handler) upload(w http.ResponseWriter, r *http.Request, id auth.Identity
 		return
 	}
 	m, err := h.svc.Upload(r.Context(), id.UserID, raw)
-	if err != nil {
-		httpx.Error(w, err)
-		return
-	}
-	httpx.JSON(w, http.StatusCreated, ViewOf(m))
+	httpx.Reply(w, http.StatusCreated, ViewOf(m), err)
 }
 
 // uploadVoice stores a recorded voice note: a multipart form with a
@@ -79,11 +75,7 @@ func (h handler) uploadVoice(w http.ResponseWriter, r *http.Request, id auth.Ide
 		return
 	}
 	m, err := h.svc.UploadVoice(r.Context(), id.UserID, raw, durationMS)
-	if err != nil {
-		httpx.Error(w, err)
-		return
-	}
-	httpx.JSON(w, http.StatusCreated, ViewOf(m))
+	httpx.Reply(w, http.StatusCreated, ViewOf(m), err)
 }
 
 // readVoice is the voice upload boundary, capped like readUpload. The
@@ -131,9 +123,9 @@ func voiceTooLongOr(err error) error {
 // blur answers with the blurred copy, for the sender to check before
 // sending. It spends an upload: each blur is a decode and a new file.
 func (h handler) blur(w http.ResponseWriter, r *http.Request, id auth.Identity) {
-	mediaID, err := strconv.ParseUint(r.PathValue("id"), 10, 64)
+	mediaID, err := idInPath(r)
 	if err != nil {
-		httpx.Error(w, ErrNotFound)
+		httpx.Error(w, err)
 		return
 	}
 	in, err := httpx.DecodeJSON[struct {
@@ -159,9 +151,9 @@ func (h handler) blur(w http.ResponseWriter, r *http.Request, id auth.Identity) 
 
 // blurred stores a copy the browser blurred. It spends an upload, like blur.
 func (h handler) blurred(w http.ResponseWriter, r *http.Request, id auth.Identity) {
-	mediaID, err := strconv.ParseUint(r.PathValue("id"), 10, 64)
+	mediaID, err := idInPath(r)
 	if err != nil {
-		httpx.Error(w, ErrNotFound)
+		httpx.Error(w, err)
 		return
 	}
 	if err := h.svc.Admit(id.UserID); err != nil {
@@ -174,11 +166,7 @@ func (h handler) blurred(w http.ResponseWriter, r *http.Request, id auth.Identit
 		return
 	}
 	m, err := h.svc.AttachBlurred(r.Context(), id.UserID, mediaID, raw)
-	if err != nil {
-		httpx.Error(w, err)
-		return
-	}
-	httpx.JSON(w, http.StatusCreated, ViewOf(m))
+	httpx.Reply(w, http.StatusCreated, ViewOf(m), err)
 }
 
 func (h handler) open(w http.ResponseWriter, r *http.Request, id auth.Identity) {
@@ -209,9 +197,9 @@ func (h handler) captured(w http.ResponseWriter, r *http.Request, id auth.Identi
 }
 
 func (h handler) openOwn(w http.ResponseWriter, r *http.Request, id auth.Identity) {
-	mediaID, err := strconv.ParseUint(r.PathValue("id"), 10, 64)
+	mediaID, err := idInPath(r)
 	if err != nil {
-		httpx.Error(w, ErrNotFound)
+		httpx.Error(w, err)
 		return
 	}
 	served, m, err := h.svc.OpenOwn(r.Context(), viewerOf(id), mediaID, mediapath.Variant(r.PathValue("variant")), time.Now())
@@ -311,6 +299,16 @@ type View struct {
 	// owner can still see the original.
 	Faces       *int   `json:"faces,omitempty"`
 	OriginalURL string `json:"original_url,omitempty"`
+}
+
+// idInPath is the {id} in the path. A bad one is answered like a photo
+// that is not yours, 404, so the answer says nothing about which ids exist.
+func idInPath(r *http.Request) (uint64, error) {
+	id, err := httpx.PathID(r)
+	if err != nil {
+		return 0, ErrNotFound
+	}
+	return id, nil
 }
 
 func ViewOf(m Media) View {

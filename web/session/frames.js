@@ -28,7 +28,7 @@ import { isRoomVisible, isViewing, refreshCounts, renderMobileTabs } from '../ro
 import { keepLetter } from '../room/letters.js';
 import { markPeopleStale, refreshPerson } from '../room/people.js';
 import { openReconsider } from '../room/reconsider.js';
-import { followRooms, joinSavedRoom } from '../room/rooms.js';
+import { enterRooms, followRooms, forgetLine, keepHistory, keepLine } from '../room/rooms.js';
 
 // GOOD_NOTICES are the notices that bring good news, shown calmly; every
 // other notice is a warning.
@@ -74,13 +74,12 @@ const HANDLERS = {
     for (const id of doors.keys()) if (cardOf(id)) convo(id);
     for (const [id, c] of state.convos) syncChat(id, c, cardOf(id), doors.get(id));
     for (const card of state.online.values()) greetPromised(card);
-    state.feed = [];
+    enterRooms(f);
     if (screen.is('room')) renderSignedIn();
     // The desk is not redrawn on hello: only its people list and the count
     // in its top bar follow the room.
     else refreshCounts();
     refreshDeskPeople();
-    joinSavedRoom(f.rooms || []);
   },
 
   rooms(f) {
@@ -88,15 +87,23 @@ const HANDLERS = {
   },
 
   history(f) {
-    if (f.room_id !== state.roomId) return;
     // History arrives newest first; one rebuild and one scroll for all of it.
-    state.feed = f.messages.toReversed().slice(-FEED_KEEP);
+    const lines = f.messages.toReversed().slice(-FEED_KEEP);
+    if (!keepHistory(f.room_id, lines)) return; // a room not on screen
+    state.feed = lines;
     redrawFeed();
   },
 
   chat(f) {
-    if (f.room_id !== state.roomId) return;
     const atMe = isAtMe(f);
+    if (f.room_id !== state.roomId) {
+      keepLine(f);
+      if (atMe && f.sender_id !== state.me?.id) {
+        notify('mention');
+        toast(t('mentioned', { name: f.name }), false, 'mention');
+      }
+      return;
+    }
     addFeed(f, atMe);
     if (f.sender_id === state.me?.id) return;
     if (!atMe) {
@@ -112,6 +119,7 @@ const HANDLERS = {
   },
 
   presence(f) {
+    if (Array.isArray(f.user)) f = { ...f, user: cardFromCompact(f.user) };
     forgetMentionNames();
     if (f.user_id === state.me?.id) {
       if (f.user) state.me = { ...state.me, ...f.user, photo_url: f.user.has_photo ? state.me.photo_url : undefined };
@@ -276,6 +284,7 @@ const HANDLERS = {
   removed(f) {
     const kept = (m) => m.id !== f.message_id;
     state.feed = state.feed.filter(kept);
+    forgetLine(f.message_id);
     for (const c of state.convos.values()) c.msgs = c.msgs.filter(kept);
     // A message a moderator removed must not survive on the device either.
     // Most removals are room lines, which no kept chat holds.

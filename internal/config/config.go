@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/netip"
 	"net/url"
 	"os"
 	"slices"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/v3danth/free-chat/internal/avatar"
 	"github.com/v3danth/free-chat/internal/database"
+	"github.com/v3danth/free-chat/internal/httpx"
 
 	"github.com/joho/godotenv"
 )
@@ -31,10 +33,18 @@ const defaultCapacity = 16000
 
 type Config struct {
 	ServerPort string
+	// ServerHost is the address to listen on: empty for every address
+	// (development), 127.0.0.1 behind a proxy on the same machine, so the
+	// app's plain HTTP port cannot be reached from outside.
+	ServerHost string
 	// AvatarStyle draws society marks as "poly" (SVG) or "pixel" (PNG).
 	AvatarStyle string
-	// BehindProxy trusts X-Forwarded-For; enable only behind your own proxy.
+	// BehindProxy reads the client's address from X-Forwarded-For, sent by
+	// a proxy on this machine or one in TrustedProxies (httpx.NewIPResolver).
 	BehindProxy bool
+	// TrustedProxies are the networks of proxies elsewhere, such as a load
+	// balancer's private network; a proxy on this machine needs none.
+	TrustedProxies []netip.Prefix
 
 	// GCPercent and MemoryLimitMB tune Go's garbage collector (GOGC and
 	// GOMEMLIMIT, which .env cannot set: Go reads them before it loads).
@@ -52,6 +62,9 @@ type Config struct {
 	// EpollReads reads every socket from one epoll loop on Linux instead of
 	// a goroutine each (docs/perf/design-epoll-reads.md).
 	EpollReads bool
+	// KarmaTimeUnit is the time in the room worth one karma point for time
+	// online (internal/karma).
+	KarmaTimeUnit time.Duration
 	// DatabasePath is the SQLite file; it is made, with the schema, if missing.
 	DatabasePath string
 	// DatabaseConns caps the connection pool. Readers run beside the one
@@ -68,6 +81,9 @@ type Config struct {
 
 	// GeoIPPath is a MaxMind-format country database; empty disables flags.
 	GeoIPPath string
+	// GeoIPCityPath is a city database (DB-IP "IP to City Lite"), for city
+	// rooms; empty gives country rooms only, from GeoIPPath.
+	GeoIPCityPath string
 
 	// Retention bounds how long messages and offline guests are kept.
 	Retention       time.Duration
@@ -161,14 +177,17 @@ func Load() (Config, error) {
 
 	e := &env{}
 	cfg := Config{
-		ServerPort:  e.required("SERVER_PORT"),
-		AvatarStyle: get(e, "AVATAR_STYLE", avatar.StylePoly, avatar.ParseStyle),
-		BehindProxy: get(e, "BEHIND_PROXY", false, strconv.ParseBool),
+		ServerPort:     e.required("SERVER_PORT"),
+		ServerHost:     get(e, "SERVER_HOST", "", text),
+		AvatarStyle:    get(e, "AVATAR_STYLE", avatar.StylePoly, avatar.ParseStyle),
+		BehindProxy:    get(e, "BEHIND_PROXY", false, strconv.ParseBool),
+		TrustedProxies: get(e, "TRUSTED_PROXIES", []netip.Prefix(nil), httpx.ParsePrefixes),
 
 		DatabasePath:  get(e, "DATABASE_PATH", "./data/drift.db", text),
 		MediaPipeDir:  get(e, "MEDIAPIPE_DIR", "./data/mediapipe", text),
 		VoiceFFmpeg:   get(e, "VOICE_FFMPEG", "ffmpeg", text),
 		EpollReads:    get(e, "EPOLL_READS", false, strconv.ParseBool),
+		KarmaTimeUnit: get(e, "KARMA_TIME_UNIT", 10*time.Minute, seconds),
 		GCPercent:     get(e, "GC_PERCENT", 200, strconv.Atoi),
 		MemoryLimitMB: get(e, "MEMORY_LIMIT_MB", 0, strconv.Atoi),
 		DatabaseConns: get(e, "DATABASE_CONNS", database.DefaultMaxConns, strconv.Atoi),
@@ -179,7 +198,8 @@ func Load() (Config, error) {
 		AdminPassword: os.Getenv("ADMIN_PASSWORD"),
 		AdminName:     get(e, "ADMIN_NAME", "admin", text),
 
-		GeoIPPath: os.Getenv("GEOIP_DB_PATH"),
+		GeoIPPath:     os.Getenv("GEOIP_DB_PATH"),
+		GeoIPCityPath: os.Getenv("GEOIP_CITY_PATH"),
 
 		Retention:       get(e, "DATA_RETENTION", 7*24*time.Hour, seconds),
 		JanitorInterval: get(e, "JANITOR_INTERVAL", 10*time.Minute, seconds),
@@ -240,6 +260,7 @@ func Load() (Config, error) {
 	e.check(cfg.PublicURL == "" || strings.HasPrefix(cfg.PublicURL, "https://") || strings.HasPrefix(cfg.PublicURL, "http://"), "PUBLIC_URL must start with https:// or http://")
 	e.check(cfg.GIFProvider == "" || cfg.GIFProvider == "giphy" || cfg.GIFProvider == "tenor", "GIF_PROVIDER must be giphy, tenor or empty")
 	e.check((cfg.AdminEmail == "") == (cfg.AdminPassword == ""), "set both ADMIN_EMAIL and ADMIN_PASSWORD, or neither")
+	e.check(cfg.ServerHost == "" || cfg.ServerHost == "localhost" || net.ParseIP(cfg.ServerHost) != nil, "SERVER_HOST must be an IP address such as 127.0.0.1, or empty for every address")
 	e.check(cfg.PprofAddr == "" || isLoopback(cfg.PprofAddr), "PPROF_ADDR must be a loopback address such as localhost:6060")
 	e.check(cfg.MetricsAddr == "" || isLoopback(cfg.MetricsAddr), "METRICS_ADDR must be a loopback address such as localhost:9100")
 	e.check(cfg.CapacityUsers >= 0, "CAPACITY_USERS must be 0 or more")

@@ -2,8 +2,6 @@ package auth
 
 import (
 	"context"
-	"crypto/hmac"
-	"crypto/sha256"
 	"errors"
 	"fmt"
 	"time"
@@ -13,6 +11,7 @@ import (
 	"github.com/v3danth/free-chat/internal/apperr"
 	"github.com/v3danth/free-chat/internal/filter"
 	"github.com/v3danth/free-chat/internal/geo"
+	"github.com/v3danth/free-chat/internal/mac"
 	"github.com/v3danth/free-chat/internal/pow"
 	"github.com/v3danth/free-chat/internal/ratelimit"
 	"github.com/v3danth/free-chat/internal/user"
@@ -133,8 +132,10 @@ type Service struct {
 	geo      geo.Locator
 	words    *filter.Live
 	guards   Guards
-	ipKey    []byte
-	signups  *ratelimit.Limiter
+	// ipKey is the raw server secret, as before the shared mac package, so
+	// IP hashes already stored (users, bans, banned devices) still match.
+	ipKey   *mac.Key
+	signups *ratelimit.Limiter
 	// Sign-in attempts, per IP and per email: both are checked before the
 	// (deliberately slow) password comparison.
 	loginsByIP    *ratelimit.Limiter
@@ -150,7 +151,7 @@ func NewService(users user.Repository, tokens Tokens, ipBans IPBans, presence Pr
 		geo:      locator,
 		words:    words,
 		guards:   guards,
-		ipKey:    []byte(ipKey),
+		ipKey:    mac.New([]byte(ipKey)),
 		// Generous: Indian mobile carriers put many people behind one IP.
 		signups:       ratelimit.New(ratelimit.Config{Rate: 30, Window: 10 * time.Minute}),
 		loginsByIP:    ratelimit.New(ratelimit.Config{Rate: 20, Window: 10 * time.Minute}),
@@ -161,9 +162,9 @@ func NewService(users user.Repository, tokens Tokens, ipBans IPBans, presence Pr
 // HashIP is a keyed hash, so stored values cannot be reversed by
 // brute-forcing the IPv4 space.
 func (s *Service) HashIP(ip string) []byte {
-	m := hmac.New(sha256.New, s.ipKey)
-	m.Write([]byte(ip))
-	return m.Sum(nil)
+	var sum [mac.Size]byte
+	s.ipKey.Tag(&sum, []byte(ip))
+	return sum[:]
 }
 
 // Challenge is a fresh proof of work for the entry form.

@@ -2,7 +2,7 @@
 // server answers such a frame with RECONSIDER; this sheet offers to edit
 // it or send it anyway, the way a friend would.
 
-import { sheet } from '../ui/controls.js';
+import { fillText, sheet } from '../ui/controls.js';
 import { $, h, toast } from '../core/dom.js';
 import { send } from '../core/socket.js';
 import { state } from '../core/state.js';
@@ -26,6 +26,6 @@ function restoreDraft(frame) {
   if (frame.type === 'letter') { composeLetter(frame.to, frame.content); return; }
   const input = $(frame.type === 'chat' ? '#room-input' : '#dm-input');
   if (!input) return;
-  input.value = frame.content;
+  fillText(input, frame.content);
   input.focus();
 }

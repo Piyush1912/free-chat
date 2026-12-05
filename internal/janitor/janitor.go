@@ -5,12 +5,13 @@ package janitor
 import (
 	"context"
 	"database/sql"
-	"github.com/v3danth/free-chat/internal/device"
 	"log/slog"
 	"time"
 
 	"github.com/v3danth/free-chat/internal/database"
+	"github.com/v3danth/free-chat/internal/device"
 	"github.com/v3danth/free-chat/internal/id"
+	"github.com/v3danth/free-chat/internal/karma"
 )
 
 const purgeBatch = 5000
@@ -25,6 +26,8 @@ type Store interface {
 	// PurgeDevices forgets device signals not seen since cutoff, and device
 	// bans that have ended (internal/device).
 	PurgeDevices(ctx context.Context, cutoff time.Time) error
+	// PurgeKarma forgets karma events older than karma.Window.
+	PurgeKarma(ctx context.Context) error
 	// PurgeLetters deletes letters written before cutoff, delivered or not.
 	PurgeLetters(ctx context.Context, cutoff uint64) (int64, error)
 	// PurgeViews forgets who opened view-once images in messages before cutoff.
@@ -100,6 +103,9 @@ func Sweep(ctx context.Context, store Store, files Files, online Live, retention
 	if err := store.PurgeDevices(ctx, cutoff); err != nil {
 		slog.Error("janitor purge devices", "err", err)
 	}
+	if err := store.PurgeKarma(ctx); err != nil {
+		slog.Error("janitor purge karma", "err", err)
+	}
 	if _, err := store.PurgeLetters(ctx, id.Floor(cutoff)); err != nil {
 		slog.Error("janitor purge letters", "err", err)
 	}
@@ -128,11 +134,7 @@ type SQLiteStore struct {
 func NewSQLiteStore(db *sql.DB) *SQLiteStore { return &SQLiteStore{db: db} }
 
 func (s *SQLiteStore) PurgeMessages(ctx context.Context, cutoff uint64, batch int) (int64, error) {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM messages WHERE id IN (SELECT id FROM messages WHERE id < ? ORDER BY id LIMIT ?)`, cutoff, batch)
-	if err != nil {
-		return 0, err
-	}
-	return res.RowsAffected()
+	return database.Affected(s.db.ExecContext(ctx, `DELETE FROM messages WHERE id IN (SELECT id FROM messages WHERE id < ? ORDER BY id LIMIT ?)`, cutoff, batch))
 }
 
 // ExpireGuests reads the image keys and deletes the users in one
@@ -168,19 +170,11 @@ func (s *SQLiteStore) ExpireGuests(ctx context.Context, cutoff time.Time, online
 }
 
 func (s *SQLiteStore) PurgeLetters(ctx context.Context, cutoff uint64) (int64, error) {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM letters WHERE id < ?`, cutoff)
-	if err != nil {
-		return 0, err
-	}
-	return res.RowsAffected()
+	return database.Affected(s.db.ExecContext(ctx, `DELETE FROM letters WHERE id < ?`, cutoff))
 }
 
 func (s *SQLiteStore) PurgeViews(ctx context.Context, cutoff uint64) (int64, error) {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM message_views WHERE message_id < ?`, cutoff)
-	if err != nil {
-		return 0, err
-	}
-	return res.RowsAffected()
+	return database.Affected(s.db.ExecContext(ctx, `DELETE FROM message_views WHERE message_id < ?`, cutoff))
 }
 
 // PurgeOriginals reads the keys and deletes in one transaction, which
@@ -213,14 +207,14 @@ func (s *SQLiteStore) PurgeOriginals(ctx context.Context, cutoff time.Time) ([]s
 	return keys, tx.Commit()
 }
 
+func (s *SQLiteStore) PurgeKarma(ctx context.Context) error {
+	return karma.NewStore(s.db).Purge(ctx)
+}
+
 func (s *SQLiteStore) PurgeDevices(ctx context.Context, cutoff time.Time) error {
 	return device.NewRepository(s.db).Purge(ctx, cutoff)
 }
 
 func (s *SQLiteStore) PurgeExpiredIPBans(ctx context.Context) (int64, error) {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM ip_bans WHERE expires_at <= CURRENT_TIMESTAMP`)
-	if err != nil {
-		return 0, err
-	}
-	return res.RowsAffected()
+	return database.Affected(s.db.ExecContext(ctx, `DELETE FROM ip_bans WHERE expires_at <= CURRENT_TIMESTAMP`))
 }

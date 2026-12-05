@@ -49,6 +49,8 @@ can add moderators, in the control panel.
 ## Docs
 
 - [SPEC.md](SPEC.md): the HTTP and WebSocket API.
+- [docs/deploy.md](docs/deploy.md): putting Drift on a server, with HTTPS,
+  backups and updates.
 - [docs/naming.md](docs/naming.md): the brand name, domains and the search
   data we used to choose them.
 - [internal/database/schema.sql](internal/database/schema.sql): the whole

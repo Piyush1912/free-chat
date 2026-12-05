@@ -79,11 +79,12 @@ func (b *memBlocks) Between(_ context.Context, u uint64) (map[uint64]struct{}, e
 	return set, nil
 }
 
-func (b *memBlocks) Add(_ context.Context, x, y uint64) error {
+func (b *memBlocks) Add(_ context.Context, x, y uint64) (bool, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	added := !b.pairs[[2]uint64{x, y}]
 	b.pairs[[2]uint64{x, y}] = true
-	return nil
+	return added, nil
 }
 
 func (b *memBlocks) Remove(_ context.Context, x, y uint64) error {
@@ -165,7 +166,7 @@ func newHarnessWithGrace(t *testing.T, grace time.Duration) *harness {
 	authSvc := auth.NewService(users, auth.NewTokens("secret-secret-secret-secret-secret"), noBans{}, hub, geo.None{}, words, auth.Guards{}, "k")
 
 	mux := http.NewServeMux()
-	Routes(mux, hub, authSvc, users, httpx.NewIPResolver(false))
+	Routes(mux, hub, authSvc, users, httpx.NewIPResolver(false, nil))
 	srv := httptest.NewServer(mux)
 	t.Cleanup(func() { hub.Close(); srv.Close() })
 	return &harness{t: t, hub: hub, auth: authSvc, users: users, writer: writer, letters: box,
@@ -183,8 +184,27 @@ type peer struct {
 
 func (h *harness) join(name string) *peer {
 	h.t.Helper()
+	return h.joinAbout(name, "")
+}
+
+// joinTags joins a guest whose card has tags.
+func (h *harness) joinTags(name string, tags []string) *peer {
+	h.t.Helper()
 	s, err := h.auth.CreateGuest(context.Background(), auth.GuestSignup{
-		Profile: user.Profile{Name: name, Gender: user.GenderOther, Age: 22}, Entry: auth.Entry{AcceptTerms: true},
+		Profile: user.Profile{Name: name, Gender: user.GenderOther, Age: 22, Tags: tags}, Entry: auth.Entry{AcceptTerms: true},
+	})
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return h.connect(s.User.ID, s.Token)
+}
+
+// joinAbout joins a guest whose card says about, for tests that need
+// bigger cards.
+func (h *harness) joinAbout(name, about string) *peer {
+	h.t.Helper()
+	s, err := h.auth.CreateGuest(context.Background(), auth.GuestSignup{
+		Profile: user.Profile{Name: name, Gender: user.GenderOther, Age: 22, About: about}, Entry: auth.Entry{AcceptTerms: true},
 	})
 	if err != nil {
 		h.t.Fatal(err)
@@ -272,8 +292,8 @@ func (p *peer) next(waitingFor string) map[string]any {
 		}
 		p.pending = bytes.Split(msg, []byte{'\n'})
 	}
-	var f map[string]any
-	if err := json.Unmarshal(p.pending[0], &f); err != nil {
+	f, err := decodeFrame(p.pending[0])
+	if err != nil {
 		p.t.Fatalf("frame %q: %v", p.pending[0], err)
 	}
 	p.pending = p.pending[1:]
@@ -325,9 +345,11 @@ func TestRoomPresenceAndHistory(t *testing.T) {
 		t.Fatalf("presence = %v", ev)
 	}
 
-	ravi.send(map[string]any{"type": "chat", "room_id": 1, "content": "hi"})
-	ravi.expectError("FORBIDDEN") // must join first
+	ravi.send(map[string]any{"type": "chat", "room_id": 99, "content": "hi"})
+	ravi.expectError("FORBIDDEN") // only rooms you are in
 
+	// Everyone is put in the main room on arrival; joining again sends its
+	// history again.
 	for _, p := range []*peer{asha, ravi} {
 		p.send(map[string]any{"type": "join", "room_id": 1})
 		hist := p.expect("history")["messages"].([]any)
@@ -925,7 +947,13 @@ func TestBlockedPeopleDoNotSeeEachOthersRoomLines(t *testing.T) {
 	asha, ravi, mira := h.join("asha"), h.join("ravi"), h.join("mira")
 	joinRoom(asha, ravi, mira)
 	asha.send(map[string]any{"type": "block", "user_id": ravi.id})
-	ravi.expect("presence") // asha leaves ravi's view
+	// Wait for this very notice, asha leaving ravi's view: an earlier one
+	// (mira arriving) does not mean the block has happened.
+	for {
+		if ev := ravi.expect("presence"); ev["event"] == "leave" && ev["user_id"] == float64(asha.id) {
+			break
+		}
+	}
 
 	ravi.send(map[string]any{"type": "chat", "room_id": 1, "content": "from ravi"})
 	if ev := mira.expect("chat"); ev["content"] != "from ravi" {

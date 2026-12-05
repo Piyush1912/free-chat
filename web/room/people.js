@@ -283,7 +283,9 @@ function personCard(card) {
       promised ? h('span', { class: 'pill promise', title: t('tomorrowMine') }, icon('heart', 12), t('pickUp')) : null),
     h('div', { class: 'info' },
       h('span', { class: 'name' }, h('span', {}, whoName(card, 'span', {}, { badge: false }), `, ${card.age}`), flag(card.country)),
-      h('span', { class: 'sub' }, card.about || [genderLabel(card.gender), card.location].filter(Boolean).join(' · ')),
+      // Gender comes first and always shows: the halo's colour alone is
+      // lost on colour-blind people. A long "about" is cut, not gender.
+      h('span', { class: 'sub' }, [genderLabel(card.gender), card.about || card.location].filter(Boolean).join(' · ')),
       tagRow(card.tags),
       knockButton(card, c, 'btn outline sm', () => openChat(card.id), `knock-${card.id}`)));
 }

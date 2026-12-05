@@ -2,7 +2,7 @@
 // from wherever it shows, so the form lives on its own.
 
 import { api } from '../core/api.js';
-import { chipGroup, closeButton, dialog } from './controls.js';
+import { chipGroup, closeButton, dialog, withBusyForm } from './controls.js';
 import { h, toast } from '../core/dom.js';
 import { REASONS, asSentence, t } from '../core/words.js';
 
@@ -21,24 +21,20 @@ export function openReport(targetType, targetId) {
   const submit = h('button', { class: 'btn primary', type: 'submit' }, t('submit'));
   const d = dialog(h('form', {
     class: 'dlg',
-    onsubmit: async (e) => {
-      e.preventDefault();
-      if (!reason) { err.textContent = 'Pick a reason.'; return; }
-      err.textContent = '';
-      submit.disabled = true;
-      // On failure the sheet stays open with the reason and note as they
-      // were, so sending again is one tap.
+    // On failure the sheet stays open with the reason and note as they
+    // were, so sending again is one tap.
+    onsubmit: withBusyForm(err, submit, async () => {
+      if (!reason) return 'Pick a reason.';
       try {
         await api('POST', '/reports', { target_type: targetType, target_id: targetId, reason, note: note.value.trim() });
-        d.close();
-        toast(t('reported'));
       } catch (ex) {
         // 409: it is already reported, so there is nothing to send again.
-        err.textContent = ex.status === 409 ? asSentence(ex.message) : t('reportFailed', { why: asSentence(ex.message) });
-      } finally {
-        submit.disabled = false;
+        return ex.status === 409 ? asSentence(ex.message) : t('reportFailed', { why: asSentence(ex.message) });
       }
-    },
+      d.close();
+      toast(t('reported'));
+      return '';
+    }),
   },
     h('h3', {}, t('reportTitle')),
     h('p', { class: 'fine' }, t('reportHelp')),

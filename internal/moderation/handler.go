@@ -2,14 +2,16 @@ package moderation
 
 import (
 	"context"
-	"github.com/v3danth/free-chat/internal/device"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/v3danth/free-chat/internal/apperr"
 	"github.com/v3danth/free-chat/internal/auth"
 	"github.com/v3danth/free-chat/internal/filter"
 	"github.com/v3danth/free-chat/internal/httpx"
+	"github.com/v3danth/free-chat/internal/karma"
 	"github.com/v3danth/free-chat/internal/user"
 )
 
@@ -39,6 +41,7 @@ func Routes(mux *http.ServeMux, svc *Service, authSvc *auth.Service, ipOf httpx.
 	mux.Handle("POST /admin/media/{id}/remove", mod(h.byID(svc.RemoveMedia)))
 	mux.Handle("GET /admin/users/{id}/messages", mod(h.userMessages))
 	mux.Handle("GET /admin/evasion", mod(h.evasion))
+	mux.Handle("GET /admin/karma", mod(h.karma))
 	mux.Handle("POST /admin/users/{id}/kick", mod(h.byID(svc.Kick)))
 	mux.Handle("POST /admin/users/{id}/mute", mod(h.mute))
 	mux.Handle("POST /admin/users/{id}/unmute", mod(h.byID(svc.Unmute)))
@@ -62,7 +65,7 @@ func (h handler) byID(act func(context.Context, auth.Identity, uint64) error) au
 		if err == nil {
 			err = act(r.Context(), actor, id)
 		}
-		respond(w, err)
+		httpx.NoContent(w, err)
 	}
 }
 
@@ -79,7 +82,7 @@ func (h handler) report(w http.ResponseWriter, r *http.Request, id auth.Identity
 			err = h.svc.Report(r.Context(), id, in)
 		}
 	}
-	respond(w, err)
+	httpx.NoContent(w, err)
 }
 
 func (h handler) listReports(w http.ResponseWriter, r *http.Request, _ auth.Identity) {
@@ -91,13 +94,47 @@ func (h handler) listReports(w http.ResponseWriter, r *http.Request, _ auth.Iden
 		httpx.Error(w, errBadStatus)
 		return
 	}
-	list(w, func() ([]Report, error) { return h.svc.Reports(r.Context(), status, listLimit) })
+	reports, err := h.svc.Reports(r.Context(), status, listLimit)
+	httpx.ReplyList(w, reports, err)
+}
+
+// maxKarmaIDs bounds one karma request: the desk asks for the people it
+// shows, a page at a time.
+const maxKarmaIDs = 200
+
+var errKarmaIDs = apperr.New(apperr.Invalid, "ids must be up to 200 user ids, separated by commas")
+
+// karma answers trust scores for ?ids=1,2,3: score, band and why.
+func (h handler) karma(w http.ResponseWriter, r *http.Request, _ auth.Identity) {
+	parts := strings.Split(r.URL.Query().Get("ids"), ",")
+	if len(parts) > maxKarmaIDs {
+		httpx.Error(w, errKarmaIDs)
+		return
+	}
+	ids := make([]uint64, 0, len(parts))
+	for _, p := range parts {
+		id, err := strconv.ParseUint(strings.TrimSpace(p), 10, 64)
+		if err != nil || id == 0 {
+			httpx.Error(w, errKarmaIDs)
+			return
+		}
+		ids = append(ids, id)
+	}
+	scores, err := h.svc.KarmaOf(r.Context(), ids)
+	out := make([]karma.Score, 0, len(scores))
+	for _, id := range ids {
+		if sc, ok := scores[id]; ok {
+			out = append(out, sc)
+		}
+	}
+	httpx.ReplyList(w, out, err)
 }
 
 // evasion lists accounts that may be banned people back on the same
 // device (internal/device).
 func (h handler) evasion(w http.ResponseWriter, r *http.Request, _ auth.Identity) {
-	list(w, func() ([]device.Suspect, error) { return h.svc.EvasionSuspects(r.Context()) })
+	suspects, err := h.svc.EvasionSuspects(r.Context())
+	httpx.ReplyList(w, suspects, err)
 }
 
 func (h handler) userMessages(w http.ResponseWriter, r *http.Request, _ auth.Identity) {
@@ -106,7 +143,8 @@ func (h handler) userMessages(w http.ResponseWriter, r *http.Request, _ auth.Ide
 		httpx.Error(w, err)
 		return
 	}
-	list(w, func() ([]EvidenceMessage, error) { return h.svc.UserMessages(r.Context(), id, listLimit) })
+	messages, err := h.svc.UserMessages(r.Context(), id, listLimit)
+	httpx.ReplyList(w, messages, err)
 }
 
 func (h handler) mute(w http.ResponseWriter, r *http.Request, actor auth.Identity) {
@@ -117,7 +155,7 @@ func (h handler) mute(w http.ResponseWriter, r *http.Request, actor auth.Identit
 	if err == nil {
 		err = h.svc.Mute(r.Context(), actor, id, d)
 	}
-	respond(w, err)
+	httpx.NoContent(w, err)
 }
 
 // ban needs its length spelled out: a body that left "minutes" out used to
@@ -130,7 +168,7 @@ func (h handler) ban(w http.ResponseWriter, r *http.Request, actor auth.Identity
 	if err == nil {
 		err = h.svc.Ban(r.Context(), actor, id, d, req.IP, req.Reason)
 	}
-	respond(w, err)
+	httpx.NoContent(w, err)
 }
 
 func (h handler) setRole(w http.ResponseWriter, r *http.Request, actor auth.Identity) {
@@ -150,11 +188,12 @@ func (h handler) setRole(w http.ResponseWriter, r *http.Request, actor auth.Iden
 			err = h.svc.SetRole(r.Context(), actor, id, role)
 		}
 	}
-	respond(w, err)
+	httpx.NoContent(w, err)
 }
 
 func (h handler) listWords(w http.ResponseWriter, r *http.Request, _ auth.Identity) {
-	list(w, func() ([]Word, error) { return h.svc.Words(r.Context()) })
+	words, err := h.svc.Words(r.Context())
+	httpx.ReplyList(w, words, err)
 }
 
 func (h handler) addWord(w http.ResponseWriter, r *http.Request, actor auth.Identity) {
@@ -165,11 +204,12 @@ func (h handler) addWord(w http.ResponseWriter, r *http.Request, actor auth.Iden
 	if err == nil {
 		err = h.svc.AddWord(r.Context(), actor, req.Word, filter.Action(req.Action))
 	}
-	respond(w, err)
+	httpx.NoContent(w, err)
 }
 
 func (h handler) audit(w http.ResponseWriter, r *http.Request, _ auth.Identity) {
-	list(w, func() ([]Action, error) { return h.svc.Actions(r.Context(), listLimit) })
+	actions, err := h.svc.Actions(r.Context(), listLimit)
+	httpx.ReplyList(w, actions, err)
 }
 
 // --- boundary helpers ---
@@ -197,24 +237,4 @@ func durationRequest(w http.ResponseWriter, r *http.Request) (uint64, time.Durat
 		return 0, 0, sanction{}, errBadDuration
 	}
 	return id, d, req, nil
-}
-
-func respond(w http.ResponseWriter, err error) {
-	if err != nil {
-		httpx.Error(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
-}
-
-func list[T any](w http.ResponseWriter, fetch func() ([]T, error)) {
-	items, err := fetch()
-	if err != nil {
-		httpx.Error(w, err)
-		return
-	}
-	if items == nil {
-		items = []T{}
-	}
-	httpx.JSON(w, http.StatusOK, items)
 }

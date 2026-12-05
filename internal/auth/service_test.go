@@ -13,6 +13,7 @@ import (
 
 	"github.com/v3danth/free-chat/internal/auth"
 	"github.com/v3danth/free-chat/internal/filter"
+	"github.com/v3danth/free-chat/internal/geo"
 	"github.com/v3danth/free-chat/internal/httpx"
 	"github.com/v3danth/free-chat/internal/pow"
 	"github.com/v3danth/free-chat/internal/user"
@@ -28,6 +29,7 @@ func (f fakeIPBans) IsIPBanned(_ context.Context, h []byte) (bool, error) { retu
 type fakeGeo map[string]string
 
 func (f fakeGeo) Country(ip string) string { return f[ip] }
+func (fakeGeo) Place(string) geo.Place     { return geo.Place{} }
 
 // fakePresence is the set of names connected right now, lower-cased.
 type fakePresence map[string]bool
@@ -204,7 +206,7 @@ var agreed = auth.Entry{AcceptTerms: true}
 func TestGuestEndpointContract(t *testing.T) {
 	svc, _, _ := newService()
 	mux := http.NewServeMux()
-	auth.Routes(mux, svc, httpx.NewIPResolver(false))
+	auth.Routes(mux, svc, httpx.NewIPResolver(false, nil))
 
 	post := func(body string) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
@@ -351,5 +353,22 @@ func TestEntryChecks(t *testing.T) {
 	// A session that moves onto a VPN is refused on its next request.
 	if _, err := svc.Resume(ctx, s.Token, auth.Origin{IP: "198.51.100.7"}); !errors.Is(err, auth.ErrAnonymous) {
 		t.Errorf("Resume from VPN: %v, want ErrAnonymous", err)
+	}
+}
+
+// BenchmarkResume is the whole check a signed-in request pays: the token,
+// the account, the IP hash and the bans.
+func BenchmarkResume(b *testing.B) {
+	svc, _, _ := newService()
+	ctx := context.Background()
+	s, err := svc.CreateGuest(ctx, auth.GuestSignup{Profile: profile("bench"), Origin: home, Entry: auth.Entry{AcceptTerms: true}})
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := svc.Resume(ctx, s.Token, home); err != nil {
+			b.Fatal(err)
+		}
 	}
 }

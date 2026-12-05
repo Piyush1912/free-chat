@@ -156,26 +156,22 @@ func (r *SQLiteRepository) ListReports(ctx context.Context, status Status, limit
 }
 
 func (r *SQLiteRepository) SetReportStatus(ctx context.Context, id uint64, status Status, actor uint64) error {
-	res, err := r.db.ExecContext(ctx, `
+	return database.ExecOne(ctx, r.db, ErrReportNotFound, `
 		UPDATE reports SET status = ?, handled_by = NULLIF(?, 0), handled_at = CURRENT_TIMESTAMP
 		WHERE id = ? AND status = 'open'`, status, actor, id)
-	if err != nil {
-		return err
-	}
-	if n, err := res.RowsAffected(); err != nil {
-		return err
-	} else if n == 0 {
-		return ErrReportNotFound
-	}
-	return nil
 }
 
 func (r *SQLiteRepository) GetReport(ctx context.Context, id uint64) (Report, error) {
 	rep := Report{ID: id}
-	err := r.db.QueryRowContext(ctx, `SELECT target_type, target_id, status FROM reports WHERE id = ?`, id).
-		Scan(&rep.TargetType, &rep.TargetID, &rep.Status)
+	var reporter sql.NullInt64
+	err := r.db.QueryRowContext(ctx, `SELECT target_type, target_id, status, reporter_id FROM reports WHERE id = ?`, id).
+		Scan(&rep.TargetType, &rep.TargetID, &rep.Status, &reporter)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Report{}, ErrReportNotFound
+	}
+	if reporter.Valid {
+		u := uint64(reporter.Int64)
+		rep.ReporterID = &u
 	}
 	return rep, err
 }

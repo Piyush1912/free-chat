@@ -5,13 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/v3danth/free-chat/internal/device"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/v3danth/free-chat/internal/auth"
+	"github.com/v3danth/free-chat/internal/device"
 	"github.com/v3danth/free-chat/internal/filter"
+	"github.com/v3danth/free-chat/internal/karma"
 	"github.com/v3danth/free-chat/internal/media"
 	"github.com/v3danth/free-chat/internal/mediapath"
 	"github.com/v3danth/free-chat/internal/message"
@@ -28,7 +29,7 @@ const (
 	maxWord  = 64
 )
 
-// forever is the largest DATETIME MySQL stores, used for permanent bans.
+// forever is the end of a permanent ban: a date no ban outlives.
 var forever = time.Date(9999, 12, 31, 0, 0, 0, 0, time.UTC)
 
 type Store interface {
@@ -79,7 +80,8 @@ type Images interface {
 	Restore(ctx context.Context, id uint64) (bool, error)
 }
 
-// Flusher makes sure queued messages are in MySQL before they are looked up.
+// Flusher makes sure queued messages are in the database before they are
+// looked up.
 type Flusher interface {
 	Flush(ctx context.Context) error
 }
@@ -114,6 +116,27 @@ type Deps struct {
 	// Devices keeps banned accounts' device signals for moderators
 	// (internal/device); nil keeps none.
 	Devices Devices
+	// Karma records moderation outcomes for trust scores; nil records
+	// nothing. Scores reads them for the desk.
+	Karma  KarmaRecorder
+	Scores KarmaScores
+}
+
+// KarmaRecorder takes karma events without waiting (karma.Recorder).
+type KarmaRecorder interface {
+	Add(user uint64, e karma.Event)
+}
+
+// karma records that user did e, when there is a recorder.
+func (s *Service) karma(user uint64, e karma.Event) {
+	if s.Karma != nil {
+		s.Karma.Add(user, e)
+	}
+}
+
+// KarmaScores reads trust scores for the desk.
+type KarmaScores interface {
+	Scores(ctx context.Context, users []uint64) (map[uint64]karma.Score, error)
 }
 
 // Devices is the device-signal store moderation needs.
@@ -336,6 +359,7 @@ func (s *Service) Kick(ctx context.Context, actor auth.Identity, userID uint64) 
 		return err
 	}
 	s.Live.Kick(u.ID, "kicked", "A moderator removed you from the chat.", time.Time{})
+	s.karma(u.ID, karma.Kicked)
 	return s.log(ctx, actor, Action{Action: ActKick, TargetUserID: u.ID, TargetName: u.Profile.Name})
 }
 
@@ -399,6 +423,7 @@ func (s *Service) Ban(ctx context.Context, actor auth.Identity, userID uint64, d
 		}
 	}
 	s.Live.Kick(u.ID, "banned", "You have been banned.", until)
+	s.karma(u.ID, karma.Banned)
 	if reason != "" {
 		detail += "; " + reason
 	}
@@ -454,6 +479,7 @@ func (s *Service) AutoBan(ctx context.Context, u user.User, signals device.Signa
 		why = "similar device on the same network as banned " + m.BannedName
 	}
 	s.Live.Kick(u.ID, "banned", "You have been banned.", m.Until)
+	s.karma(u.ID, karma.Banned)
 	return true, s.log(ctx, auth.Identity{}, Action{Action: ActBan, TargetUserID: u.ID, TargetName: u.Profile.Name,
 		Detail: "automatic: " + why + "; until " + m.Until.Format(time.DateTime)})
 }
@@ -492,6 +518,9 @@ func (s *Service) Dismiss(ctx context.Context, actor auth.Identity, reportID uin
 	}
 	if err := s.Store.SetReportStatus(ctx, reportID, StatusDismissed, actor.UserID); err != nil {
 		return err
+	}
+	if r.ReporterID != nil {
+		s.karma(*r.ReporterID, karma.ReportDropped)
 	}
 	if err := s.restoreIfCleared(ctx, r.TargetType, r.TargetID); err != nil {
 		return err
@@ -637,6 +666,12 @@ func (s *Service) closeOut(ctx context.Context, actor auth.Identity, a Action, t
 		return err
 	}
 	s.Live.ThankReporters(reporters)
+	for _, r := range reporters {
+		s.karma(r, karma.ReportUpheld)
+	}
+	if len(reporters) > 0 {
+		s.karma(a.TargetUserID, karma.ReportedUpheld)
+	}
 	return s.log(ctx, actor, a)
 }
 
@@ -656,3 +691,12 @@ func toMessage(e EvidenceMessage) message.Message {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// KarmaOf reads the trust scores of users for the desk, with why each is
+// what it is. Without a score store, everyone has none.
+func (s *Service) KarmaOf(ctx context.Context, users []uint64) (map[uint64]karma.Score, error) {
+	if s.Scores == nil {
+		return map[uint64]karma.Score{}, nil
+	}
+	return s.Scores.Scores(ctx, users)
+}

@@ -3,14 +3,16 @@ package main
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"errors"
 	"fmt"
-	"github.com/v3danth/free-chat/internal/device"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/pprof"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -23,6 +25,7 @@ import (
 	"github.com/v3danth/free-chat/internal/chat"
 	"github.com/v3danth/free-chat/internal/config"
 	"github.com/v3danth/free-chat/internal/database"
+	"github.com/v3danth/free-chat/internal/device"
 	"github.com/v3danth/free-chat/internal/fanout"
 	"github.com/v3danth/free-chat/internal/filter"
 	"github.com/v3danth/free-chat/internal/geo"
@@ -30,6 +33,7 @@ import (
 	"github.com/v3danth/free-chat/internal/httpx"
 	"github.com/v3danth/free-chat/internal/id"
 	"github.com/v3danth/free-chat/internal/janitor"
+	"github.com/v3danth/free-chat/internal/karma"
 	"github.com/v3danth/free-chat/internal/letters"
 	"github.com/v3danth/free-chat/internal/media"
 	"github.com/v3danth/free-chat/internal/mediaticket"
@@ -92,11 +96,20 @@ func run() error {
 	go func() { database.RunCheckpoints(ckptCtx, db, time.Second); close(ckptDone) }()
 	defer func() { stopCkpt(); <-ckptDone }()
 
-	locator, closeGeo, err := openGeo(cfg.GeoIPPath)
+	locator, closeGeo, err := openGeo(cfg.GeoIPPath, "country flags off: GEOIP_DB_PATH not set")
 	if err != nil {
 		return err
 	}
 	defer closeGeo()
+	// Place rooms use the city database when there is one, else countries.
+	places, closeCity, err := openGeo(cfg.GeoIPCityPath, "city rooms off: GEOIP_CITY_PATH not set")
+	if err != nil {
+		return err
+	}
+	defer closeCity()
+	if cfg.GeoIPCityPath == "" {
+		places = locator
+	}
 
 	// Repositories.
 	users := user.NewRepository(db)
@@ -157,14 +170,23 @@ func run() error {
 	// The hub knows who is online, which decides when a guest name is free.
 	authSvc := auth.NewService(users, auth.NewTokens(cfg.JWTSecret), ipBans, hub, locator, words, entryGuards(ctx, cfg), cfg.JWTSecret)
 	devices := device.NewRepository(db)
+	karmaStore := karma.NewStore(db)
+	karmaRec := karma.NewRecorder(karmaStore)
+	go karmaRec.Run(ctx)
+	hub.Karma = karmaRec // set before the server starts, like CheckDevice
+	hub.KarmaTimeUnit = cfg.KarmaTimeUnit
+	hub.Place, hub.PlaceRooms = places.Place, roomStore
+	go hub.RunPlaceSweep(ctx, time.Minute)
 
 	modSvc := moderation.NewService(moderation.Deps{
 		Store: ipBans, Users: users, Messages: messages, Writer: writer, Images: mediaSvc,
 		Live: hub, Filter: words, MaxLength: cfg.MessageMaxLength, AutoHide: cfg.ReportAutoHideThreshold,
-		Devices: devices,
+		Devices: devices, Karma: karmaRec, Scores: karmaStore,
 	})
 	// Set before the server starts, so before any socket connects.
-	hub.CheckDevice = checkDevice(devices, modSvc, authSvc.HashIP)
+	deviceLog := device.NewRecorder(devices)
+	go deviceLog.Run(ctx, 5*time.Second)
+	hub.CheckDevice = checkDevice(deviceLog, modSvc, authSvc.HashIP)
 	if err := modSvc.ReloadWords(ctx); err != nil {
 		return fmt.Errorf("load banned words: %w", err)
 	}
@@ -175,7 +197,7 @@ func run() error {
 		}
 	}
 
-	ipOf := httpx.NewIPResolver(cfg.BehindProxy)
+	ipOf := httpx.NewIPResolver(cfg.BehindProxy, cfg.TrustedProxies)
 	mux := http.NewServeMux()
 	if err := site.Routes(mux, site.Config{
 		PublicURL: cfg.PublicURL, Operator: cfg.SiteOperator, Contact: cfg.SiteContact,
@@ -189,6 +211,7 @@ func run() error {
 	}
 	mux.Handle("GET /vendor/mediapipe/{file...}", static.Vendor(cfg.MediaPipeDir))
 	mux.Handle("GET /", web)
+	mux.HandleFunc("GET /healthz", healthCheck(db))
 	mux.HandleFunc("GET /faces", func(w http.ResponseWriter, r *http.Request) { http.ServeFile(w, r, "./web/faces.html") })
 	avatar.Routes(mux, cfg.AvatarStyle)
 	auth.Routes(mux, authSvc, ipOf)
@@ -217,8 +240,8 @@ func run() error {
 	}
 
 	server := &http.Server{
-		Addr:              ":" + cfg.ServerPort,
-		Handler:           httpx.SecurityHeaders(httpx.ContentSecurityPolicy(cfg.PublicURL))(mux),
+		Addr:              net.JoinHostPort(cfg.ServerHost, cfg.ServerPort),
+		Handler:           httpx.SecurityHeaders(httpx.ContentSecurityPolicy(cfg.PublicURL), strings.HasPrefix(cfg.PublicURL, "https://"))(mux),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       60 * time.Second, // large uploads on slow links
 		WriteTimeout:      60 * time.Second,
@@ -324,7 +347,7 @@ func newObscurer(blurURL string) media.Obscurer {
 // hands-off. Otherwise the signals are recorded off the connect path. A
 // failed check lets the person in and is logged: a database hiccup must
 // not lock everyone out.
-func checkDevice(devices *device.Repository, mod *moderation.Service, hash device.Hasher) func(context.Context, user.User, string, string) bool {
+func checkDevice(devices *device.Recorder, mod *moderation.Service, hash device.Hasher) func(context.Context, user.User, string, string) bool {
 	return func(ctx context.Context, u user.User, id, print string) bool {
 		signals := device.ParseSignals(hash, id, print)
 		if len(signals) == 0 {
@@ -338,13 +361,7 @@ func checkDevice(devices *device.Repository, mod *moderation.Service, hash devic
 			slog.Info("banned automatically by device", "user", u.ID)
 			return true
 		}
-		go func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-			if err := devices.Seen(ctx, u.ID, signals); err != nil {
-				slog.Warn("record device", "user", u.ID, "err", err)
-			}
-		}()
+		devices.Seen(u.ID, signals, time.Now())
 		return false
 	}
 }
@@ -377,9 +394,9 @@ func auditImageOpen(store *moderation.SQLiteRepository) media.AuditFunc {
 	}
 }
 
-func openGeo(path string) (geo.Locator, func(), error) {
+func openGeo(path, offNote string) (geo.Locator, func(), error) {
 	if path == "" {
-		slog.Info("country flags off: GEOIP_DB_PATH not set")
+		slog.Info(offNote)
 		return geo.None{}, func() {}, nil
 	}
 	db, err := geo.Open(path)
@@ -399,6 +416,23 @@ func capacitySample(hub *chat.Hub) func() capacity.Sample {
 		return capacity.Sample{Online: c.Online,
 			Requests: c.Connects + c.UpgradeFailures + c.Lines,
 			Failures: c.UpgradeFailures + c.SlowDrops + c.StoreDrops}
+	}
+}
+
+// healthCheck answers an uptime monitor: 200 while the database answers,
+// 503 when it does not, so a monitor notices a stuck database as well as
+// a stopped process.
+func healthCheck(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		w.Header().Set("Cache-Control", "no-store")
+		if err := db.PingContext(ctx); err != nil {
+			slog.Warn("health check failed", "err", err)
+			http.Error(w, "database unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		_, _ = w.Write([]byte("ok\n"))
 	}
 }
 

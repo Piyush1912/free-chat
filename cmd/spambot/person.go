@@ -81,7 +81,7 @@ func (p *person) read() {
 		}
 		for line := range bytes.SplitSeq(msg, []byte{'\n'}) {
 			var f frame
-			if json.Unmarshal(line, &f) == nil {
+			if json.Unmarshal(botclient.ExpandLine(line), &f) == nil {
 				p.mu.Lock()
 				p.frames = append(p.frames, f)
 				p.mu.Unlock()

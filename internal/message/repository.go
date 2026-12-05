@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"strings"
+
+	"github.com/v3danth/free-chat/internal/database"
 )
 
 type Repository interface {
@@ -99,30 +101,12 @@ func (r *SQLiteRepository) BySender(ctx context.Context, senderID uint64, limit 
 }
 
 func (r *SQLiteRepository) Hide(ctx context.Context, id uint64) error {
-	res, err := r.db.ExecContext(ctx, `UPDATE messages SET hidden_at = COALESCE(hidden_at, CURRENT_TIMESTAMP) WHERE id = ?`, id)
-	if err != nil {
-		return err
-	}
-	if n, err := res.RowsAffected(); err != nil {
-		return err
-	} else if n == 0 {
-		return ErrNotFound
-	}
-	return nil
+	return database.ExecOne(ctx, r.db, ErrNotFound, `UPDATE messages SET hidden_at = COALESCE(hidden_at, CURRENT_TIMESTAMP) WHERE id = ?`, id)
 }
 
 // Unhide undoes Hide, for a message restored after its reports are dismissed.
 func (r *SQLiteRepository) Unhide(ctx context.Context, id uint64) error {
-	res, err := r.db.ExecContext(ctx, `UPDATE messages SET hidden_at = NULL WHERE id = ?`, id)
-	if err != nil {
-		return err
-	}
-	if n, err := res.RowsAffected(); err != nil {
-		return err
-	} else if n == 0 {
-		return ErrNotFound
-	}
-	return nil
+	return database.ExecOne(ctx, r.db, ErrNotFound, `UPDATE messages SET hidden_at = NULL WHERE id = ?`, id)
 }
 
 // MediaSeenBy reports whether viewer could have seen an image in a message:

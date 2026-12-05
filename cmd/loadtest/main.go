@@ -9,6 +9,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"flag"
@@ -30,6 +31,7 @@ import (
 
 func main() {
 	server := flag.String("url", "http://localhost:8080", "server to measure")
+	signup := flag.String("signup", "", "soak: where the crowd signs up, when not -url: the app itself behind a proxy, which would otherwise see every bot at one address and stop the sign-ups")
 	workers := flag.Int("c", 16, "concurrent HTTP clients per target")
 	each := flag.Duration("d", 15*time.Second, "how long to load each HTTP target")
 	users := flag.Int("users", 8, "people sending room messages (each is a guest sign-up; the server allows 30 per 10 minutes per IP)")
@@ -55,7 +57,7 @@ func main() {
 	}
 
 	if *soakMode {
-		findCapacity(ctx, *server, soakConfig{from: *from, to: *to, step: *step, rate: *rate, hold: *hold,
+		findCapacity(ctx, *server, cmp.Or(*signup, *server), soakConfig{from: *from, to: *to, step: *step, rate: *rate, hold: *hold,
 			talkers: max(*talkers, 100), maxFail: 0.01, settle: 15 * time.Second})
 		return
 	}

@@ -12,6 +12,8 @@ import (
 	"unicode/utf16"
 
 	"golang.org/x/text/unicode/norm"
+
+	"github.com/v3danth/free-chat/internal/text"
 )
 
 // Version is part of every avatar URL. Bump it only when existing faces
@@ -49,7 +51,7 @@ const (
 // Normalize folds look-alike characters, case and spacing, so "Night_Owl "
 // and "night_owl" are the same seed.
 func Normalize(name string) string {
-	return strings.ToLower(strings.Join(strings.Fields(norm.NFKC.String(name)), " "))
+	return strings.ToLower(text.SingleSpaced(norm.NFKC.String(name)))
 }
 
 // hash is cyrb53 over UTF-16 code units, as in JavaScript.

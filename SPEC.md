@@ -124,14 +124,12 @@ yourself.
   "about": "...", "location": "Delhi",
   "country": "IN",
   "has_photo": true,
-  "online_since": 1791490000,
-  "avatar_url": "/avatar/v3/male/rahul",
-  "avatar_tier": "adept"
+  "online_since": 1791490000
 }
 ```
-- `avatar_url` is the person's face (V3, section 2c). The server makes it
-  from their name and gender. `avatar_tier` is the rank of their old V2
-  society mark (section 2c).
+- There is no face address: the client draws the face from `name` and
+  `gender` (`GET /avatar/v3/{gender}/{name}`, section 2c; `unset` when the
+  gender is hidden).
 - `country` is a two-letter code (ISO 3166-1 alpha-2). The server finds it
   from the visitor's IP at sign-up. It is empty when unknown. Show it as an
   SVG flag, not an emoji.
@@ -338,8 +336,8 @@ sizes, mouths, colours), the chance of getting each animal, and an
 
 ## 2c. Society marks (faces V2)
 
-Cards now point `avatar_url` at V3 (`GET /avatar/v3/{gender}/{name}`, a
-bust with a mask; `unset` for a hidden gender). The server still serves V2
+Clients show the V3 face (`GET /avatar/v3/{gender}/{name}`, a bust with a
+mask; `unset` for a hidden gender), made from the card's name and gender. The server still serves V2
 below, for old links. The `/faces` page uses V3 too: you type a name, pick a
 gender, and see the face.
 
@@ -357,9 +355,8 @@ Nothing else shows the rarity: no badge, no label. You see it in the face.
 
 Before V3, everyone's face was a society mark. A mark has an animal mask, a
 metal, a mark on the forehead, a rank and a member number. The server makes
-all of it from the name alone. In V2, Cards point `avatar_url` at V2 and
-include the rank as `avatar_tier` (initiate 75%, adept 17%, keeper 6%,
-grandmaster 2%).
+all of it from the name alone. In V2 the rank was initiate (75%), adept (17%), keeper (6%) or
+grandmaster (2%).
 
 ### GET /avatar/v2/{name}?style=poly|pixel&scale=1..16&anim=1
 `poly` is a low-poly SVG. `pixel` is a 32 x 32 PNG (`scale` multiplies it).
@@ -430,12 +427,12 @@ sends that `join` first.
 
 | type | When | Payload |
 |---|---|---|
-| `people` | on connect, just before `hello` | `people`: everyone online (you included; leave yourself out), each Card in short form: `[id, name, gender, age, online_since, avatar_url, avatar_tier, flags, tags?, about?, location?, country?, knocks_from?]`; `flags` adds 1 member, 2 has a photo, 4 moderator, 8 admin; empty fields at the end are left off, and `gender` is "" when hidden. Every newcomer in the same second gets the same message |
-| `hello` | on connect | `you` (Self), `rooms` (`[{id, name}]`), `rate_limit` (`{remaining, reset_in_seconds}`: seconds left in the current window), `doors` (`[{with, open, knocked_by_me?, knock?{id, from, content, ts}, asked_by_me?, asked_by_them?, close?, peer?, away?, card?}]`). `doors` lists your private chats that are still open or knocking, the waiting knock, and how far you are on the reveal ladder. Once close, `peer` is the other's Card plus `photo_url` and `photo_id`. `away` means they dropped off and the chat is waiting for them; `card` is their Card, since they are not in `online`. After a reconnect, rebuild the chat state from this |
-| `rooms` | an admin opened, renamed or closed a room | `rooms` (`[{id, name}]`): every open room, in order. If your room is gone, the server has already taken you out of it; join another (the main room) |
-| `presence` | someone joins, edits, leaves (sent in a batch each second) | `event`: `join` (also a reconnect), `update`, `leave`; `user_id`; `user` (Card, not on leave) |
+| `people` | on connect, just before `hello` | `people`: everyone online (you included; leave yourself out), each Card in short form: `[id, name, gender, age, online_since, flags, tags?, about?, location?, country?, knocks_from?]`; `flags` adds 1 member, 2 has a photo, 4 moderator, 8 admin; empty fields at the end are left off, and `gender` is "" when hidden. Every newcomer in the same second gets the same message |
+| `hello` | on connect | `you` (Self), `rooms` (`[{id, name}]`), `rate_limit` (`{remaining, reset_in_seconds}`: seconds left in the current window), `doors` (`[{with, open, knocked_by_me?, knock?{id, from, content, ts}, asked_by_me?, asked_by_them?, close?, peer?, away?, card?}]`). `doors` lists your private chats that are still open or knocking, the waiting knock, and how far you are on the reveal ladder. Once close, `peer` is the other's Card plus `photo_url` and `photo_id`. `away` means they dropped off and the chat is waiting for them; `card` is their Card, since they are not in `online`. After a reconnect, rebuild the chat state from this. `places` (`[{id, name}]`, city first, then country) and `tag_rooms` (`[{id, name}]`, one per tag on your card) are your own rooms, and `first_room` is the room to show first: the most specific place room with 5 people in it, else the main room. Right after hello the server puts you in the main room, your places and your tag rooms, and sends a `history` for each: do not send `join` for them |
+| `rooms` | an admin opened, renamed or closed a room | `rooms` (`[{id, name}]`): the main room and every room an admin opened, in order. Place and tag rooms are not in it; each person gets their own in `hello`. If your room is gone, the server has already taken you out of it; show another (the main room) |
+| `presence` | someone joins, edits, leaves (sent in a batch each second) | `event`: `join` (also a reconnect), `update`, `leave`; `user_id`; `user` (the Card in the same short form as `people`, not on leave) |
 | `history` | after `join` | `room_id`, `messages`: up to 20 chat events, **newest first** |
-| `chat` | a room message | `id, room_id, sender_id, name, content, image?{media_id, url, thumb_url?, once?, animated?}, ts, filtered?` |
+| `chat` | a room message | Sent as an array to save bytes, since everyone in the room gets it: `["c", id, room_id, sender_id, name, content, image?, filtered?]`, empty fields at the end left off; `image` is `{media_id, url, thumb_url?, once?, animated?}`. There is no time: it is in the id, `(id >> 12)` milliseconds after 2026-01-01 UTC. `history` still lists messages as objects with `ts` |
 | `dm` | a private message (the sender gets a copy too) | `id, from, to, content, image?, ts, knock?, filtered?` (`image` as in `chat`) |
 | `door` | someone answered a knock | `with`: the other person's Card, gender included |
 | `door_closed` | someone declined a knock, or a chat ended because they did not come back | `with`, `reason` (`declined` or `left`), `by_me?` (true for the person who declined) |
@@ -591,6 +588,7 @@ lists open reports oldest first, and closed reports newest first.
 |---|---|---|
 | GET /admin/overview | moderator, admin | Live counts (online, guests, members, staff, open chats, knocks waiting, by country and top tags), sign-ups for 24h and 7 days, messages per hour for 24h, open reports, report reasons for 7 days, bans, mutes, device bans |
 | GET /admin/mutes | moderator, admin | Everyone muted now: `[{"user_id": 7, "until": "..."}]`. Only staff see mutes; Cards never show them |
+| GET /admin/karma?ids=1,2,3 | moderator, admin | Trust scores for up to 200 users: `[{"user_id", "points", "band": "low"\|"normal"\|"trusted", "reasons": [{"event", "why", "count", "points"}]}]`, reasons largest first. A score is the last 30 days' karma events, each capped per day, worth what `internal/karma` Rules say now |
 | GET /admin/evasion | moderator, admin | Possible ban evasion: accounts seen in the last 7 days, not banned, on a device an account with a running ban used. `[{"user_id", "name", "last_seen", "banned_user_id", "banned_name", "signal": "id"\|"print"}]`, newest first, at most 200. `id` is the same browser (strong); `print` a similar device (weak: two people with the same phone model can match). Strong matches are banned on arrival and never listed here; this is the weak ones, a hint for a moderator, never acted on by itself |
 | GET /admin/staff | admin | Every moderator and admin, with email |
 | POST /admin/staff | admin | Creates a staff account. Body: the member sign-up fields plus `"role": "moderator"` or `"admin"`. Written to the audit log |

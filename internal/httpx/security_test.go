@@ -8,7 +8,7 @@ import (
 )
 
 func TestSecurityHeadersOnEveryResponse(t *testing.T) {
-	h := SecurityHeaders(ContentSecurityPolicy("https://drift.example"))(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	h := SecurityHeaders(ContentSecurityPolicy("https://drift.example"), true)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
 	}))
 	rec := httptest.NewRecorder()
@@ -59,5 +59,18 @@ func TestNoStore(t *testing.T) {
 	NoStore(func(http.ResponseWriter, *http.Request) {})(rec, httptest.NewRequest(http.MethodGet, "/me", nil))
 	if got := rec.Header().Get("Cache-Control"); got != "no-store" {
 		t.Errorf("Cache-Control = %q", got)
+	}
+}
+
+// HSTS goes out only when the site is served over HTTPS.
+func TestStrictTransportSecurity(t *testing.T) {
+	for _, https := range []bool{true, false} {
+		h := SecurityHeaders("default-src 'self'", https)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+		got := rec.Header().Get("Strict-Transport-Security")
+		if want := map[bool]string{true: "max-age=31536000", false: ""}[https]; got != want {
+			t.Errorf("https=%v: Strict-Transport-Security = %q, want %q", https, got, want)
+		}
 	}
 }

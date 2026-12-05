@@ -3,13 +3,13 @@ package moderation
 import (
 	"context"
 	"errors"
-	"github.com/v3danth/free-chat/internal/device"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/v3danth/free-chat/internal/auth"
+	"github.com/v3danth/free-chat/internal/device"
 	"github.com/v3danth/free-chat/internal/filter"
 	"github.com/v3danth/free-chat/internal/media"
 	"github.com/v3danth/free-chat/internal/message"

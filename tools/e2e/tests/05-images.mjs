@@ -2,7 +2,7 @@
 // photo picker, the viewer, and view-once photos opened once.
 
 import { assert, clearToasts, never, seen, toastSeen, unseen, until } from '../lib/check.mjs';
-import { dialogOpen, uploadAs, viewerPoint } from '../lib/drift.mjs';
+import { clickBesidePhoto, dialogOpen, pressOnPhoto, pressScreenshotKeys, uploadAs, viewerPoint } from '../lib/drift.mjs';
 import { animatedGif, hugeImage, notAnImage, photoFile } from '../lib/images.mjs';
 import { test } from '../lib/suite.mjs';
 
@@ -48,9 +48,7 @@ export default [
     await seen(b.page, `${shot}:not(.veiled)`);
     await b.page.locator(shot).click();
     await seen(b.page, `${viewer} canvas.viewer-photo`);
-    const beside = await viewerPoint(b.page, 'beside');
-    assert(beside, 'no empty spot beside the photo to click');
-    await b.page.mouse.click(beside.x, beside.y);
+    await clickBesidePhoto(b.page);
     await unseen(b.page, viewer);
     await b.page.locator(shot).click();
     await b.page.locator(`${viewer} .viewer-foot button`, { hasText: 'Close' }).click();
@@ -262,19 +260,14 @@ export default [
     const second = await sendOnce(52);
     await (await seen(b.page, `${second}[data-state="sealed"]`)).click();
     await seen(b.page, `${viewer} .viewer-stage`);
-    await b.page.keyboard.down('Meta');
-    await b.page.keyboard.down('Shift');
-    await b.page.keyboard.up('Shift');
-    await b.page.keyboard.up('Meta');
+    await pressScreenshotKeys(b.page);
     await unseen(b.page, viewer);
     await seen(b.page, `${second}[data-state="spent"]`);
     t.step('ten seconds of holding spends it');
     const third = await sendOnce(53);
     await (await seen(b.page, `${third}[data-state="sealed"]`)).click();
     await seen(b.page, `${viewer} .viewer-stage`);
-    const mid = await viewerPoint(b.page, 'photo');
-    await b.page.mouse.move(mid.x, mid.y);
-    await b.page.mouse.down();
+    await pressOnPhoto(b.page);
     await unseen(b.page, viewer, { timeout: 14000 });
     await b.page.mouse.up();
     await seen(b.page, `${third}[data-state="spent"]`);

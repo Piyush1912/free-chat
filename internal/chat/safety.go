@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/v3danth/free-chat/internal/filter"
+	"github.com/v3danth/free-chat/internal/karma"
 	"github.com/v3danth/free-chat/internal/media"
 	"github.com/v3danth/free-chat/internal/text"
 )
@@ -88,12 +89,12 @@ func (r repeatRun) isRecent(now time.Time) bool {
 // lineShape is what makes two lines the same pitch: their words, in
 // lower case without punctuation or digits.
 func lineShape(content string) string {
-	return strings.Join(strings.Fields(strings.Map(func(r rune) rune {
+	return text.SingleSpaced(strings.Map(func(r rune) rune {
 		if r >= '0' && r <= '9' {
 			return ' '
 		}
 		return r
-	}, filter.Normalize(content))), " ")
+	}, filter.Normalize(content)))
 }
 
 // lineSeed keys lineHash; random per process, so nobody can craft
@@ -171,12 +172,14 @@ func (h *Hub) prepare(c *Client, content string, mediaID uint64, confirm bool, t
 	}
 	switch {
 	case res.Link:
+		h.karma(c.id(), karma.LinkRefused)
 		if h.isLinkSpam(c) {
 			h.muteForSpam(c, "You kept sending links to other websites")
 			return prepared{}, errMuted
 		}
 		return prepared{}, errLink
 	case res.Blocked:
+		h.karma(c.id(), karma.LinkRefused)
 		return prepared{}, errBlockedWords
 	case !confirm && slices.Contains(res.Violations, filter.ViolationProhibited):
 		return prepared{}, errReconsider
@@ -185,10 +188,8 @@ func (h *Hub) prepare(c *Client, content string, mediaID uint64, confirm bool, t
 		h.muteForSpam(c, "You sent the same message over and over")
 		return prepared{}, errMuted
 	}
-	if h.BurstLimiter != nil && !h.BurstLimiter.Allow(c.id()) {
-		return prepared{}, errRateLimited
-	}
-	if !h.Limiter.Allow(c.id()) {
+	if h.BurstLimiter != nil && !h.BurstLimiter.Allow(c.id()) || !h.Limiter.Allow(c.id()) {
+		h.karma(c.id(), karma.RateLimited)
 		return prepared{}, errRateLimited
 	}
 	out := prepared{name: name, body: res.Content, filtered: res.Filtered}
@@ -286,6 +287,7 @@ func (h *Hub) muteForSpam(c *Client, why string) {
 		}
 	}
 	slog.Info("muted for spam", "user", c.id(), "until", until, "strike", strikes.count)
+	h.karma(c.id(), karma.SpamMuted)
 	c.deliver(noticeFrame("muted", why+", so you are muted for "+mute.words+".", until))
 }
 

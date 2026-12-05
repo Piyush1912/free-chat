@@ -77,7 +77,7 @@ func terms() Page {
 
 func privacy() Page {
 	return Page{
-		Path: "/privacy", Nav: "Privacy policy", Legal: true, Updated: "2026-11-28",
+		Path: "/privacy", Nav: "Privacy policy", Legal: true, Updated: "2026-12-05",
 		Title:       "Privacy policy | Drift",
 		Description: "What Drift collects, why, how long it keeps it, who can see it, and how to ask for your data to be deleted.",
 		H1:          "Privacy policy",
@@ -88,6 +88,8 @@ func privacy() Page {
 				"For members: your email address and a one-way hash of your password. Your email is never shown to anyone.",
 				"What you send: room messages, private messages, letters and images, so they can be delivered and moderated.",
 				"Your IP address, used when you connect to check bans, refuse VPNs and proxies, and look up your country for the flag on your card. We store only a keyed hash of it, never the address itself.",
+				"Your country and city, worked out from your IP address each time you connect, to put you in your country's and your city's rooms. Others in those rooms can tell you are from there; nothing finer than a city is ever used. We do not store your city.",
+				"A record of what you do that says how trustworthy you are: time in the room, conversations, reports upheld, spam and blocks. It is kept for 30 days and seen only by moderators.",
 				"Two device signals, sent when you connect: a random number your browser keeps for Drift, and a summary of a few coarse settings (screen size, time zone, languages, processor count, platform). We store only keyed hashes of them. They recognise someone banned who comes back: on the same browser, or on a similar device from the same network, the new account is banned automatically until the first ban ends. A weaker match (only a similar device) is shown to a moderator and decides nothing by itself. They are deleted with the rest of your activity, on the schedule below.",
 				"Reports you make or that are made about you, and the actions moderators take.",
 				"We do not ask for your real name, phone number, date of birth or ID.",
@@ -103,6 +105,8 @@ func privacy() Page {
 				"Member accounts: kept until you ask us to delete yours.",
 				"Reports and moderation records: kept as long as needed to keep Drift safe, including evidence attached to a report.",
 				"Bans by network: only the keyed hash of the IP address, until the ban ends. These bans are always short, because many people can share one address.",
+				"Device signals: deleted {retention} after the browser was last seen.",
+				"The record of what you do (time in the room, reports, spam, blocks): each entry is deleted after 30 days.",
 				"When an account is banned, the hashes of its device signals are kept until the ban ends, even if the account is deleted, so moderators can recognise the browser.",
 				"A removed image: we keep a fingerprint (a hash, not the image) so it cannot be uploaded again.",
 			}},

@@ -1,7 +1,6 @@
 package user
 
 import (
-	"strings"
 	"testing"
 	"time"
 )
@@ -40,13 +39,10 @@ func TestHiddenGenderShowsOnlyOnceKnown(t *testing.T) {
 	if card.Gender != "" {
 		t.Fatalf("stranger sees gender %q", card.Gender)
 	}
-	// The face is coloured by gender, so a hidden gender must not leak
-	// through the face's URL either.
-	if !strings.HasPrefix(card.Avatar, "/avatar/v3/unset/") {
-		t.Fatalf("card = %+v", card)
-	}
-	if known := ToKnown(u, time.Time{}); known.Gender != GenderFemale || !strings.HasPrefix(known.Avatar, "/avatar/v3/female/") {
-		t.Fatalf("an open chat sees gender, got %q %q", known.Gender, known.Avatar)
+	// The browser colours the face from the card's gender, so an empty one
+	// is all a stranger gets: no face address in the card can leak it.
+	if known := ToKnown(u, time.Time{}); known.Gender != GenderFemale {
+		t.Fatalf("an open chat sees gender, got %q", known.Gender)
 	}
 	u.Settings.HideGender = false
 	if ToCard(u, time.Time{}).Gender != GenderFemale {

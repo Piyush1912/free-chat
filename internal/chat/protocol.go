@@ -236,6 +236,11 @@ type helloEvent struct {
 	Pace      *paceView     `json:"pace,omitempty"`
 	// Doors are this user's private chats that survive a reconnect.
 	Doors []doorView `json:"doors"`
+	// Places are this user's place rooms, city first; the server has put
+	// them in these and the main room. FirstRoom is the one to show first.
+	Places    []roomView `json:"places,omitempty"`
+	TagRooms  []roomView `json:"tag_rooms,omitempty"`
+	FirstRoom uint64     `json:"first_room"`
 }
 
 type doorView struct {
@@ -412,14 +417,15 @@ const (
 	cardAdmin
 )
 
-// compactCard is a Card as hello sends it: a JSON array in a fixed order,
-// [id, name, gender, age, online_since, avatar_url, avatar_tier, flags,
-// tags, about, location, country, knocks_from], with empty fields at the
-// end left off and the kind, role and photo packed into flags. A newcomer
-// gets everyone's card; at 12,000 people the objects were 1.5 MB per join,
-// and joining was what limited a crowd. The keys were most of it. Presence
-// frames still carry the full Card. The client turns this back into one
-// (web/session/frames.js, cardFromCompact).
+// compactCard is a Card as the people list and presence notices send it:
+// a JSON array in a fixed order, [id, name, gender, age, online_since,
+// flags, tags, about, location, country, knocks_from], with empty fields
+// at the end left off and the kind, role and photo packed into flags. A
+// newcomer gets everyone's card and every notice goes to everyone; at
+// 12,000 people the objects were 1.5 MB per join, and the keys were most
+// of it. There is no face address: the browser draws faces from the name
+// and gender (web/core/face.js). It turns this back into a Card
+// (web/core/cards.js, cardFromCompact).
 func compactCard(c user.Card) []byte {
 	flags := 0
 	if c.Kind == user.KindMember {
@@ -434,10 +440,10 @@ func compactCard(c user.Card) []byte {
 	case user.RoleAdmin:
 		flags |= cardAdmin
 	}
-	fields := []any{c.ID, c.Name, c.Gender, c.Age, c.OnlineSince, c.Avatar, c.AvatarTier, flags,
+	fields := []any{c.ID, c.Name, c.Gender, c.Age, c.OnlineSince, flags,
 		c.Tags, c.About, c.Location, c.Country, c.KnocksFrom}
 	last := len(fields)
-	for last > 8 && isEmptyField(fields[last-1]) {
+	for last > 6 && isEmptyField(fields[last-1]) {
 		last--
 	}
 	return encode(fields[:last])
@@ -451,8 +457,29 @@ func isEmptyField(v any) bool {
 		return v == ""
 	case user.KnockPolicy:
 		return v == ""
+	case bool:
+		return !v
+	case *imageView:
+		return v == nil
 	}
 	return false
+}
+
+// roomLineFrame is a room line as it goes to everyone in the room: a JSON
+// array, ["c", id, room_id, sender_id, name, content, image, filtered],
+// with empty fields at the end left off. Every member gets every line, so
+// key names were multiplied by the room: as an object a line was 165 bytes
+// for 38 of text, as an array it is about 95. There is no time: the id
+// holds it (id.Time), and the browser reads it from there
+// (web/core/lines.js). History still sends whole objects; it goes once,
+// to one person.
+func roomLineFrame(ev chatEvent) []byte {
+	fields := []any{"c", ev.ID, ev.RoomID, ev.SenderID, ev.Name, ev.Content, ev.Image, ev.Filtered}
+	last := len(fields)
+	for last > 5 && isEmptyField(fields[last-1]) {
+		last--
+	}
+	return encode(fields[:last])
 }
 
 func presenceFrame(event string, userID uint64, card json.RawMessage) []byte {

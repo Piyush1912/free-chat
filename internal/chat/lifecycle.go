@@ -4,6 +4,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/v3danth/free-chat/internal/karma"
 	"github.com/v3danth/free-chat/internal/user"
 )
 
@@ -11,7 +12,8 @@ func (h *Hub) register(c *Client) {
 	h.stats.connects.Add(1)
 	h.mu.Lock()
 	if old, ok := h.clients[c.id()]; ok {
-		h.detachLocked(old) // a reconnect replaces the old socket; doors survive
+		h.creditTimeLocked(old) // it will not count as current when it unregisters
+		h.detachLocked(old)     // a reconnect replaces the old socket; doors survive
 		c.spam = old.spam
 	}
 	h.welcomeBackLocked(c)
@@ -27,7 +29,7 @@ func (h *Hub) register(c *Client) {
 			doors = append(doors, h.doorViewLocked(d, c.id(), other))
 		}
 	}
-	card := c.card
+	card := c.compact
 	// hello goes out before the lock is released, so nothing sent to this
 	// client (a DM, someone else's join) can arrive ahead of it.
 	c.deliver(encode(helloEvent{
@@ -38,8 +40,11 @@ func (h *Hub) register(c *Client) {
 			Remaining: h.Limiter.Remaining(c.id()),
 			ResetIn:   int64(math.Ceil(h.Limiter.ResetIn(c.id()).Seconds())),
 		},
-		Pace:  h.paceView(),
-		Doors: doors,
+		Pace:      h.paceView(),
+		Doors:     doors,
+		Places:    h.placeViewsLocked(c.places),
+		TagRooms:  h.placeViewsLocked(c.tagRooms),
+		FirstRoom: h.firstRoomLocked(c.places),
 	}))
 	h.mu.Unlock()
 
@@ -73,6 +78,7 @@ func (h *Hub) unregister(c *Client) {
 	h.detachLocked(c)
 	current := h.clients[c.id()] == c
 	if current {
+		h.creditTimeLocked(c)
 		delete(h.clients, c.id())
 		h.peopleChangedLocked()
 		h.stats.online.Store(int64(len(h.clients)))
@@ -210,6 +216,9 @@ func (h *Hub) leaveLocked(c *Client, rid uint64) {
 	if r, ok := h.rooms[rid]; ok {
 		delete(r.members, c)
 		delete(r.plain, c)
+		if len(r.members) == 0 {
+			r.emptySince = time.Now()
+		}
 		if r.topic != nil && c.fan != nil {
 			r.topic.Unsubscribe(c.fan)
 		}
@@ -223,4 +232,19 @@ func (h *Hub) paceView() *paceView {
 	}
 	cfg := h.BurstLimiter.Config()
 	return &paceView{Lines: cfg.Rate, Seconds: int64(cfg.Window / time.Second)}
+}
+
+// defaultKarmaTimeUnit is the time in the room worth one karma.TimeOnline.
+const defaultKarmaTimeUnit = 10 * time.Minute
+
+// creditTimeLocked gives karma for c's time online, one event per
+// KarmaTimeUnit (karma caps them per day). The caller holds h.mu.
+func (h *Hub) creditTimeLocked(c *Client) {
+	unit := h.KarmaTimeUnit
+	if unit <= 0 {
+		unit = defaultKarmaTimeUnit
+	}
+	for range int(time.Since(c.since) / unit) {
+		h.karma(c.id(), karma.TimeOnline)
+	}
 }

@@ -109,19 +109,11 @@ func (r *SQLiteRepository) UpdateCard(ctx context.Context, id uint64, tags []str
 		WHERE id = ? AND (? IS NULL OR EXISTS (
 			SELECT 1 FROM media WHERE id = ? AND owner_id = ? AND removed_at IS NULL))`
 
-	res, err := r.db.ExecContext(ctx, query, tagsJSON(tags), about, location, photoID, id, photoID, photoID, id)
-	if err != nil {
-		return err
+	none := ErrNotFound
+	if photoID != nil {
+		none = ErrPhotoNotYours
 	}
-	if n, err := res.RowsAffected(); err != nil {
-		return err
-	} else if n == 0 {
-		if photoID != nil {
-			return ErrPhotoNotYours
-		}
-		return ErrNotFound
-	}
-	return nil
+	return database.ExecOne(ctx, r.db, none, query, tagsJSON(tags), about, location, photoID, id, photoID, photoID, id)
 }
 
 func (r *SQLiteRepository) UpdateSettings(ctx context.Context, id uint64, s Settings) error {
@@ -216,16 +208,7 @@ func (r *SQLiteRepository) ListStaff(ctx context.Context) ([]User, error) {
 }
 
 func (r *SQLiteRepository) exec(ctx context.Context, query string, args ...any) error {
-	res, err := r.stmts.ExecContext(ctx, query, args...)
-	if err != nil {
-		return err
-	}
-	if n, err := res.RowsAffected(); err != nil {
-		return err
-	} else if n == 0 {
-		return ErrNotFound
-	}
-	return nil
+	return database.ExecOne(ctx, r.stmts, ErrNotFound, query, args...)
 }
 
 func (r *SQLiteRepository) AcceptTerms(ctx context.Context, id uint64, version string) error {

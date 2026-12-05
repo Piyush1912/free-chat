@@ -5,20 +5,27 @@
 // moderation.Action, admin.Overview). The page's files still come from the
 // real server.
 
+// onFakeDesk marks plan moves as walked against this fake, not the real
+// server, so the coverage table says so.
+export const onFakeDesk = (ids) => ids.map((id) => `${id} (fake server)`);
+
+// deskMain is the desk's page area.
+export const deskMain = '.desk main';
+
 const NOW = Math.floor(Date.now() / 1000);
 const iso = (s) => new Date(s * 1000).toISOString();
 
 function card(id, name, gender, extra = {}) {
   return {
     id, kind: 'guest', role: 'user', name, gender, age: 20 + (id % 30), tags: ['just talk'],
-    online_since: NOW - id * 60, avatar_url: `/avatar/v3/${gender}/${name}`, avatar_tier: 'common', ...extra,
+    online_since: NOW - id * 60, ...extra,
   };
 }
 
 export function freshDesk(role) {
   const me = {
     id: 1, kind: 'member', role, name: 'staffer', gender: 'female', age: 30, tags: [], online_since: NOW - 7200,
-    avatar_url: '/avatar/v3/female/staffer', avatar_tier: 'common', email: 'staff@example.test', knocks_from: 'anyone', hide_gender: false,
+    email: 'staff@example.test', knocks_from: 'anyone', hide_gender: false,
   };
   return {
     me,
@@ -28,11 +35,17 @@ export function freshDesk(role) {
       { id: 3, reporter_id: 13, target_type: 'user', target_id: 12, target_user_id: 12, reason: 'harassment', note: '', evidence: { user: { id: 12, kind: 'guest', name: 'kit', age: 22, about: 'hey', location: 'Oslo', country: 'NO' } }, status: 'open', created_at: iso(NOW - 1500) },
     ],
     words: [{ id: 1, word: 'badword', action: 'mask', created_at: iso(NOW - 90000) }],
-    staff: [{ ...me }, { id: 90, kind: 'member', role: 'moderator', name: 'mod_dana', gender: 'non-binary', age: 41, tags: [], email: 'dana@example.test', avatar_url: '', avatar_tier: 'common' }],
+    staff: [{ ...me }, { id: 90, kind: 'member', role: 'moderator', name: 'mod_dana', gender: 'non-binary', age: 41, tags: [], email: 'dana@example.test' }],
     audit: [{ id: 3, actor_id: 1, action: 'ban', target_user_id: 30, target_name: 'troll', detail: 'until tomorrow; spam', created_at: iso(NOW - 4000) }],
     mutes: [], // { user_id, until }
     // GET /admin/evasion: kit is on troll's browser; a stranger offline
     // only has a similar device.
+    // GET /admin/karma: one score per person online.
+    karma: [
+      { user_id: 10, points: 12, band: 'normal', reasons: [{ event: 'time_online', why: 'time in the room', count: 12, points: 12 }] },
+      { user_id: 11, points: 60, band: 'trusted', reasons: [{ event: 'long_chat', why: 'a long conversation', count: 12, points: 60 }] },
+      { user_id: 12, points: -35, band: 'low', reasons: [{ event: 'spam_muted', why: 'muted for spam', count: 2, points: -30 }, { event: 'blocked_by', why: 'someone blocked them', count: 2, points: -6 }, { event: 'time_online', why: 'time in the room', count: 1, points: 1 }] },
+    ],
     evasion: [
       { user_id: 12, name: 'kit', last_seen: iso(NOW - 60), banned_user_id: 30, banned_name: 'troll', signal: 'id' },
       { user_id: 44, name: 'lookalike', last_seen: iso(NOW - 7200), banned_user_id: 30, banned_name: 'troll', signal: 'print' },
@@ -75,6 +88,7 @@ function answerAdmin(d, route, method, path, body, deliver) {
   if (key === 'GET /admin/audit') return json(route, 200, d.audit);
   if (key === 'GET /admin/mutes') return json(route, 200, d.mutes);
   if (key === 'GET /admin/evasion') return json(route, 200, d.evasion);
+  if (key === 'GET /admin/karma') return json(route, 200, d.karma);
   if (key === 'GET /admin/staff') return d.me.role === 'admin' ? json(route, 200, d.staff) : json(route, 403, { error: 'you do not have permission to do that' });
   if (path === '/admin/rooms' || path.startsWith('/admin/rooms/')) return answerRooms(d, route, method, path, body, deliver);
   if (key === 'POST /admin/words') {
@@ -154,10 +168,13 @@ function answerRooms(d, route, method, path, body, deliver) {
 
 // fakeSocket stands in for the hub: it says hello as staff, and lets the
 // test hand the page frames (window.__desk.deliver).
-function fakeSocket({ me, online, rooms }) {
+// own, when given, is the hub's place and tag rooms for the page:
+// { places, tag_rooms, first_room }.
+function fakeSocket({ me, online, rooms, own }) {
   let live = null;
   const sent = [];
   const reply = (frame) => setTimeout(() => live?.readyState === 1 && live.onmessage?.(new MessageEvent('message', { data: JSON.stringify(frame) })), 0);
+  const history = (roomId) => ({ type: 'history', room_id: roomId, messages: [{ id: 5000 + roomId, room_id: roomId, sender_id: 10, name: 'maya', content: `hello from room ${roomId}`, ts: Math.floor(Date.now() / 1000) }] });
   class FakeSocket {
     static OPEN = 1;
     constructor() {
@@ -167,10 +184,17 @@ function fakeSocket({ me, online, rooms }) {
         this.readyState = 1;
         this.onopen?.(new Event('open'));
         // Like a real socket, a closed one gets no more frames.
-        setTimeout(() => this.readyState === 1 && this.onmessage?.(new MessageEvent('message', { data: JSON.stringify({
-          type: 'hello', you: me, online: [me, ...online], rooms: rooms.map(({ id, name }) => ({ id, name })),
-          rate_limit: { remaining: 20, reset_in_seconds: 10 }, doors: [],
-        }) })), 100);
+        // Like the hub, it puts the page in the main room right after
+        // hello (internal/chat/places.go), sending that room's history.
+        setTimeout(() => {
+          if (this.readyState !== 1) return;
+          this.onmessage?.(new MessageEvent('message', { data: JSON.stringify({
+            type: 'hello', you: me, online: [me, ...online], rooms: rooms.map(({ id, name }) => ({ id, name })),
+            rate_limit: { remaining: 20, reset_in_seconds: 10 }, doors: [], first_room: 1, ...own,
+          }) }));
+          reply(history(1));
+          for (const r of [...(own?.places || []), ...(own?.tag_rooms || [])]) reply(history(r.id));
+        }, 100);
       }, 0);
     }
     // send keeps what the page sent, and answers a join with that room's
@@ -178,9 +202,7 @@ function fakeSocket({ me, online, rooms }) {
     send(text) {
       const f = JSON.parse(text);
       sent.push(f);
-      if (f.type === 'join') {
-        reply({ type: 'history', room_id: f.room_id, messages: [{ id: 5000 + f.room_id, room_id: f.room_id, sender_id: 10, name: 'maya', content: `hello from room ${f.room_id}`, ts: Math.floor(Date.now() / 1000) }] });
-      }
+      if (f.type === 'join') reply(history(f.room_id));
     }
     close() { this.readyState = 3; }
   }
@@ -191,7 +213,7 @@ function fakeSocket({ me, online, rooms }) {
 // installFakeDesk makes person p staff (role 'admin' or 'moderator') for
 // every tab of their context, and returns the fake's data to steer it.
 // rooms replaces the open rooms the hello lists.
-export async function installFakeDesk(p, role, { rooms } = {}) {
+export async function installFakeDesk(p, role, { rooms, own } = {}) {
   const d = freshDesk(role);
   if (rooms) d.rooms = rooms;
   const deliver = (frame) => {
@@ -207,7 +229,7 @@ export async function installFakeDesk(p, role, { rooms } = {}) {
     try { body = req.postData() ? JSON.parse(req.postData()) : {}; } catch { /* no body */ }
     return answerAdmin(d, route, req.method(), url.pathname, body, deliver);
   });
-  await p.ctx.addInitScript(fakeSocket, { me: d.me, online: d.online, rooms: d.rooms });
+  await p.ctx.addInitScript(fakeSocket, { me: d.me, online: d.online, rooms: d.rooms, own });
   await p.ctx.addInitScript(() => {
     try { localStorage.setItem('drift.token', 'fake-staff-session'); } catch { /* about:blank has no storage */ }
   });

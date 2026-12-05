@@ -3,7 +3,8 @@
 
 import { assert, clearToasts, never, seen, toastSeen, unseen, until } from '../lib/check.mjs';
 import {
-  cardOf, deliverFrame, dialogOpen, dropSocket, helloCount, said, sayInRoom, sendRaw, showSide, signUpGuest, waitLive,
+  cardOf, deliverFrame, dialogOpen, dropSocket, fakeSocketDown, helloCount, said, sayInRoom, sendRaw, showSide, signUpGuest,
+  waitLive,
 } from '../lib/drift.mjs';
 import { test } from '../lib/suite.mjs';
 
@@ -176,10 +177,7 @@ export default [
     await seen(a.page, '#feed .line .text', { text: said('before the drop') });
     const hellos = await helloCount(a.page);
     t.step('a send while the socket is down is refused out loud');
-    await a.page.evaluate(() => {
-      const ws = window.__e2e.sockets.at(-1);
-      Object.defineProperty(ws, 'readyState', { get: () => WebSocket.CLOSING });
-    });
+    await fakeSocketDown(a.page);
     await a.page.fill('#room-input', 'typed while down');
     await a.page.press('#room-input', 'Enter');
     await seen(a.page, '#toasts .toast.bad', { text: 'Reconnecting...' });
@@ -245,10 +243,7 @@ export default [
 
   test('room: a message typed while the socket is down is kept', ['COMPOSER-3'], async (t) => {
     const a = await t.person({ label: 'Ivy' });
-    await a.page.evaluate(() => {
-      const ws = window.__e2e.sockets.at(-1);
-      Object.defineProperty(ws, 'readyState', { get: () => WebSocket.CLOSING });
-    });
+    await fakeSocketDown(a.page);
     await a.page.fill('#room-input', 'please do not lose me');
     await a.page.press('#room-input', 'Enter');
     await toastSeen(a.page, 'Reconnecting...');

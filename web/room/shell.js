@@ -3,7 +3,7 @@
 // pane, so it is the one module that draws the side pane; lower modules
 // ask for that through redraw.js.
 
-import { submitText } from '../ui/controls.js';
+import { submitText, trackTyping } from '../ui/controls.js';
 import { $, focusedKey, h, icon, refocus } from '../core/dom.js';
 import { mediaButtons } from '../media/media.js';
 import { mentionBox } from '../ui/mentions.js';
@@ -37,6 +37,7 @@ export function renderRoom() {
     mediaButtons('room', sendMedia, t('sendToRoom')),
     h('div', { class: 'input-wrap' }, input, mentionBox(input)),
     h('button', { class: 'icon-btn send', type: 'submit', 'aria-label': t('send') }, icon('send')));
+  trackTyping(composer, input);
 
   const jump = h('button', {
     class: 'jump', id: 'feed-jump', type: 'button', hidden: true,

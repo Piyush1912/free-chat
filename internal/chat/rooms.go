@@ -1,9 +1,11 @@
 package chat
 
 import (
-	"github.com/v3danth/free-chat/internal/fanout"
 	"slices"
+	"time"
 
+	"github.com/v3danth/free-chat/internal/fanout"
+	"github.com/v3danth/free-chat/internal/karma"
 	"github.com/v3danth/free-chat/internal/message"
 	"github.com/v3danth/free-chat/internal/rooms"
 )
@@ -19,6 +21,11 @@ type room struct {
 	// the sender could not take, who still get each line queued.
 	topic *fanout.Topic
 	plain map[*Client]struct{}
+	// place is a place room's location ("IN", "IN/Mumbai"); empty for the
+	// main room and admins' rooms. emptySince is when its last member
+	// left, for RunPlaceSweep.
+	place      string
+	emptySince time.Time
 }
 
 func (r *room) push(ev chatEvent, limit int) {
@@ -38,6 +45,7 @@ func (h *Hub) join(c *Client, rid uint64) error {
 		h.mu.Unlock()
 		return errNoRoom
 	}
+	_, already := r.members[c]
 	r.members[c] = struct{}{}
 	c.rooms[rid] = struct{}{}
 	history := make([]chatEvent, 0, len(r.recent))
@@ -50,6 +58,14 @@ func (h *Hub) join(c *Client, rid uint64) error {
 	// lock as the snapshot, so no line is missed or sent twice and the
 	// history comes first.
 	c.deliver(historyFrame(rid, history))
+	// Joining a room one is already in (the server puts everyone in their
+	// own rooms on arrival) only sends the history again: subscribing anew
+	// would move c's place in the room's log to now and skip lines in
+	// flight.
+	if already {
+		h.mu.Unlock()
+		return nil
+	}
 	if r.topic != nil && c.fan != nil {
 		r.topic.Subscribe(c.fan)
 	} else {
@@ -74,7 +90,7 @@ func (h *Hub) sendRoom(c *Client, cmd roomSendCmd) error {
 	m := message.NewRoom(h.IDs.Next(), cmd.room, c.id(), out.name, out.body, out.att.ID)
 	m.ViewOnce = cmd.once
 	ev := roomEvent(m, h.roomImage(m, out.att), out.filtered)
-	frame := encode(ev)
+	frame := roomLineFrame(ev)
 
 	h.mu.Lock()
 	if r, ok := h.rooms[cmd.room]; ok {
@@ -83,13 +99,16 @@ func (h *Hub) sendRoom(c *Client, cmd roomSendCmd) error {
 	}
 	h.mu.Unlock()
 
+	if out.att.ID != 0 {
+		h.karma(c.id(), karma.ImageShared)
+	}
 	h.store(m)
 	return nil
 }
 
 // newRoom is an empty live room, with its log when there is a sender.
 func (h *Hub) newRoom(r rooms.Room) *room {
-	rm := &room{id: r.ID, name: r.Name, members: make(map[*Client]struct{}), plain: make(map[*Client]struct{})}
+	rm := &room{id: r.ID, name: r.Name, place: r.Place, members: make(map[*Client]struct{}), plain: make(map[*Client]struct{})}
 	if h.sender != nil {
 		rm.topic = h.sender.NewTopic()
 	}
@@ -173,6 +192,7 @@ func (h *Hub) CloseRoom(id uint64) (name string) {
 		}
 	}
 	delete(h.rooms, id)
+	delete(h.placeRooms, rm.place)
 	h.order = slices.DeleteFunc(h.order, func(rid uint64) bool { return rid == id })
 	h.broadcastRoomsLocked()
 	return rm.name
@@ -201,13 +221,16 @@ func (h *Hub) broadcastRoomsLocked() {
 	}
 }
 
-// roomListLocked is the live rooms in the order people see them. It is a
-// fresh slice each time, so hello can share the cached one without a
-// copy. The caller holds h.mu.
+// roomListLocked is the live rooms everyone may pick, in the order people
+// see them: the main room and admins' rooms. Place rooms are not in it;
+// each person gets their own in hello. It is a fresh slice each time, so
+// hello can share the cached one without a copy. The caller holds h.mu.
 func (h *Hub) roomListLocked() []roomView {
 	list := make([]roomView, 0, len(h.order))
 	for _, rid := range h.order {
-		list = append(list, roomView{ID: rid, Name: h.rooms[rid].name})
+		if r := h.rooms[rid]; r.place == "" {
+			list = append(list, roomView{ID: rid, Name: r.name})
+		}
 	}
 	return list
 }

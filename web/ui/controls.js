@@ -4,7 +4,7 @@
 // screen can use them.
 
 import { h, icon } from '../core/dom.js';
-import { t } from '../core/words.js';
+import { asSentence, t } from '../core/words.js';
 
 // Suggestions only: people can type any tag (up to 3, 20 characters each).
 // Adults-only community: common kink-scene terms between consenting adults.
@@ -77,6 +77,25 @@ export function withBusyButton(action) {
   };
 }
 
+// withBusyForm is a form's onsubmit, the form version of withBusyButton.
+// It keeps submit disabled while run works, so the form cannot send twice,
+// and shows in err why it did not go through: the message run returns, or
+// the error it throws.
+export function withBusyForm(err, submit, run) {
+  return async (e) => {
+    e.preventDefault();
+    err.textContent = '';
+    submit.disabled = true;
+    try {
+      err.textContent = (await run()) || '';
+    } catch (ex) {
+      err.textContent = asSentence(ex.message);
+    } finally {
+      submit.disabled = false;
+    }
+  };
+}
+
 // errorState says why a page could not load, with a way to try again.
 export function errorState(message, onRetry) {
   return h('div', { class: 'error-state', role: 'alert' },
@@ -94,18 +113,12 @@ export function formSheet({ title, help, field, submitLabel, onSubmit }) {
   const submit = h('button', { class: 'btn primary', type: 'submit' }, submitLabel);
   const d = sheet(h('form', {
     class: 'dlg',
-    onsubmit: async (e) => {
-      e.preventDefault();
-      err.textContent = '';
-      submit.disabled = true;
-      try {
-        const result = await onSubmit();
-        if (result === true) d.close();
-        else if (result) err.textContent = result;
-      } finally {
-        submit.disabled = false;
-      }
-    },
+    onsubmit: withBusyForm(err, submit, async () => {
+      const result = await onSubmit();
+      if (result !== true) return result;
+      d.close();
+      return '';
+    }),
   },
     h('h3', {}, title),
     h('p', { class: 'fine' }, help),
@@ -188,6 +201,25 @@ export function tagEditor(tags) {
     el: h('div', { class: 'tag-editor' }, list, input, ideas),
     value: () => { add(input.value); input.value = ''; return [...tags]; },
   };
+}
+
+// fillText puts text in a box the way typing would. Setting .value from
+// code fires no 'input' event, so trackTyping would keep Send hidden on a
+// phone with words in the box.
+export function fillText(input, text) {
+  input.value = text;
+  input.dispatchEvent(new Event('input'));
+}
+
+// trackTyping marks form "has-text" while input holds words, so a narrow
+// screen can show the microphone in Send's place until there is something
+// to send (style.css), as phone messengers do. Sending clears the box, so
+// the mark is checked again after each submit.
+export function trackTyping(form, input) {
+  const sync = () => form.classList.toggle('has-text', input.value.trim() !== '');
+  input.addEventListener('input', sync);
+  form.addEventListener('submit', () => queueMicrotask(sync));
+  sync();
 }
 
 // submitText is a composer's submit handler: it hands the trimmed text to

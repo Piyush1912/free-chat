@@ -333,7 +333,7 @@ the home page and about sharing.
 | sitemap.xml | Exists | Add `lastmod` for `/`. Submit to Google Search Console and Bing Webmaster Tools on launch day |
 | Canonical links | Landing pages yes, home no | Fix (row 2 above). Set `PUBLIC_URL` so canonicals never use a stray host |
 | Server-rendered content | Landing pages yes, home no | Fix (row 1 above) |
-| HTTPS | Planned | Force HTTPS. A `.app` domain forces it in browsers anyway |
+| HTTPS | Ready: docs/deploy.md (HAProxy, Let's Encrypt, HSTS, post-quantum key exchange) | Turn it on with the domain. A `.app` domain forces HTTPS in browsers anyway |
 | Speed | The bundle, Brotli and caching are done | Test the home page and one landing page in PageSpeed Insights (mobile). Self-host the fonts: it removes a connection to Google and matches the privacy page's spirit |
 | 404s | Not checked | Make sure unknown paths return a real 404, not the app with status 200 |
 | VPN and hosting-provider block | Applies to sign-up and signed-in requests only (SPEC.md section 1) | Keep it that way. Googlebot and link-preview bots come from data centres. Add a test that public pages are never blocked |

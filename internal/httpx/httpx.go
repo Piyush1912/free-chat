@@ -62,6 +62,35 @@ func Error(w http.ResponseWriter, err error) {
 	JSON(w, http.StatusInternalServerError, errorBody{"internal server error"})
 }
 
+// Reply answers with v as JSON and status, or with err when there is one:
+// the end of every handler that calls one service method.
+func Reply(w http.ResponseWriter, status int, v any, err error) {
+	if err != nil {
+		Error(w, err)
+		return
+	}
+	JSON(w, status, v)
+}
+
+// ReplyList is Reply for a list. An empty list goes out as [], never null,
+// so a client can loop over it without a check.
+func ReplyList[T any](w http.ResponseWriter, items []T, err error) {
+	if items == nil {
+		items = []T{}
+	}
+	Reply(w, http.StatusOK, items, err)
+}
+
+// NoContent answers 204, or err when there is one: the end of every action
+// that returns nothing.
+func NoContent(w http.ResponseWriter, err error) {
+	if err != nil {
+		Error(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 type errorBody struct {
 	Error string `json:"error"`
 }

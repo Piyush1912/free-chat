@@ -3,7 +3,6 @@ package user
 import (
 	"time"
 
-	"github.com/v3danth/free-chat/internal/avatar"
 	"github.com/v3danth/free-chat/internal/mediapath"
 )
 
@@ -24,10 +23,6 @@ type Card struct {
 	Country     string   `json:"country,omitempty"`
 	HasPhoto    bool     `json:"has_photo,omitempty"`
 	OnlineSince int64    `json:"online_since,omitempty"`
-	// Avatar is the masked face drawn from the name, coloured by the gender
-	// this viewer may see; everyone has one.
-	Avatar     string `json:"avatar_url"`
-	AvatarTier string `json:"avatar_tier"`
 	// KnocksFrom lets others see before they try that this person takes
 	// no knocks, or only members' knocks. It is empty for "anyone", the
 	// usual case, so most cards stay as small as before.
@@ -69,8 +64,6 @@ func ToCard(u User, onlineSince time.Time) Card {
 	if u.Settings.KnocksFrom != KnocksAnyone {
 		c.KnocksFrom = u.Settings.KnocksFrom
 	}
-	mark := avatar.For2(u.Profile.Name)
-	c.Avatar, c.AvatarTier = avatar.URLV3(u.Profile.Name, string(c.Gender)), mark.Rank
 	c.HasPhoto = u.PhotoKey != nil
 	if !onlineSince.IsZero() {
 		c.OnlineSince = onlineSince.Unix()
@@ -83,7 +76,6 @@ func ToCard(u User, onlineSince time.Time) Card {
 func ToKnown(u User, onlineSince time.Time) Revealed {
 	c := ToCard(u, onlineSince)
 	c.Gender = u.Profile.Gender
-	c.Avatar = avatar.URLV3(u.Profile.Name, string(c.Gender))
 	return Revealed{Card: c}
 }
 

@@ -229,7 +229,7 @@ type talkResult struct {
 // thousands of people the client would otherwise spend more CPU on JSON
 // than the server does, and measure itself.
 func listen(conn *websocket.Conn, id string, delivered *atomic.Int64) *member {
-	m := &member{conn: conn, marker: []byte(`"content":"lt ` + id), done: make(chan struct{}), sent: map[string]time.Time{}}
+	m := &member{conn: conn, marker: []byte(`"lt ` + id), done: make(chan struct{}), sent: map[string]time.Time{}}
 	go func() {
 		defer close(m.done)
 		for {
@@ -282,7 +282,7 @@ func (m *member) speak(i, n int, deadline time.Time) {
 		m.sent[key] = time.Now()
 		m.res.sent++
 		m.mu.Unlock()
-		if err := m.conn.WriteJSON(map[string]any{"type": "chat", "room_id": 1, "content": "lt " + string(m.marker[len(`"content":"lt `):]) + key}); err != nil {
+		if err := m.conn.WriteJSON(map[string]any{"type": "chat", "room_id": 1, "content": "lt " + string(m.marker[len(`"lt `):]) + key}); err != nil {
 			return
 		}
 		<-tick.C

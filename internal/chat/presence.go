@@ -226,7 +226,7 @@ func (h *Hub) UpdateUser(u user.User) {
 
 func (h *Hub) publishCard(c *Client) {
 	h.mu.RLock()
-	card := c.card
+	card := c.compact
 	h.mu.RUnlock()
 	h.announce(c, "update", card)
 	c.deliver(presenceFrame("update", c.id(), card))

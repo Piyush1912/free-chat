@@ -260,7 +260,36 @@ func ReadFrames(conn *websocket.Conn) ([][]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return bytes.Split(msg, []byte{'\n'}), nil
+	frames := bytes.Split(msg, []byte{'\n'})
+	for i, f := range frames {
+		frames[i] = ExpandLine(f)
+	}
+	return frames, nil
+}
+
+// ExpandLine turns a room line in its short form, ["c", id, room_id,
+// sender_id, name, content, image, filtered] (see SPEC.md, chat), back
+// into the chat object, so bots read every frame the same way. Any other
+// frame is returned as it is.
+func ExpandLine(frame []byte) []byte {
+	if !bytes.HasPrefix(frame, []byte(`["c",`)) {
+		return frame
+	}
+	var a []json.RawMessage
+	if json.Unmarshal(frame, &a) != nil || len(a) < 5 {
+		return frame
+	}
+	line := map[string]json.RawMessage{"type": json.RawMessage(`"chat"`), "id": a[1], "room_id": a[2], "sender_id": a[3], "name": a[4]}
+	for i, key := range []string{5: "content", 6: "image", 7: "filtered"} {
+		if key != "" && i < len(a) {
+			line[key] = a[i]
+		}
+	}
+	out, err := json.Marshal(line)
+	if err != nil {
+		return frame
+	}
+	return out
 }
 
 // ReadHello reads messages until the hello frame and returns it. A server

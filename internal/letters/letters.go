@@ -42,23 +42,12 @@ func NewStore(db *sql.DB) *SQLiteStore { return &SQLiteStore{db: db} }
 // person. The check and the insert are one statement, so two quick sends
 // cannot both get through.
 func (s *SQLiteStore) Send(ctx context.Context, l Letter) error {
-	res, err := s.db.ExecContext(ctx, `
+	return database.ExecOne(ctx, s.db, ErrPending, `
 		INSERT INTO letters (id, sender_id, recipient_id, sender_name, body, deliver_at)
 		SELECT ?, ?, ?, ?, ?, ?
 		WHERE NOT EXISTS (
 			SELECT 1 FROM letters WHERE sender_id = ? AND recipient_id = ? AND delivered_at IS NULL)`,
 		l.ID, l.SenderID, l.RecipientID, l.SenderName, l.Body, database.Time(l.DeliverAt), l.SenderID, l.RecipientID)
-	if err != nil {
-		return err
-	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if n == 0 {
-		return ErrPending
-	}
-	return nil
 }
 
 // Due returns up to limit letters whose time has come for the given

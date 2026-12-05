@@ -17,7 +17,7 @@ import (
 func TestLogoutRevokesEveryToken(t *testing.T) {
 	svc, _, _ := newService()
 	mux := http.NewServeMux()
-	auth.Routes(mux, svc, httpx.NewIPResolver(false))
+	auth.Routes(mux, svc, httpx.NewIPResolver(false, nil))
 	ctx := context.Background()
 	s, err := svc.CreateGuest(ctx, auth.GuestSignup{Profile: profile("ravi"), Origin: home, Entry: agreed})
 	if err != nil {

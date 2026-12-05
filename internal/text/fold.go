@@ -9,14 +9,15 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-// Fold is the form in which two names count as the same name. The users
-// table compares names with utf8mb4_0900_ai_ci, which ignores case and
-// accents, so "René" and "rene" are one name there. Anything that decides
-// whether a name is free must fold the same way, or a look-alike name
-// could slip past one check and take over the other.
+// Fold is the form in which two names count as the same name: case and
+// accents ignored, so "René" and "rene" are one name. The users table
+// stores it (name_key), and anything that decides whether a name is free
+// must fold the same way, or a look-alike name could slip past one check
+// and take over the other.
 //
-// Fold may treat a few more names as equal than MySQL does (it drops every
-// non-spacing mark), which only ever refuses a name, never lets one through.
+// Fold drops every non-spacing mark, so it may treat a few more names as
+// equal than a person would, which only ever refuses a name, never lets
+// one through.
 func Fold(s string) string {
 	if isASCII(s) {
 		return strings.ToLower(s) // returns s itself when already lower case

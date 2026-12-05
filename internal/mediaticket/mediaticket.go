@@ -9,14 +9,12 @@
 package mediaticket
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/base64"
 	"encoding/binary"
 	"time"
 
 	"github.com/v3danth/free-chat/internal/apperr"
+	"github.com/v3danth/free-chat/internal/mac"
 )
 
 // Scope says who a ticket admits.
@@ -66,7 +64,7 @@ const (
 
 // Signer mints and checks tickets with one server key.
 type Signer struct {
-	key []byte
+	key *mac.Key
 	// messageTTL is how long a message's image stays openable: the data
 	// retention, after which the message is gone anyway.
 	messageTTL time.Duration
@@ -78,9 +76,7 @@ type Signer struct {
 // NewSigner derives the ticket key from the server secret, so tickets and
 // session tokens never share a key.
 func NewSigner(secret string, messageTTL, personTTL time.Duration) *Signer {
-	mac := hmac.New(sha256.New, []byte(secret))
-	mac.Write([]byte("drift media ticket v1"))
-	return &Signer{key: mac.Sum(nil), messageTTL: messageTTL, personTTL: personTTL}
+	return &Signer{key: mac.Derive([]byte(secret), "drift media ticket v1"), messageTTL: messageTTL, personTTL: personTTL}
 }
 
 // ForRoom is the ticket for an image posted to a room at sentAt.
@@ -110,7 +106,9 @@ func (s *Signer) Sign(t Ticket) string {
 	binary.BigEndian.PutUint64(buf[19:], t.A)
 	binary.BigEndian.PutUint64(buf[27:], t.B)
 	binary.BigEndian.PutUint64(buf[35:], uint64(t.Expires.Unix()))
-	copy(buf[bodyLen:], s.tag(buf[:bodyLen]))
+	var tag [mac.Size]byte
+	s.key.Tag(&tag, buf[:bodyLen])
+	copy(buf[bodyLen:], tag[:macLen])
 	return base64.RawURLEncoding.EncodeToString(buf[:])
 }
 
@@ -124,7 +122,7 @@ func (s *Signer) Parse(token string, now time.Time) (Ticket, error) {
 	if n, err := base64.RawURLEncoding.Decode(buf[:], []byte(token)); err != nil || n != len(buf) {
 		return Ticket{}, ErrInvalid
 	}
-	if subtle.ConstantTimeCompare(buf[bodyLen:], s.tag(buf[:bodyLen])) != 1 || buf[0] != version {
+	if buf[0] != version || !s.key.Equal(buf[bodyLen:], buf[:bodyLen]) {
 		return Ticket{}, ErrInvalid
 	}
 	t := Ticket{
@@ -140,10 +138,4 @@ func (s *Signer) Parse(token string, now time.Time) (Ticket, error) {
 		return Ticket{}, ErrInvalid
 	}
 	return t, nil
-}
-
-func (s *Signer) tag(body []byte) []byte {
-	mac := hmac.New(sha256.New, s.key)
-	mac.Write(body)
-	return mac.Sum(nil)[:macLen]
 }

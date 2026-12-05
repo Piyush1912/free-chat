@@ -24,11 +24,7 @@ func Routes(mux *http.ServeMux, lib *Library, images *media.Service, authSvc *au
 			return
 		}
 		page, err := lib.Search(r.Context(), r.URL.Query().Get("q"), r.URL.Query().Get("next"))
-		if err != nil {
-			httpx.Error(w, err)
-			return
-		}
-		httpx.JSON(w, http.StatusOK, page)
+		httpx.Reply(w, http.StatusOK, page, err)
 	}))
 
 	mux.Handle("POST /gifs/import", authSvc.RequireBearer(ipOf, func(w http.ResponseWriter, r *http.Request, id auth.Identity) {
@@ -53,10 +49,6 @@ func Routes(mux *http.ServeMux, lib *Library, images *media.Service, authSvc *au
 			return
 		}
 		m, err := images.Upload(r.Context(), id.UserID, raw)
-		if err != nil {
-			httpx.Error(w, err)
-			return
-		}
-		httpx.JSON(w, http.StatusCreated, media.ViewOf(m))
+		httpx.Reply(w, http.StatusCreated, media.ViewOf(m), err)
 	}))
 }

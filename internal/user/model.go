@@ -134,7 +134,7 @@ var (
 
 // ParseName validates a display name; collapses runs of spaces first.
 func ParseName(raw string) (string, error) {
-	name := strings.Join(strings.Fields(raw), " ")
+	name := text.SingleSpaced(raw)
 	if n := utf8.RuneCountInString(name); n < 2 || n > maxName || !namePattern.MatchString(name) || hasStackedMarks(name) {
 		return "", errName
 	}
@@ -201,7 +201,7 @@ func ParseTags(raw []string) ([]string, error) {
 	tags := []string{}
 	seen := map[string]bool{}
 	for _, r := range raw {
-		tag := strings.Join(strings.Fields(r), " ")
+		tag := text.SingleSpaced(r)
 		if tag == "" || seen[strings.ToLower(tag)] {
 			continue
 		}
@@ -225,7 +225,7 @@ func ParseAbout(s string) (string, error) {
 }
 
 func ParseLocation(s string) (string, error) {
-	loc := strings.Join(strings.Fields(s), " ")
+	loc := text.SingleSpaced(s)
 	if utf8.RuneCountInString(loc) > maxLocation || !locationPattern.MatchString(loc) {
 		return "", errLocation
 	}

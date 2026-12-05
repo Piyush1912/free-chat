@@ -10,6 +10,7 @@ import (
 	"time"
 
 	gws "github.com/gorilla/websocket"
+
 	"github.com/v3danth/free-chat/internal/auth"
 	"github.com/v3danth/free-chat/internal/user"
 )

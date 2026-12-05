@@ -66,8 +66,12 @@ CREATE TABLE rooms (
     name       TEXT NOT NULL CHECK (length(name) <= 64),
     is_live    INTEGER NOT NULL DEFAULT 0,
     created_by INTEGER NULL REFERENCES users (id) ON DELETE SET NULL,
-    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    -- What a room that opens by itself is for: "IN", "IN/Mumbai", or a tag
+    -- ("#music"). NULL for the main room and admins' rooms.
+    place      TEXT NULL
 );
+CREATE UNIQUE INDEX uniq_room_place ON rooms (place) WHERE place IS NOT NULL;
 
 INSERT INTO rooms (id, slug, name, is_live) VALUES (1, 'main', 'Main Room', 1);
 
@@ -118,8 +122,10 @@ CREATE TABLE messages (
 );
 CREATE INDEX idx_messages_room ON messages (room_id, id);
 CREATE INDEX idx_messages_sender ON messages (sender_id, id);
-CREATE INDEX idx_messages_recipient ON messages (recipient_id);
-CREATE INDEX idx_messages_media ON messages (media_id);
+-- Partial: room lines, most messages, have neither, so they skip two
+-- index writes. Lookups by value (media_id = ?) still use them.
+CREATE INDEX idx_messages_recipient ON messages (recipient_id) WHERE recipient_id IS NOT NULL;
+CREATE INDEX idx_messages_media ON messages (media_id) WHERE media_id IS NOT NULL;
 
 -- One row for each (message, viewer) that opened a view-once image. There
 -- is no foreign key to messages: messages are saved in the background, and
@@ -240,3 +246,17 @@ CREATE TABLE banned_devices (
     PRIMARY KEY (kind, hash, banned_user_id)
 );
 CREATE INDEX idx_banned_devices_user ON banned_devices (banned_user_id);
+
+-- Karma (internal/karma): what each person did, and when. Points are not
+-- stored: they come from the rules when a score is read, so changing the
+-- rules changes every score at once.
+CREATE TABLE karma_events (
+    id      INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    event   TEXT NOT NULL,
+    at      DATETIME NOT NULL,
+    -- Who caused it, for rules that count people not events (karma Distinct).
+    actor_id INTEGER NULL
+);
+CREATE INDEX idx_karma_user_at ON karma_events (user_id, at);
+CREATE INDEX idx_karma_at ON karma_events (at);

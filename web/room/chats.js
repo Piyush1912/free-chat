@@ -4,6 +4,7 @@
 // one list row instead of a redraw.
 
 import { $, h, icon, isNearBottom } from '../core/dom.js';
+import { fillText } from '../ui/controls.js';
 import { avatar, whoName } from '../ui/person.js';
 import { renderSide } from '../core/redraw.js';
 import { state } from '../core/state.js';
@@ -107,7 +108,7 @@ function redrawChats() {
   renderSide();
   const input = $('#dm-input');
   if (input && !input.disabled) {
-    input.value = draft;
+    fillText(input, draft);
     if (focused) input.focus();
   }
 }

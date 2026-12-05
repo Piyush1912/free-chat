@@ -90,10 +90,10 @@ func TestRingBacklogStaysInOrder(t *testing.T) {
 			t.Fatalf("after %d lines: %v", next, err)
 		}
 		for got := range bytes.SplitSeq(msg, []byte("\n")) {
-			if !bytes.Contains(got, []byte(`"type":"chat"`)) {
+			if !bytes.HasPrefix(got, []byte(`["c",`)) { // a room line (roomLineFrame)
 				continue
 			}
-			if want := `"content":"` + line(next) + `"`; !bytes.Contains(got, []byte(want)) {
+			if want := `"` + line(next) + `"`; !bytes.Contains(got, []byte(want)) {
 				t.Fatalf("line %d came out wrong or out of order: %.160q", next, got)
 			}
 			next++

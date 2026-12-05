@@ -1,0 +1,59 @@
+# Drift as a system service (docs/deploy.md).
+# Install as /etc/systemd/system/drift.service, then:
+#   systemctl daemon-reload && systemctl enable --now drift
+
+[Unit]
+Description=Drift chat server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=drift
+Group=drift
+# The server and the web/ folder it serves, which it finds as ./web.
+WorkingDirectory=/opt/drift
+ExecStart=/opt/drift/server
+# Settings and secrets. Owned by root and readable by root only (chmod 600):
+# systemd reads it before it drops to the drift user.
+EnvironmentFile=/etc/drift/drift.env
+Restart=on-failure
+RestartSec=2
+# Stopping closes every socket and writes queued messages first.
+TimeoutStopSec=30
+
+# One open file per person online, with room to spare.
+LimitNOFILE=1048576
+# With SEND_MODE=ring, io_uring rings count as locked memory on some kernels.
+LimitMEMLOCK=infinity
+
+# Drift writes only its data folder (/var/lib/drift, made by systemd):
+# the database, photos and voice notes, and the VPN lists.
+StateDirectory=drift
+ReadWritePaths=/var/lib/drift
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+# It needs no special powers: port 8080 is not a privileged port.
+CapabilityBoundingSet=
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RemoveIPC=yes
+SystemCallArchitectures=native
+# Internet sockets, plus local and netlink ones, which the C resolver may use.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+# No SystemCallFilter: systemd's @system-service set leaves out io_uring,
+# which SEND_MODE=ring needs.
+
+[Install]
+WantedBy=multi-user.target

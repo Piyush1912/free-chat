@@ -863,3 +863,17 @@ body[data-away] .bubbles-wrap::after { content: attr(data-curtain); position: ab
 .evasion ul { margin: 6px 0 0; padding-left: 18px; }
 .evasion-tag { border: 1px solid var(--danger); color: var(--danger); }
 .evasion-tag.print { border-style: dashed; }
+
+/* Karma on the desk (web/desk/desk.js karmaTag) */
+.karma-tag { border: 1px solid var(--line-2); color: var(--text-2); cursor: help; }
+.karma-tag.low { border-color: var(--danger); color: var(--danger); }
+.karma-tag.trusted { border-color: var(--amber); color: var(--amber); }
+
+/* On a narrow phone the composer's buttons crowded the text box ("Say
+   something tc"): the microphone takes Send's place until there is
+   something to send (web/ui/controls.js trackTyping), as phone messengers
+   do. Only where a microphone is shown, so no composer loses its Send. */
+@media (max-width: 640px) {
+  .composer:has(.voice-btn):not(.has-text) .send { display: none; }
+  .composer.has-text .voice-btn { display: none; }
+}

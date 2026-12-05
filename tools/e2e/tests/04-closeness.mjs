@@ -4,8 +4,8 @@
 
 import { assert, clearToasts, never, seen, toastSeen, unseen, until } from '../lib/check.mjs';
 import {
-  cardOf, dialogOpen, enterWithToken, getCloser, givePhoto, openChatFromList, openDoor, said, sayInRoom, sendRaw, showSide, uploadAs,
-  viewerPoint, waitLive, waitPhase, writeInChat,
+  cardOf, clickBesidePhoto, dialogOpen, enterWithToken, getCloser, givePhoto, openChatFromList, openDoor, pressOnPhoto,
+  pressScreenshotKeys, said, sayInRoom, sendRaw, showSide, uploadAs, viewerPoint, waitLive, waitPhase, writeInChat,
 } from '../lib/drift.mjs';
 import { photoFile } from '../lib/images.mjs';
 import { test } from '../lib/suite.mjs';
@@ -16,6 +16,24 @@ const menuItem = (page, label) => page.locator('dialog[open] .sheet-item', { has
 async function openMenu(page) {
   await page.locator('.convo-head button[aria-label="More"]').click();
   await seen(page, 'dialog[open] .sheet-list');
+}
+
+// writeNote writes a note to self in the open chat and leaves the sheet
+// with button (Save, or Close to throw the edit away).
+async function writeNote(page, text, button = 'Save') {
+  await openMenu(page);
+  await menuItem(page, 'Note to self').click();
+  await page.fill('dialog[open] input', text);
+  await page.locator('dialog[open] button', { hasText: button }).click();
+}
+
+// expectGoneFromLists waits until peer is in neither of page's lists,
+// Chats and Here now, as after a block.
+async function expectGoneFromLists(page, peerId) {
+  await showSide(page, 'Chats');
+  await unseen(page, `.convo-item[data-peer="${peerId}"]`);
+  await showSide(page, 'Here now');
+  await unseen(page, `[data-key="knock-${peerId}"]`);
 }
 
 // backgroundOf is the picture a card's face shows: a blob: URL is a
@@ -78,9 +96,7 @@ export default [
     };
     t.step('hold shows, release hides');
     await openViewer();
-    const mid = await viewerPoint(b.page, 'photo');
-    await b.page.mouse.move(mid.x, mid.y);
-    await b.page.mouse.down();
+    await pressOnPhoto(b.page);
     await seen(b.page, '.viewer-stage[data-shown]');
     await b.page.mouse.up();
     await unseen(b.page, '.viewer-stage[data-shown]');
@@ -96,9 +112,7 @@ export default [
     await unseen(b.page, viewer);
     t.step('a click beside the photo closes it');
     await openViewer();
-    const beside = await viewerPoint(b.page, 'beside');
-    assert(beside, 'no empty spot beside the photo to click');
-    await b.page.mouse.click(beside.x, beside.y);
+    await clickBesidePhoto(b.page);
     await unseen(b.page, viewer);
     t.step('a click on the dark backdrop closes it');
     await openViewer();
@@ -107,10 +121,7 @@ export default [
     await unseen(b.page, viewer);
     t.step('a screenshot shortcut closes it and tells the sender');
     await openViewer();
-    await b.page.keyboard.down('Meta');
-    await b.page.keyboard.down('Shift');
-    await b.page.keyboard.up('Shift');
-    await b.page.keyboard.up('Meta');
+    await pressScreenshotKeys(b.page);
     await unseen(b.page, viewer);
     await toastSeen(a.page, `${b.name} may have taken a screenshot of your photo`);
   }),
@@ -177,20 +188,11 @@ export default [
     await b.page.locator('.door-banner button', { hasText: 'Me too' }).click();
     await seen(b.page, '.door-banner', { text: 'You said you would pick this up tomorrow.' });
     t.step('a note to self');
-    await openMenu(a.page);
-    await menuItem(a.page, 'Note to self').click();
-    await a.page.fill('dialog[open] input', 'likes night walks');
-    await a.page.locator('dialog[open] button', { hasText: 'Save' }).click();
+    await writeNote(a.page, 'likes night walks');
     await seen(a.page, '.memory .memory-note', { text: 'likes night walks' });
-    await openMenu(a.page);
-    await menuItem(a.page, 'Note to self').click();
-    await a.page.fill('dialog[open] input', 'changed my mind');
-    await a.page.locator('dialog[open] button', { hasText: 'Close' }).click();
+    await writeNote(a.page, 'changed my mind', 'Close');
     await seen(a.page, '.memory .memory-note', { text: 'likes night walks' });
-    await openMenu(a.page);
-    await menuItem(a.page, 'Note to self').click();
-    await a.page.fill('dialog[open] input', '');
-    await a.page.locator('dialog[open] button', { hasText: 'Save' }).click();
+    await writeNote(a.page, '');
     await unseen(a.page, '.memory .memory-note');
     t.step('keep it plain');
     await openMenu(a.page);
@@ -218,10 +220,7 @@ export default [
     await a.page.locator(`.convo[data-peer="${b.user.id}"] .panic-btn`).click();
     await toastSeen(a.page, `${b.name} is blocked and this chat is gone.`);
     await unseen(a.page, `.convo[data-peer="${b.user.id}"]`);
-    await showSide(a.page, 'Chats');
-    await unseen(a.page, `.convo-item[data-peer="${b.user.id}"]`);
-    await showSide(a.page, 'Here now');
-    await unseen(a.page, `[data-key="knock-${b.user.id}"]`);
+    await expectGoneFromLists(a.page, b.user.id);
     await waitPhase(b.page, a.user.id, 'gone');
     t.step('Undo in the note unblocks; the chat stays gone');
     await a.page.locator('#toasts .toast .toast-act', { hasText: 'Undo' }).click();
@@ -246,10 +245,7 @@ export default [
     await openMenu(a.page);
     await menuItem(a.page, 'Block').click();
     await toastSeen(a.page, 'Blocked. You will not see each other. You can undo this in your card.');
-    await showSide(a.page, 'Chats');
-    await unseen(a.page, `.convo-item[data-peer="${b.user.id}"]`);
-    await showSide(a.page, 'Here now');
-    await unseen(a.page, `[data-key="knock-${b.user.id}"]`);
+    await expectGoneFromLists(a.page, b.user.id);
     t.step('the other side sees them leave, and cannot write');
     await waitPhase(b.page, a.user.id, 'gone');
     await sendRaw(b.page, { type: 'dm', to: a.user.id, content: 'hello?' });

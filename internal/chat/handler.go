@@ -15,6 +15,7 @@ import (
 	"github.com/v3danth/free-chat/internal/apperr"
 	"github.com/v3danth/free-chat/internal/auth"
 	"github.com/v3danth/free-chat/internal/httpx"
+	"github.com/v3danth/free-chat/internal/karma"
 	"github.com/v3danth/free-chat/internal/user"
 )
 
@@ -78,6 +79,9 @@ func (h handler) serveWS(w http.ResponseWriter, r *http.Request, ipOf httpx.IPRe
 		}
 	}
 
+	places := h.hub.placeRoomsFor(r.Context(), ipOf(r))
+	tagRooms := h.hub.tagRoomsFor(r.Context(), u.Profile.Tags)
+
 	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
 		// Upgrade has already written the HTTP error. Only a proper
@@ -90,8 +94,10 @@ func (h handler) serveWS(w http.ResponseWriter, r *http.Request, ipOf httpx.IPRe
 		return
 	}
 	c := newClient(u, blocked, conn, &h.hub.stats)
+	c.places, c.tagRooms = places, tagRooms
 	fanned := c.attachFanout(h.hub.sender, conn, r)
 	h.hub.register(c)
+	h.hub.joinOwnRooms(c)
 
 	if !fanned {
 		go c.writePump()
@@ -255,6 +261,9 @@ func (h handler) updateMe(w http.ResponseWriter, r *http.Request, id auth.Identi
 		if err := h.profiles.UpdateCard(r.Context(), id.UserID, p.Tags, p.About, p.Location, photo); err != nil {
 			httpx.Error(w, err)
 			return
+		}
+		if photo != nil && (current.PhotoID == nil || *current.PhotoID != *photo) {
+			h.hub.karma(id.UserID, karma.PhotoSet)
 		}
 	}
 	if req.changesSettings() {

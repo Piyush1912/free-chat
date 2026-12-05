@@ -130,3 +130,23 @@ func TestRepositorySQL(t *testing.T) {
 		t.Fatalf("ListReports = %+v, %v", list, err)
 	}
 }
+
+// GetReport carries who reported, so a dismissal can count against a
+// reporter whose reports keep being dismissed (karma.ReportDropped).
+func TestGetReportKeepsTheReporter(t *testing.T) {
+	ctx := context.Background()
+	db := dbtest.Open(t)
+	r := NewRepository(db)
+	reporter, target := dbtest.Guest(t, db, "kim", time.Hour), dbtest.Guest(t, db, "eve", time.Hour)
+	if err := r.CreateReport(ctx, Report{ReporterID: &reporter, TargetType: TargetUser, TargetID: target, TargetUserID: &target, Reason: Reason("spam"), Evidence: []byte(`{}`)}); err != nil {
+		t.Fatal(err)
+	}
+	var id uint64
+	if err := db.QueryRow(`SELECT id FROM reports WHERE reporter_id = ?`, reporter).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	rep, err := r.GetReport(ctx, id)
+	if err != nil || rep.ReporterID == nil || *rep.ReporterID != reporter {
+		t.Fatalf("GetReport = %+v, %v; want reporter %d", rep, err, reporter)
+	}
+}

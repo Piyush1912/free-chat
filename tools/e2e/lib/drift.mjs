@@ -38,7 +38,10 @@ export function apiFor(base, ip, token = null) {
 
 // RUN marks this run's room lines: the room keeps its last lines across
 // server restarts, so a fixed text could match a line from an older run.
-export const RUN = randomBytes(3).toString('hex');
+// Consonants only: a marker of hex digits once came out as "993719", and
+// after a name ending in digits the server rightly hid both as a phone
+// number. Without vowels it cannot spell an app name or a number word.
+export const RUN = Array.from(randomBytes(6), (b) => 'bcdfghjkmnpqrstvwxz'[b % 19]).join('');
 export const said = (text) => `${text} ${RUN}`;
 
 // uniqueName is a name nobody else in the shared database has: member
@@ -106,6 +109,14 @@ export const sendRaw = (page, frame) => page.evaluate((f) => window.__e2e.socket
 // dropSocket closes the page's socket from the page side, as a network
 // drop would.
 export const dropSocket = (page) => page.evaluate(() => window.__e2e.sockets.at(-1).close());
+
+// fakeSocketDown makes the page's socket look like it is closing, so the
+// next send meets a connection that is down, without the reconnect a real
+// drop starts.
+export const fakeSocketDown = (page) => page.evaluate(() => {
+  const ws = window.__e2e.sockets.at(-1);
+  Object.defineProperty(ws, 'readyState', { get: () => WebSocket.CLOSING });
+});
 
 // sayInRoom sends a room line and waits for the server to echo it.
 export async function sayInRoom(page, text) {
@@ -235,6 +246,31 @@ export function viewerPoint(page, where) {
     }
     return null;
   }, where);
+}
+
+// clickBesidePhoto clicks an empty spot beside the open photo, which
+// closes the viewer.
+export async function clickBesidePhoto(page) {
+  const beside = await viewerPoint(page, 'beside');
+  assert(beside, 'no empty spot beside the photo to click');
+  await page.mouse.click(beside.x, beside.y);
+}
+
+// pressOnPhoto puts the mouse down in the middle of the open photo. Held
+// down, the photo shows; let go, it hides again.
+export async function pressOnPhoto(page) {
+  const mid = await viewerPoint(page, 'photo');
+  await page.mouse.move(mid.x, mid.y);
+  await page.mouse.down();
+}
+
+// pressScreenshotKeys presses Command and Shift, how the macOS screenshot
+// shortcuts start, which the photo viewer treats as a capture.
+export async function pressScreenshotKeys(page) {
+  await page.keyboard.down('Meta');
+  await page.keyboard.down('Shift');
+  await page.keyboard.up('Shift');
+  await page.keyboard.up('Meta');
 }
 
 // givePhoto sets a member's profile photo through the API and returns the

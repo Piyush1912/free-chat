@@ -77,23 +77,23 @@ func Routes(mux *http.ServeMux, cfg Config) error {
 			page.Serve(w, r)
 		})
 	}
-	robots := []byte(Robots(base))
-	mux.HandleFunc("GET /robots.txt", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		w.Header().Set("Cache-Control", "public, max-age=3600")
-		_, _ = w.Write(robots)
-	})
+	mux.HandleFunc("GET /robots.txt", fixedFile("text/plain; charset=utf-8", []byte(Robots(base))))
 	// A sitemap must list full URLs, so without a public URL there is none.
 	if base == "" {
 		return nil
 	}
-	sitemap := []byte(Sitemap(base, pages))
-	mux.HandleFunc("GET /sitemap.xml", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/xml; charset=utf-8")
-		w.Header().Set("Cache-Control", "public, max-age=3600")
-		_, _ = w.Write(sitemap)
-	})
+	mux.HandleFunc("GET /sitemap.xml", fixedFile("application/xml; charset=utf-8", []byte(Sitemap(base, pages))))
 	return nil
+}
+
+// fixedFile serves body, built once at start, and lets caches keep it an
+// hour: robots.txt and the sitemap change only with a deploy.
+func fixedFile(contentType string, body []byte) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", contentType)
+		w.Header().Set("Cache-Control", "public, max-age=3600")
+		_, _ = w.Write(body)
+	}
 }
 
 // filled puts the operator's details into the legal text.

@@ -3,20 +3,17 @@
 // rules here, so no pane can show more than the viewer may see.
 
 import { h, icon } from '../core/dom.js';
+import { faceURL } from '../core/face.js';
 import { redrawChatsSoon, refreshPerson } from '../core/redraw.js';
 import { FEATURES } from '../core/features.js';
 import { photos, state } from '../core/state.js';
 import { GENDERS, STAFF_ROLES } from '../core/words.js';
 
-// faceURL is the masked face drawn from a name; everyone has one. The mask
-// takes the gender's colour, so it is built from the gender this viewer
-// knows right now: a card's avatar_url goes stale once an open chat
-// reveals a hidden gender. The server normalizes the name too, so this
-// only keeps the browser cache tidy.
-function faceURL(person) {
-  const key = (person.name || '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
-  const gender = Object.hasOwn(GENDERS, person.gender ?? '') ? person.gender : 'unset';
-  return `/avatar/v3/${gender}/${encodeURIComponent(key || 'stranger')}`;
+// faceOf is someone's masked face; everyone has one. The mask takes the
+// gender's colour, so it is built from the gender this viewer knows right
+// now, which changes when an open chat reveals a hidden gender.
+function faceOf(person) {
+  return faceURL(person.name, Object.hasOwn(GENDERS, person.gender ?? '') ? person.gender : 'unset');
 }
 
 // The halo is a gender's colour round the face: blue for men, pink for
@@ -35,7 +32,7 @@ export const messageHalo = (person) => (FEATURES.messageHalos && haloOf(person))
 export function pictureStyle(person) {
   const photo = person.photo_url && photos.peek(person.photo_url);
   if (person.photo_url && !photo) showPhotoWhenLoaded(person);
-  return { backgroundImage: `url("${photo || faceURL(person)}")` };
+  return { backgroundImage: `url("${photo || faceOf(person)}")` };
 }
 
 // showPhotoWhenLoaded redraws a person once their photo has been fetched,
