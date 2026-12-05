@@ -38,6 +38,7 @@ women and half men only through campaigns aimed at women (see [pure.md](pure.md)
 | [pure.md](pure.md) | How Pure, the closest app to Drift, markets itself, and what we take |
 | [launch.md](launch.md) | The six-week plan for one city, budgets, and what to measure |
 | [growth/](growth/README.md) | Aggressive but legal growth tactics, one file each: open hours, referrals, creators, search, comparison pages, retargeting, guerrilla, controversy, ban-bait posters |
+| [research/](research/README.md) | Background: 100 years of advertising to women, what women want now, why not exploit insecurities, dark-pattern laws by country |
 | [before-ads.md](before-ads.md) | What must be done before any paid ad |
 | [sources.md](sources.md) | Where every fact and cost comes from |
 
