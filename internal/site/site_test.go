@@ -109,3 +109,28 @@ func TestNoPublicURLNeverUsesTheHost(t *testing.T) {
 		t.Error("canonical link must use PUBLIC_URL")
 	}
 }
+
+// Public pages ask Chrome to prerender the app on hover, and stay fresh
+// for a returning visitor while refetched in the background.
+func TestPagesPrerenderTheApp(t *testing.T) {
+	get := serve(t, Config{})
+	page := get("/chat-with-strangers")
+	if cc := page.Header().Get("Cache-Control"); !strings.Contains(cc, "stale-while-revalidate") {
+		t.Fatalf("Cache-Control = %q", cc)
+	}
+	if got := page.Header().Get("Speculation-Rules"); got != `"/speculation-rules.json"` {
+		t.Fatalf("Speculation-Rules = %q", got)
+	}
+	rules := get("/speculation-rules.json")
+	var parsed struct {
+		Prerender []struct {
+			Eagerness string `json:"eagerness"`
+		} `json:"prerender"`
+	}
+	if ct := rules.Header().Get("Content-Type"); ct != "application/speculationrules+json" {
+		t.Fatalf("rules Content-Type = %q", ct)
+	}
+	if err := json.Unmarshal(rules.Body.Bytes(), &parsed); err != nil || len(parsed.Prerender) != 1 || parsed.Prerender[0].Eagerness != "moderate" {
+		t.Fatalf("rules = %s, %v", rules.Body, err)
+	}
+}

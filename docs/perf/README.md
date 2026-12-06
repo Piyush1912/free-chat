@@ -436,5 +436,6 @@ Checked and not changed:
 2. Run the soak test again on Linux, the production OS.
 3. io_uring writes, but only if one server is still not enough.
 - [static-files.md](static-files.md): web files served from memory, the disk looked at once a second at most.
+- [browser-research-2026-12.md](browser-research-2026-12.md): Chrome, Firefox and Safari guidance checked against Drift; prerender on hover, stale-while-revalidate, dvh on iPhone.
 - [database-indexes.md](database-indexes.md): nine unindexed foreign keys; deleting 2,000 guests 12 s -> 47 ms, 2,000 photos 46 s -> 8 ms.
 - [ui-tonight.md](ui-tonight.md): the Tonight screens measured; a chat burst 137 ms -> 32 ms.

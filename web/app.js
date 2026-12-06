@@ -82,4 +82,9 @@ async function boot() {
   }
 }
 
-boot();
+// A public page may prerender this one when someone hovers its link
+// (internal/site, Speculation-Rules), so the modules are already loaded
+// when they click. Booting waits until the page is really shown: a saved
+// login must never connect, or show its owner online, on a hover.
+if (document.prerendering) document.addEventListener('prerenderingchange', boot, { once: true });
+else boot();

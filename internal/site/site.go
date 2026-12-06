@@ -73,10 +73,12 @@ func Routes(mux *http.ServeMux, cfg Config) error {
 		}
 		page := httpx.NewPayload("text/html; charset=utf-8", body)
 		mux.HandleFunc("GET "+p.Path, func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Cache-Control", "public, max-age=3600")
+			w.Header().Set("Cache-Control", pageCache)
+			w.Header()["Speculation-Rules"] = speculationHeader
 			page.Serve(w, r)
 		})
 	}
+	mux.HandleFunc("GET "+speculationPath, fixedFile("application/speculationrules+json", []byte(speculationRules)))
 	mux.HandleFunc("GET /robots.txt", fixedFile("text/plain; charset=utf-8", []byte(Robots(base))))
 	// A sitemap must list full URLs, so without a public URL there is none.
 	if base == "" {
@@ -85,6 +87,24 @@ func Routes(mux *http.ServeMux, cfg Config) error {
 	mux.HandleFunc("GET /sitemap.xml", fixedFile("application/xml; charset=utf-8", []byte(Sitemap(base, pages))))
 	return nil
 }
+
+// pageCache keeps a public page an hour, and a day more while it is
+// fetched again in the background, so a returning visitor sees it at once
+// (stale-while-revalidate: Chrome 75, Firefox 68).
+const pageCache = "public, max-age=3600, stale-while-revalidate=86400"
+
+// The public pages ask Chrome to prerender the app when someone holds the
+// pointer on a link to it (eagerness moderate), so its modules are loaded
+// before the click. A header, not an inline script, so the content
+// security policy stays strict. Browsers without Speculation Rules
+// (Firefox, Safari) ignore it. web/app.js waits for the page to be shown
+// before it boots.
+const (
+	speculationPath  = "/speculation-rules.json"
+	speculationRules = `{"prerender":[{"source":"document","where":{"href_matches":"/"},"eagerness":"moderate"}]}`
+)
+
+var speculationHeader = []string{`"` + speculationPath + `"`}
 
 // fixedFile serves body, built once at start, and lets caches keep it an
 // hour: robots.txt and the sitemap change only with a deploy.
