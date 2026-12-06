@@ -8,6 +8,7 @@ import { registerDrawers } from '../core/redraw.js';
 import { chipGroup, closeButton, confirmDialog, dialog, errorState, formSheet, withBusyButton, withBusyForm } from '../ui/controls.js';
 import { $, debounce, focusedKey, h, icon, refocus, toast } from '../core/dom.js';
 import { deskOverview } from './overview.js';
+import { isOverdue, oldest, queueOrder } from './queue.js';
 import { banUser, dismissReports, kickUser, muteUser, removeMedia, removeMessage, unbanUser, unmuteUser } from './moderation.js';
 import { avatar, flag, keepPictures, staffBadge, staffRole } from '../ui/person.js';
 import { fetchImage } from '../media/private-image.js';
@@ -15,6 +16,7 @@ import { MAIN_ROOM, conn, isAdmin, onlineByArrival, screen, state } from '../cor
 import { clock, hereFor } from '../core/time.js';
 import { topbar } from '../ui/topbar.js';
 import { AUDIT_ACTIONS, GENDERS, KINDS, REASONS, STAFF_ROLES, SWITCHES, asSentence, genderLabel, t } from '../core/words.js';
+import { countTap } from '../core/events.js';
 
 const DESK_PAGES = { overview: deskOverview, reports: deskReports, people: deskPeople, words: deskWords, rooms: deskRooms, staff: deskStaff, switches: deskSwitches, audit: deskAudit };
 let deskTab = 'overview';
@@ -40,6 +42,7 @@ const deskTabs = () => [['overview', 'Overview'], ['reports', t('reports')], ['p
 
 export function renderDesk() {
   if (!screen.send('desk')) return;
+  countTap('desk_open');
   if (!deskTabs().some(([key]) => key === deskTab)) deskTab = 'overview';
   const back = h('button', { class: 'btn sm', type: 'button', onclick: () => { location.hash = ''; } }, t('backToChat'));
   const nav = h('nav', { 'aria-label': t('desk') }, deskTabs().map(([key, label]) => h('button', {
@@ -506,8 +509,9 @@ async function deskReports(page) {
   const reports = await deskData(page, 'reports', '/admin/reports?status=open');
   if (!reports) return;
   if (!reports.length) { page.append(h('div', { class: 'empty' }, t('queueEmpty'))); return; }
-  // One card per reported thing, oldest first; acting on it closes them all.
-  const groups = [...Map.groupBy(reports, (r) => `${r.target_type}:${r.target_id}`).values()];
+  // One card per reported thing, the most urgent first (queue.js); acting
+  // on it closes them all.
+  const groups = queueOrder([...Map.groupBy(reports, (r) => `${r.target_type}:${r.target_id}`).values()]);
   head.append(h('span', { class: 'muted' }, `${groups.length} waiting, ${reports.length} ${reports.length === 1 ? 'report' : 'reports'}`));
   page.append(...groups.map(reportCard));
 }
@@ -603,10 +607,21 @@ function reportCard(group) {
       h('span', { class: 'report-what' },
         reasons.map((x) => h('span', { class: 'reason' }, REASONS[x] || x)),
         h('span', { class: 'muted' }, `${TARGET_NAMES[r.target_type] || r.target_type} #${r.target_id} · ${count} ${count === 1 ? 'report' : 'reports'}`)),
-      h('span', { class: 'muted' }, new Date(r.created_at).toLocaleString())),
+      waitedLabel(group)),
     reportEvidence(ev, notes),
     person ? null : h('p', { class: 'fine' }, 'This account no longer exists, so only the report can be closed.'),
     actions);
+}
+
+// waitedLabel says how long a report has waited; past the one-hour target
+// it is red, with words as well as colour.
+function waitedLabel(group) {
+  const now = Date.now();
+  const mins = Math.round((now - oldest(group)) / 60000);
+  const waited = mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} h ${mins % 60} min`;
+  return isOverdue(group, now)
+    ? h('span', { class: 'overdue' }, icon('alert', 14), `Waiting ${waited}, over the 1 hour target`)
+    : h('span', { class: 'muted' }, `Waiting ${waited}`);
 }
 
 // ---------------------------------------------------------------------------

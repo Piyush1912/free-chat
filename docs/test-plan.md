@@ -154,6 +154,8 @@ bar (`web/session/offline.js`) follows it: the bar shows on `offline`, and goes 
 | CONN-15 | offline | connect | reconnecting | backoff ended, or Try now (disabled while it tries) |
 | CONN-16 | offline | end | closed | Leave, or the login was refused; the bar goes |
 | CONN-17 | reconnecting | end | closed | Leave while a reconnect runs |
+| CONN-18 | live | the tab comes back into view | live | the page sends hidden:false and the server answers awake; nothing else happens |
+| CONN-19 | live (socket dead without a close, e.g. after hours asleep) | back into view, no awake within 5 s | reconnecting | the page closes the socket; the usual reconnect, and the offline bar if that fails |
 
 `CONN-12` is not in the code table. It is what `send()` does when the
 socket is not open. Only the first drop shows the "Reconnecting..." toast;
@@ -486,6 +488,7 @@ in a private chat is view once.
 | UPLOAD-12 | blurred | Blur faces off | preview | the original again |
 | UPLOAD-13 | preview | look at the sheet | preview | no View once switch; the line says it opens once, for 10 seconds |
 | UPLOAD-14 | preview (GIF) | Blur faces | preview | the switch is disabled |
+| UPLOAD-15 | uploading | an iPhone HEIC photo | idle | toast: "HEIC photos are not supported yet. Choose a JPEG or PNG." |
 
 ```mermaid
 stateDiagram-v2
@@ -898,6 +901,7 @@ How a session in a tab ends, or moves to another tab.
 | SESSION-8 | desk (tab A) | tab B opens | elsewhere | today it keeps the socket (finding F1) |
 | SESSION-9 | room | socket drops | room | reconnects; chats and the feed come back |
 | SESSION-10 | room | reload | room | open chats and a waiting knock come back |
+| SESSION-11 | room, an open chat | a moderator bans you | enter card | "You have been banned." on the card, never a blank page; the other side's chat ends; a reload and a new sign-in are refused |
 
 ```mermaid
 stateDiagram-v2
@@ -958,6 +962,9 @@ The control panel for staff. Every page loads the same way.
 | DESK-42 | Switches page, paused | Turn back on | on | toast, the row says "On"; sign-ups work again |
 | DESK-43 | Staff page (admin) | Reset two-step | confirm, then reset | the person is signed out and must set up a new code; an audit row |
 | DESK-44 | Me, two-step on | Two-step sign-in | info panel | says it is on and to ask the admin after losing the phone; no new secret is made |
+| DESK-45 | any page | a JavaScript error | overview | the overview's "Page errors" lists it with its count and script path (no query string, no extension errors, nothing anyone typed); each kind once per page load, five at most |
+| DESK-46 | any page | taps on counted buttons, then the tab hides | overview | the page sends only `{events: {name: count}}` (no id, nothing typed); the overview's "Taps, last 24 hours" goes up |
+| DESK-47 | reports | the queue loads | reports | sorted by the most urgent reason (under 18, nudity, violence, hate, harassment, scam, spam, other), then the longest waiting; each card says how long it waited, in red with words past the 1 hour target |
 
 ```mermaid
 stateDiagram-v2
@@ -1015,6 +1022,8 @@ the bottom; a wide screen has the same three in the top bar.
 | PHONE-8 | any | layout | same | no sideways scroll at 375 px |
 | PHONE-9 | enter | layout | enter | the card fits |
 | PHONE-10 | lounge | knock in | lounge | the toast does not cover the box |
+| PHONE-11 | any screen | a 100-letter word in a message, About or tag | same | it wraps inside its box; nothing scrolls sideways at 375 px |
+| PHONE-12 | any screen | Arabic or Hebrew text in a message, About, letter or knock | same | it reads right to left from its own first letter, punctuation in place (CSS unicode-bidi: plaintext) |
 
 ```mermaid
 stateDiagram-v2
@@ -1050,6 +1059,7 @@ close rooms on the desk. The Lounge is text only.
 | ROOM-16 | rooms sheet | Join a room | rooms sheet | it moves to Your rooms; its history arrives |
 | ROOM-17 | rooms sheet | look at the main room | rooms sheet | no Leave: the main room is always there |
 | ROOM-18 | lounge | lines in a room not on screen | lounge | quiet; the sheet shows "N new" on that room |
+| ROOM-19 | lounge | Leave or Join a room, then the socket reconnects | lounge | the choice stays: a left room is still under More rooms and sends no lines; a joined one is still yours (kept in server memory until a restart) |
 
 ```mermaid
 stateDiagram-v2

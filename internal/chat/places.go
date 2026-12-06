@@ -154,10 +154,14 @@ func (h *Hub) tagRoomsFor(ctx context.Context, tags []string) []uint64 {
 }
 
 // joinOwnRooms puts c in the main room, its place rooms and its tag rooms,
-// right after hello, so it hears all of them; each sends its history.
+// right after hello, so it hears all of them; each sends its history. A
+// room the person left stays left, and one they joined is joined again
+// (choices.go): hello told the page the same list.
 func (h *Hub) joinOwnRooms(c *Client) {
-	own := append(append([]uint64{rooms.Main}, c.places...), c.tagRooms...)
-	for _, id := range own {
+	h.mu.Lock()
+	start := h.startRoomsLocked(c)
+	h.mu.Unlock()
+	for _, id := range start {
 		if err := h.join(c, id); err != nil {
 			slog.Debug("join own room", "room", id, "err", err)
 		}

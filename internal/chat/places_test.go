@@ -94,7 +94,13 @@ func TestFirstRoomNeedsFivePeople(t *testing.T) {
 	h, where, store := placeHarness(t)
 	*where = mumbai
 	for _, name := range []string{"p1", "p2", "p3", "p4", "p5"} {
-		h.join(name)
+		p := h.join(name)
+		// The server puts a newcomer in their rooms just after hello; the
+		// three histories (main, city, country) say it is done. Without
+		// this wait the sixth could arrive first under load.
+		for range 3 {
+			p.expect("history")
+		}
 	}
 	sixth := h.join("p6")
 	if got, want := uint64(helloOf(sixth)["first_room"].(float64)), store.opened["IN/Mumbai"]; got != want {

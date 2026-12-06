@@ -16,6 +16,10 @@ const RETRY_MAX_MS = 15000;
 // it never hangs on a socket that died without closing.
 const REPLY_WAIT_MS = 10000;
 
+// AWAKE_WAIT_MS is how long a tab coming back into view waits for the
+// server's answer before it treats the socket as dead.
+const AWAKE_WAIT_MS = 5000;
+
 // handlers are the last connect's callbacks, so Try now can reconnect
 // without the caller; retryTimer is the backoff waiting to fire.
 let handlers = null;
@@ -75,7 +79,20 @@ export function connect(onFrame, onRefused) {
 // (internal/fanout BackgroundEvery). It is sent on every connect, since a
 // new socket starts in the foreground.
 function tellVisibility() {
-  if (state.ws?.readyState === WebSocket.OPEN) state.ws.send(JSON.stringify({ type: 'hidden', hidden: document.hidden }));
+  if (state.ws?.readyState !== WebSocket.OPEN) return;
+  if (document.hidden) {
+    state.ws.send(JSON.stringify({ type: 'hidden', hidden: true }));
+    return;
+  }
+  // Back in view, the server answers awake. A phone that slept for hours
+  // can hold a socket that died without closing: the page looks live but
+  // nothing arrives. No answer means it is dead, so close it and the
+  // usual reconnect (and the offline bar, if that fails) takes over.
+  const ws = state.ws;
+  sendForReply({ type: 'hidden', hidden: false }, (f) => f.type === 'awake', (f) => {
+    if (!f && state.ws === ws) ws.close();
+    return true;
+  }, AWAKE_WAIT_MS);
 }
 document.addEventListener('visibilitychange', tellVisibility);
 
@@ -119,13 +136,13 @@ export function send(frame) {
 // time, or the socket dropped). onReply returns true when it showed the
 // answer itself, so the frame skips its usual handler: an error shown in
 // a sheet need not also be a toast. It returns whether the frame went out.
-export function sendForReply(frame, isReply, onReply) {
+export function sendForReply(frame, isReply, onReply, waitMs = REPLY_WAIT_MS) {
   if (!send(frame)) return false;
   const wait = { isReply, onReply, timer: 0 };
   wait.timer = setTimeout(() => {
     replyWaits.splice(replyWaits.indexOf(wait), 1);
     onReply(null);
-  }, REPLY_WAIT_MS);
+  }, waitMs);
   replyWaits.push(wait);
   return true;
 }

@@ -191,6 +191,30 @@ export default [
     assert(!(await a.page.locator('#offline').count()), 'a single drop showed the offline bar');
   }),
 
+  test('room: a tab back in view checks its socket; a dead one reconnects', ['CONN-18', 'CONN-19'], async (t) => {
+    const a = await t.person({ label: 'Ivo' });
+    // setHidden fakes the tab going out of view and back, as a phone does
+    // when the screen locks.
+    const setHidden = (hidden) => a.page.evaluate((h) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => h });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+    const hellos = await helloCount(a.page);
+    t.step('a live socket answers: no reconnect');
+    await setHidden(true);
+    await setHidden(false);
+    await never(async () => (await helloCount(a.page)) !== hellos, 'a live socket reconnected', 6500);
+    t.step('a socket that died without closing (frames go nowhere) is closed and replaced');
+    await setHidden(true);
+    await a.page.evaluate(() => {
+      const ws = window.__e2e.sockets.at(-1);
+      ws.send = () => {}; // nothing reaches the server, as on a dead network path
+    });
+    await setHidden(false);
+    await waitLive(a.page, hellos);
+    await sayInRoom(a.page, said('back after the screen lock'));
+  }),
+
   test('room: the server stays down: the offline bar, Try now, and back', [
     'CONN-13', 'CONN-14', 'CONN-15', 'CONN-16',
   ], async (t) => {

@@ -17,6 +17,7 @@ import { setSession } from './session.js';
 import { enterDraft, screen } from '../core/state.js';
 import { brand } from '../ui/topbar.js';
 import { GENDERS, HERO_POINTS, t } from '../core/words.js';
+import { countTap } from '../core/events.js';
 
 // proofs solves the sign-up proof of work ahead of time (see pow.js).
 const proofs = createProofs();
@@ -90,8 +91,10 @@ function cardFields(d, form, machine, message, resume, draw) {
     tags?.value();
     if (showProblems(form, cardProblems(d, currentPassword()))) { machine.send('invalid'); return; }
     if (!machine.send('send')) return;
+    countTap(`enter_send_${d.mode}`);
     try {
       const res = await ENTER[d.mode](d, honeypot.value);
+      countTap(`enter_done_${d.mode}`);
       d.needsCode = false;
       machine.send('done');
       setSession(res.token, res.user);
@@ -124,6 +127,7 @@ function cardFields(d, form, machine, message, resume, draw) {
       type: 'button', role: 'tab', 'aria-selected': String(d.mode === mode), 'data-mode': mode,
       onclick: () => {
         if (d.mode === mode || isFormLocked(machine.state)) return;
+        countTap(`enter_tab_${mode}`);
         if (!machine.is('editing')) machine.send('edit');
         d.mode = mode;
         draw();

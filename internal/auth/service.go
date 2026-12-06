@@ -211,6 +211,12 @@ func (s *Service) Challenge(now time.Time) (pow.Challenge, error) {
 	return s.guards.Proofs.IssueHarder(now, surgeBits(s.signupsSeen.recent(now), s.guards.CalmSignups)), nil
 }
 
+// SurgeBits is how many bits the sign-up proof of work is raised right
+// now; above 0 means a sign-up surge, which the alerts watch.
+func (s *Service) SurgeBits(now time.Time) int {
+	return surgeBits(s.signupsSeen.recent(now), s.guards.CalmSignups)
+}
+
 // checkEntry is the gate shared by both sign-ups: the terms box, the
 // hidden field, and the proof of work.
 func (s *Service) checkEntry(e Entry) error {

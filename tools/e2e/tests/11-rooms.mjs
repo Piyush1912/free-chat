@@ -7,7 +7,7 @@
 
 import { assert, never, seen, toastSeen, unseen, until } from '../lib/check.mjs';
 import { deskMain, installFakeDesk, onFakeDesk } from '../lib/fake-desk.mjs';
-import { showSide } from '../lib/drift.mjs';
+import { dropSocket, helloCount, showSide, waitLive } from '../lib/drift.mjs';
 import { test } from '../lib/suite.mjs';
 
 const MAIN = { id: 1, slug: 'the-room', name: 'The Room', people: 3 };
@@ -123,7 +123,7 @@ export default [
     await toastSeen(p.page, 'ravi mentioned you');
   }),
   test('rooms: the Rooms sheet switches, leaves and joins a room', [
-    'ROOM-13', 'ROOM-14', 'ROOM-15', 'ROOM-16', 'ROOM-17', 'ROOM-18',
+    'ROOM-13', 'ROOM-14', 'ROOM-15', 'ROOM-16', 'ROOM-17', 'ROOM-18', 'ROOM-19',
   ], async (t) => {
     const p = await t.person({ label: 'Rua', card: { tags: ['night owl'] } });
     const other = await t.person({ label: 'Sid', card: { tags: ['night owl'] } });
@@ -152,8 +152,27 @@ export default [
     await sheetRow('night owl').locator('button.btn', { hasText: 'Leave' }).click();
     await seen(p.page, 'dialog[open] .rooms-title', { text: 'More rooms' });
     await seen(p.page, '#room-head', { text: 'Lounge' });
-    t.step('Join it again from More rooms');
+    t.step('a reconnect keeps it left, and the server sends no lines from it');
+    await p.page.keyboard.press('Escape');
+    const before = await helloCount(p.page);
+    await dropSocket(p.page);
+    await waitLive(p.page, before);
+    await p.page.click('#room-head .room-switch');
+    await seen(sheetRow('night owl'), 'button.btn', { text: 'Join' });
+    await p.page.keyboard.press('Escape');
+    await other.page.fill('#room-input', 'nobody who left hears this');
+    await other.page.press('#room-input', 'Enter');
+    await seen(other.page, '#feed .line', { text: 'nobody who left hears this' });
+    await p.page.click('#room-head .room-switch');
+    await never(() => sheetRow('night owl').locator('.room-new').count(), 'a room that was left counted new lines', 1500);
+    t.step('Join it again from More rooms; a reconnect keeps it joined');
     await sheetRow('night owl').locator('button.btn', { hasText: 'Join' }).click();
-    await seen(p.page, 'dialog[open] .room-row button.btn', { text: 'Leave' });
+    await seen(sheetRow('night owl'), 'button.btn', { text: 'Leave' });
+    await p.page.keyboard.press('Escape');
+    const again = await helloCount(p.page);
+    await dropSocket(p.page);
+    await waitLive(p.page, again);
+    await p.page.click('#room-head .room-switch');
+    await seen(sheetRow('night owl'), 'button.btn', { text: 'Leave' });
   }),
 ];

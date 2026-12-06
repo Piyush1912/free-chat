@@ -128,8 +128,9 @@ func (r linkRun) next(now time.Time) linkRun {
 // spamRecord is what a reconnect must not wipe: the sender's recent lines
 // and refused links.
 type spamRecord struct {
-	lines repeatRun
-	links linkRun
+	lines   repeatRun
+	links   linkRun
+	pitches pitchRun
 }
 
 type prepared struct {
@@ -186,6 +187,10 @@ func (h *Hub) prepare(c *Client, content string, mediaID uint64, confirm bool, t
 	}
 	if h.isRepeatSpam(c, content, to) {
 		h.muteForSpam(c, "You sent the same message over and over")
+		return prepared{}, errMuted
+	}
+	if h.isPitchSpam(c, content, to) {
+		h.muteForSpam(c, "You sent the same message to many people")
 		return prepared{}, errMuted
 	}
 	if h.BurstLimiter != nil && !h.BurstLimiter.Allow(c.id()) || !h.Limiter.Allow(c.id()) {

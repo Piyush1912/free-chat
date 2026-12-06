@@ -129,6 +129,9 @@ func privacy() Page {
 			{H2: "Stored in your browser", Body: []string{
 				"Drift keeps your session and a few settings (sounds, what you have opened) in your browser's local storage. There are no advertising or tracking cookies.",
 			}},
+			{H2: "Counting what gets used", Body: []string{
+				"To learn which parts of Drift people use, the page counts taps on some buttons and tabs by name only (for example \"opened the Rooms list\"), and reports errors in its own code. These counts say nothing about who you are: no account, no IP address, no cookie, and nothing you typed. They are kept for at most a day for taps, and until our server restarts for errors.",
+			}},
 			{H2: "Your choices and rights", Body: []string{
 				"You can edit your card at any time, hide your gender from strangers, and choose who may knock. You can ask for a copy of your data, a correction, or for your account and data to be deleted by writing to {contact}. When we delete an account on request, we remove its card, messages and images; only evidence attached to open reports and active bans stays, for as long as they are needed. Depending on where you live, you may have further rights under laws such as the GDPR, and you may complain to your data protection authority.",
 			}},

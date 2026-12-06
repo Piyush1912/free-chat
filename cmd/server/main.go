@@ -4,8 +4,10 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -13,6 +15,7 @@ import (
 	"os"
 	"os/signal"
 	"runtime"
+	"runtime/metrics"
 	"strings"
 	"syscall"
 	"time"
@@ -25,6 +28,7 @@ import (
 	"github.com/v3danth/free-chat/internal/busy"
 	"github.com/v3danth/free-chat/internal/capacity"
 	"github.com/v3danth/free-chat/internal/chat"
+	"github.com/v3danth/free-chat/internal/clienterrors"
 	"github.com/v3danth/free-chat/internal/config"
 	"github.com/v3danth/free-chat/internal/database"
 	"github.com/v3danth/free-chat/internal/device"
@@ -48,6 +52,7 @@ import (
 	"github.com/v3danth/free-chat/internal/static"
 	"github.com/v3danth/free-chat/internal/switches"
 	"github.com/v3danth/free-chat/internal/twostep"
+	"github.com/v3danth/free-chat/internal/uievents"
 	"github.com/v3danth/free-chat/internal/user"
 )
 
@@ -189,6 +194,7 @@ func run() error {
 	karmaRec := karma.NewRecorder(karmaStore)
 	go karmaRec.Run(ctx)
 	hub.Karma = karmaRec // set before the server starts, like CheckDevice
+	hub.Choices = rooms.NewChoiceStore(db)
 	hub.KarmaTimeUnit = cfg.KarmaTimeUnit
 	hub.Place, hub.PlaceRooms = places.Place, roomStore
 	go hub.RunPlaceSweep(ctx, time.Minute)
@@ -247,10 +253,17 @@ func run() error {
 	monitor := capacity.New(cfg.CapacityUsers, sample)
 	go monitor.Run(ctx, 10*time.Second)
 	if cfg.MetricsAddr != "" {
-		go serveMetrics(cfg.MetricsAddr, monitor, sample)
+		go serveMetrics(cfg.MetricsAddr, monitor, sample, safetyMetrics(db, authSvc))
 	}
 	adminSvc := admin.NewService(db, hub, users, authSvc, modStore, monitor, roomStore)
+	// Page errors and taps are rate limited per network, by a hash of the
+	// IP; neither keeps the IP.
+	networkKey := func(r *http.Request) uint64 { return binary.BigEndian.Uint64(authSvc.HashIP(ipOf(r))) }
+	pageErrors, taps := clienterrors.NewCounter(), uievents.NewCounter()
+	clienterrors.Routes(mux, pageErrors, networkKey)
+	uievents.Routes(mux, taps, networkKey)
 	adminSvc.Board, adminSvc.TwoStep, adminSvc.SignOut = board, twoStep, authSvc.Logout
+	adminSvc.PageErrors, adminSvc.Taps = pageErrors.Top, taps.Last24h
 	admin.Routes(mux, adminSvc, authSvc, ipOf)
 
 	go janitor.Run(ctx, janitor.NewSQLiteStore(db), mediaSvc, hub, janitor.Config{
@@ -468,11 +481,15 @@ func healthCheck(db *sql.DB) http.HandlerFunc {
 }
 
 // serveMetrics serves /metrics for a scraper on the same machine.
-func serveMetrics(addr string, monitor *capacity.Monitor, sample func() capacity.Sample) {
+func serveMetrics(addr string, monitor *capacity.Monitor, sample func() capacity.Sample, more func(context.Context, io.Writer) error) {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4")
-		if err := monitor.WriteMetrics(w, sample()); err != nil {
+		err := monitor.WriteMetrics(w, sample())
+		if err == nil {
+			err = more(r.Context(), w)
+		}
+		if err != nil {
 			slog.Warn("write metrics", "err", err)
 		}
 	})
@@ -480,6 +497,31 @@ func serveMetrics(addr string, monitor *capacity.Monitor, sample func() capacity
 	srv := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	if err := srv.ListenAndServe(); err != nil {
 		slog.Error("metrics stopped", "err", err)
+	}
+}
+
+// safetyMetrics writes the numbers deploy/watch.sh alerts on besides
+// capacity: a sign-up surge, the report queue and memory. Read once a
+// scrape (watch.sh: once a minute); the report count uses the queue index.
+func safetyMetrics(db *sql.DB, authSvc *auth.Service) func(context.Context, io.Writer) error {
+	mem := []metrics.Sample{{Name: "/memory/classes/total:bytes"}}
+	return func(ctx context.Context, w io.Writer) error {
+		var open int
+		if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM reports WHERE status = 'open'`).Scan(&open); err != nil {
+			return fmt.Errorf("count open reports: %w", err)
+		}
+		metrics.Read(mem)
+		_, err := fmt.Fprintf(w, `# HELP drift_signup_surge_bits Extra proof-of-work bits from a sign-up surge; above 0 is a surge.
+# TYPE drift_signup_surge_bits gauge
+drift_signup_surge_bits %d
+# HELP drift_open_reports Reports waiting for a moderator.
+# TYPE drift_open_reports gauge
+drift_open_reports %d
+# HELP drift_memory_bytes Memory the Go runtime holds from the system.
+# TYPE drift_memory_bytes gauge
+drift_memory_bytes %d
+`, authSvc.SurgeBits(time.Now()), open, mem[0].Value.Uint64())
+		return err
 	}
 }
 

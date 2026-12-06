@@ -82,6 +82,7 @@ func (h handler) serveWS(w http.ResponseWriter, r *http.Request, ipOf httpx.IPRe
 	place := h.hub.placeOf(ipOf(r))
 	places := h.hub.placeRoomsFor(r.Context(), place, u.Settings.HideCity)
 	tagRooms := h.hub.tagRoomsFor(r.Context(), u.Profile.Tags)
+	h.hub.loadChoices(r.Context(), u.ID)
 
 	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {

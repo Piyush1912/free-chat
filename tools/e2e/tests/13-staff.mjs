@@ -3,8 +3,8 @@
 // (lib/server.mjs SUITE_ADMIN); the codes come from lib/totp.mjs, the same
 // maths an authenticator app runs.
 
-import { assert, seen, toastSeen } from '../lib/check.mjs';
-import { apiFor, enterWithToken, openMe, uniqueName } from '../lib/drift.mjs';
+import { assert, seen, toastSeen, until } from '../lib/check.mjs';
+import { RUN, apiFor, enterWithToken, openDoor, openMe, uniqueName, waitPhase } from '../lib/drift.mjs';
 import { SUITE_ADMIN } from '../lib/server.mjs';
 import { test } from '../lib/suite.mjs';
 import { createAuthenticator } from '../lib/totp.mjs';
@@ -13,6 +13,33 @@ const form = 'form.make-card';
 const submit = `${form} button[type=submit]`;
 const deskMain = '.desk main';
 const row = (page, text) => page.locator(`${deskMain} .table > *`, { hasText: text }).first();
+
+// adminApp is the suite admin's authenticator once two-step is on. The
+// first test turns it on through the screens; a test run alone turns it on
+// through the API instead.
+let adminApp = null;
+// adminToken is a signed-in admin session, kept so a later test does not
+// wait up to 30 seconds for a fresh code.
+let adminToken = '';
+
+// adminApi signs the suite admin in, with two-step on, for tests that need
+// a real staff action.
+async function adminApi(t, ip) {
+  if (adminToken) return apiFor(t.base, ip, adminToken);
+  const api = apiFor(t.base, ip);
+  if (!adminApp) {
+    const first = await login(api, SUITE_ADMIN);
+    const staff = apiFor(t.base, ip, first.data.token);
+    const setup = await staff('POST', '/staff/two-step/start');
+    adminApp = createAuthenticator(setup.data.secret);
+    const on = await staff('POST', '/staff/two-step/on', { code: await adminApp.nextCode() });
+    assert(on.status === 204, `two-step on: ${on.status} ${JSON.stringify(on.data)}`);
+  }
+  const res = await login(api, SUITE_ADMIN, await adminApp.nextCode());
+  assert(res.status === 200, `admin login: ${res.status} ${JSON.stringify(res.data)}`);
+  adminToken = res.data.token;
+  return apiFor(t.base, ip, adminToken);
+}
 
 const login = (api, who, code) => api('POST', '/auth/login', { email: who.email, password: who.password, accept_terms: true, code });
 
@@ -44,6 +71,7 @@ export default [
     const link = await p.page.locator('dialog[open] .two-step a').getAttribute('href');
     assert(link.startsWith('otpauth://totp/') && link.includes(`secret=${key}`), `setup link: ${link}`);
     const app = createAuthenticator(key);
+    adminApp = app;
     await p.page.fill('dialog[open] input[name=code]', '000000');
     await p.page.locator('dialog[open] button[type=submit]').click();
     await seen(p.page, 'dialog[open] .error-text', { text: 'That code is wrong or already used' });
@@ -90,7 +118,8 @@ export default [
     await seen(row(p.page, 'New accounts'), '.tag', { text: 'On' });
 
     t.step('a new moderator is held at the same gate; the admin can reset two-step');
-    const admin = apiFor(t.base, p.ip, (await login(api, SUITE_ADMIN, await app.nextCode())).data.token);
+    adminToken = (await login(api, SUITE_ADMIN, await app.nextCode())).data.token;
+    const admin = apiFor(t.base, p.ip, adminToken);
     const mod = { email: `${uniqueName('mod')}@e2e.example.test`, password: 'a-good-password' };
     const made = await admin('POST', '/admin/staff', { name: uniqueName('mod'), gender: 'male', age: 30, email: mod.email, password: mod.password, role: 'moderator', accept_terms: true });
     assert(made.status === 201, `create moderator: ${made.status} ${JSON.stringify(made.data)}`);
@@ -102,5 +131,66 @@ export default [
     const audit = await admin('GET', '/admin/audit');
     const kinds = audit.data.map((a) => a.action);
     assert(kinds.includes('set_switch') && kinds.includes('reset_two_step'), `audit: ${kinds.slice(0, 6)}`);
+  }),
+
+  test('staff: a ban during an open chat', ['SESSION-11', 'CHAT-14'], async (t) => {
+    const a = await t.person({ label: 'Bea', kind: 'member' });
+    const b = await t.person({ label: 'Cal', kind: 'member' });
+    await openDoor(a, b, a.user, b.user);
+    const admin = await adminApi(t, '198.18.9.9');
+    const ban = await admin('POST', `/admin/users/${b.user.id}/ban`, { minutes: 60, reason: 'e2e: ban during a chat' });
+    assert(ban.status === 204, `ban: ${ban.status} ${JSON.stringify(ban.data)}`);
+    t.step('the banned person lands on the enter card with the reason, never a blank page');
+    await seen(b.page, `${form} .error-text`, { text: 'You have been banned.' });
+    t.step('the other side sees the chat end');
+    await waitPhase(a.page, b.user.id, 'gone');
+    t.step('a reload stays out: the saved login is refused');
+    b.expectHttpError('/me');
+    await b.page.reload();
+    await seen(b.page, form);
+    const again = await login(apiFor(t.base, b.ip), b);
+    assert(again.status === 403, `a banned member signed in again: ${again.status}`);
+  }),
+
+  test('staff: a page error reaches the control panel, without what anyone typed', ['DESK-45'], async (t) => {
+    const p = await t.person({ label: 'Dov' });
+    const marker = `e2e page error ${RUN}`;
+    await p.page.evaluate((m) => { setTimeout(() => { throw new Error(m); }); }, marker);
+    await until(() => p.errors.length > 0, 'the page error');
+    // The suite fails a test on any page error; this one was on purpose.
+    p.errors.splice(0);
+    const admin = await adminApi(t, '198.18.9.10');
+    let found;
+    await until(async () => {
+      const o = await admin('GET', '/admin/overview');
+      found = o.data.page_errors.find((e) => e.message.includes(marker));
+      return found;
+    }, 'the error on the overview');
+    // Code run by the test has no script file, so source is empty here; a
+    // real error carries "/file.js line:col" (unit test in Go).
+    assert(found.count === 1 && !found.source.includes('?'), `page error: ${JSON.stringify(found)}`);
+  }),
+
+  test('staff: taps are counted by name, and nothing says who', ['DESK-46'], async (t) => {
+    const admin = await adminApi(t, '198.18.9.11');
+    const before = (await admin('GET', '/admin/overview')).data.taps_24h;
+    const p = await t.person({ label: 'Eli' });
+    const sent = p.page.waitForRequest((r) => r.url().endsWith('/events'));
+    await p.page.click('#room-head .room-switch');
+    await seen(p.page, 'dialog[open] .rooms-sheet');
+    await p.page.keyboard.press('Escape');
+    // A hidden tab sends what it counted.
+    await p.page.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    // A beacon's body is not readable here; the request going out, and the
+    // count on the server, are what is checked. The body is only names and
+    // counts (web/core/events.js; uievents drops anything else).
+    await sent;
+    await until(async () => {
+      const after = (await admin('GET', '/admin/overview')).data.taps_24h;
+      return (after.rooms_open || 0) > (before.rooms_open || 0);
+    }, 'the tap on the overview');
   }),
 ];

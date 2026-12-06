@@ -11,6 +11,7 @@ import { t } from '../core/words.js';
 import { closeButton, labelledSwitch, sheet } from '../ui/controls.js';
 import { fetchImage } from './private-image.js';
 import { markSpent } from './shots.js';
+import { countTap } from '../core/events.js';
 
 // MAX_MS is the longest note; the server keeps no more (MaxVoiceMS).
 const MAX_MS = 60_000;
@@ -53,6 +54,7 @@ function uploadVoice(blob, durationMS) {
 // or not, and sends. Closing the sheet at any point sends nothing and
 // lets go of the microphone.
 export async function recordVoice(onSend, title) {
+  countTap('voice_start');
   let stream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: SPEECH });

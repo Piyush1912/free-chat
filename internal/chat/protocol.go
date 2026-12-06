@@ -249,9 +249,12 @@ type helloEvent struct {
 	Doors []doorView `json:"doors"`
 	// Places are this user's place rooms, city first; the server has put
 	// them in these and the main room. FirstRoom is the one to show first.
-	Places    []roomView `json:"places,omitempty"`
-	TagRooms  []roomView `json:"tag_rooms,omitempty"`
-	FirstRoom uint64     `json:"first_room"`
+	Places   []roomView `json:"places,omitempty"`
+	TagRooms []roomView `json:"tag_rooms,omitempty"`
+	// In is every room this connection starts in: the main room, own
+	// rooms not left, and other rooms joined before (choices.go).
+	In        []uint64 `json:"in"`
+	FirstRoom uint64   `json:"first_room"`
 	// LetterTo are the members whose chat with this user ended less than
 	// a day ago, who may still get one letter (ended.go).
 	LetterTo []letterToView `json:"letter_to,omitempty"`
@@ -543,6 +546,10 @@ func errorFrame(err error) []byte {
 	slog.Error("websocket internal error", "err", err)
 	return encode(errorEvent{Type: "error", Error: "internal server error", Code: "INTERNAL"})
 }
+
+// awakeFrame answers a tab coming back into view (hiddenCmd), proof the
+// socket still works. Built once: it never changes.
+var awakeFrame = []byte(`{"type":"awake"}`)
 
 func encode(v any) []byte {
 	// Every frame type is a plain struct of strings, numbers and slices of

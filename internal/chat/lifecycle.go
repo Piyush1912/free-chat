@@ -44,6 +44,7 @@ func (h *Hub) register(c *Client) {
 		Doors:     doors,
 		Places:    h.placeViewsLocked(c.places),
 		TagRooms:  h.placeViewsLocked(c.tagRooms),
+		In:        h.startRoomsLocked(c),
 		FirstRoom: h.firstRoomLocked(c.places),
 		LetterTo:  h.letterToLocked(c, time.Now()),
 		Busy:      h.busyLocked(c.places),

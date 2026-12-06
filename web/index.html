@@ -25,6 +25,8 @@
 <!-- Every module app.js loads at startup, so the browser fetches them all
      at once. With BUNDLE_WEB on, the server removes these lines and serves
      one bundled app.js instead. -->
+<link rel="modulepreload" href="/core/errors.js">
+<link rel="modulepreload" href="/core/events.js">
 <link rel="modulepreload" href="/core/machine.js">
 <link rel="modulepreload" href="/core/forms.js">
 <link rel="modulepreload" href="/core/back.js">

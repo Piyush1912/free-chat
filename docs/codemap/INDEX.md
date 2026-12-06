@@ -4,7 +4,7 @@ A map of every function in Drift: where it is, what it is for, what it
 calls and what calls it. Made for LLMs and people who want to read one
 package at a time.
 
-Generated at commit 18db72f (plus uncommitted changes). If the code changed since, run the
+Generated at commit 0c7dfc8 (plus uncommitted changes). If the code changed since, run the
 commands below again.
 
 ## How to use it
@@ -53,19 +53,20 @@ The output is sorted, so the same code gives the same files.
 | Package | Functions | Purpose |
 |---|---|---|
 | [cmd/loadtest](go/cmd-loadtest.md) | 28 | Command loadtest measures what a visitor waits for, as percentiles: static files, faces, a signed-in API call, and the round trip of a room message through the websocket (sent, fanned out, and back to... |
-| [cmd/server](go/cmd-server.md) | 19 | (no doc comment) |
+| [cmd/server](go/cmd-server.md) | 20 | (no doc comment) |
 | [cmd/simulate](go/cmd-simulate.md) | 68 | Command simulate fills a local Drift server with scripted guests, so a person testing in a browser meets every chat state from both sides: knocks in and out, replies, declines, the reveal ladder, relo... |
 | [cmd/spambot](go/cmd-spambot.md) | 28 | Command spambot attacks a Drift server the way a spammer would and reports, tactic by tactic, what reached other people. |
 | [internal/admin](go/internal-admin.md) | 22 | Package admin is the control panel's backend: live and recent numbers, and staff accounts, which only the admin can create. |
 | [internal/anonymizer](go/internal-anonymizer.md) | 17 | Package anonymizer tells whether an IP belongs to a VPN, proxy, Tor exit or hosting provider, so Drift can refuse anonymous networks: a person banned here should not be back a minute later on a fresh ... |
 | [internal/apperr](go/internal-apperr.md) | 4 | Package apperr defines the client-safe error vocabulary shared by every boundary (HTTP and WebSocket). |
-| [internal/auth](go/internal-auth.md) | 56 | (no doc comment) |
+| [internal/auth](go/internal-auth.md) | 57 | (no doc comment) |
 | [internal/avatar](go/internal-avatar.md) | 87 | Package avatar draws a pixel-art animal face from a name. |
 | [internal/block](go/internal-block.md) | 4 | Package block stores who has blocked whom. |
 | [internal/botclient](go/internal-botclient.md) | 15 | Package botclient is the client side of Drift's API for programs that act as people: the simulator and the load tester. |
 | [internal/busy](go/internal-busy.md) | 14 | Package busy learns when each place is busy. |
 | [internal/capacity](go/internal-capacity.md) | 7 | Package capacity watches how close Drift is to the most people it was measured to hold. |
-| [internal/chat](go/internal-chat.md) | 186 | (no doc comment) |
+| [internal/chat](go/internal-chat.md) | 198 | (no doc comment) |
+| [internal/clienterrors](go/internal-clienterrors.md) | 7 | Package clienterrors counts the JavaScript errors browsers report, so a bug that breaks the page for some people shows on the control panel before anyone writes in. |
 | [internal/config](go/internal-config.md) | 10 | (no doc comment) |
 | [internal/database](go/internal-database.md) | 22 | Package database opens the app's SQLite database and holds the small helpers every repository shares. |
 | [internal/database/dbtest](go/internal-database-dbtest.md) | 2 | Package dbtest gives each test its own fresh database file, so database tests need no server and no setup and run in plain `go test`. |
@@ -87,12 +88,13 @@ The output is sorted, so the same code gives the same files.
 | [internal/moderation](go/internal-moderation.md) | 73 | Package moderation is the trust-and-safety core: reports with evidence, moderator actions ranked by role, the live banned-word list, IP bans and an append-only audit log. |
 | [internal/pow](go/internal-pow.md) | 6 | Package pow is a proof-of-work check for sign-ups. |
 | [internal/ratelimit](go/internal-ratelimit.md) | 8 | Package ratelimit is a fixed-window limiter. |
-| [internal/rooms](go/internal-rooms.md) | 11 | Package rooms is the list of public chat rooms: the main room, which always exists, the rooms admins open and close from the desk, and the place rooms (a country, a city) that open by themselves when ... |
+| [internal/rooms](go/internal-rooms.md) | 14 | Package rooms is the list of public chat rooms: the main room, which always exists, the rooms admins open and close from the desk, and the place rooms (a country, a city) that open by themselves when ... |
 | [internal/site](go/internal-site.md) | 15 | Package site serves Drift's public pages for people and search engines: landing pages for what people actually search for, the terms of use, the privacy policy, robots.txt and sitemap.xml. |
 | [internal/static](go/internal-static.md) | 28 | Package static serves the web client. |
 | [internal/switches](go/internal-switches.md) | 6 | Package switches lets staff turn a way in off during an attack, in seconds and without a deploy: new accounts, guest cards, photo uploads. |
 | [internal/text](go/internal-text.md) | 16 | Package text holds small pure string helpers shared across packages. |
 | [internal/twostep](go/internal-twostep.md) | 20 | Package twostep is the second sign-in step for staff: a 6-digit code from an authenticator app (RFC 6238, the TOTP standard every app supports). |
+| [internal/uievents](go/internal-uievents.md) | 4 | Package uievents counts what people tap on the page, by event name only, so the team can see which ways in and which buttons get used (which entry tab people pick, how many open a sheet and then send)... |
 | [internal/user](go/internal-user.md) | 47 | (no doc comment) |
 | [internal/user/usertest](go/internal-user-usertest.md) | 21 | Package usertest provides an in-memory user.Repository that enforces the same constraints as the database schema, for use in other packages' tests. |
 | [web/app](web/app.md) | 1 | Drift: browser client. |
@@ -101,6 +103,8 @@ The output is sorted, so the same code gives the same files.
 | [web/core/cards](web/core-cards.md) | 2 | Drift: cards in their short form (internal/chat/protocol.go, compactCard), as the people list and presence notices carry them: each card is an array in a fixed order, which made a newcomer's hello les... |
 | [web/core/device](web/core-device.md) | 4 | Drift: the device signals a socket carries (internal/device on the server). |
 | [web/core/dom](web/core-dom.md) | 10 | Drift: building blocks for the DOM. |
+| [web/core/errors](web/core-errors.md) | 2 | Drift: reports this page's JavaScript errors to the server, so a bug that breaks the page for some people shows on the control panel (internal/clienterrors). |
+| [web/core/events](web/core-events.md) | 2 | Drift: counts taps by name (internal/uievents), so the team can see which ways in and which buttons people use. |
 | [web/core/face](web/core-face.md) | 2 | Drift: the masked face everyone has, drawn by the server from a name. |
 | [web/core/features](web/core-features.md) | 0 | Drift: feature flags. |
 | [web/core/forms](web/core-forms.md) | 1 | Drift: the one state machine every form follows: the enter card, Save my card, Change password and Delete account (docs/design/form-states.md). |
@@ -113,9 +117,10 @@ The output is sorted, so the same code gives the same files.
 | [web/core/store](web/core-store.md) | 4 | Browser storage that never throws. |
 | [web/core/time](web/core-time.md) | 6 | Drift: times as people read them. |
 | [web/core/words](web/core-words.md) | 4 | Drift: the interface's words, looked up with t(), and the labels for the values the server sends (genders, knock settings, report reasons). |
-| [web/desk/desk](web/desk-desk.md) | 51 | Drift: the moderators' desk (#desk), a separate screen for staff: reports, people online, banned words, staff accounts, the attack switches and the audit log. |
+| [web/desk/desk](web/desk-desk.md) | 52 | Drift: the moderators' desk (#desk), a separate screen for staff: reports, people online, banned words, staff accounts, the attack switches and the audit log. |
 | [web/desk/moderation](web/desk-moderation.md) | 10 | Drift: moderator actions. |
 | [web/desk/overview](web/desk-overview.md) | 10 | Drift: the desk's overview page: live counts, capacity, messages per hour and the top countries, tags and report reasons. |
+| [web/desk/queue](web/desk-queue.md) | 5 | Drift: the order the report queue is worked in. |
 | [web/faces](web/faces.md) | 7 | Faces page: a UI over the v3 face route (see SPEC.md, "Faces"). |
 | [web/media/attachment](web/media-attachment.md) | 1 | Drift: what a message carries, drawn in chat: a voice note (voice.js) or an image (shots.js). |
 | [web/media/blur](web/media-blur.md) | 8 | Drift: photo blur in the browser. |

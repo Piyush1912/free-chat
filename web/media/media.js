@@ -13,6 +13,7 @@ import { paintImage } from './shots.js';
 import { readJSON, writeJSON } from '../core/store.js';
 import { t } from '../core/words.js';
 import { canRecord, recordVoice } from './voice.js';
+import { countTap } from '../core/events.js';
 
 const PREVIEW_MAX_SIDE = 1280;
 
@@ -26,6 +27,7 @@ export function shareButton(onSend, title) {
 // openShare is the Share sheet: Photo, Voice note (where the browser can
 // record), Cancel.
 function openShare(onSend, title) {
+  countTap('share_open');
   const fileId = 'share-photo';
   const item = (label, run) => h('button', { class: 'sheet-item', type: 'button', onclick: () => { d.close(); run(); } }, label);
   const d = sheet(h('div', { class: 'sheet-list' },
@@ -114,6 +116,7 @@ export function filePicker(id, onUploaded, onError = (msg) => toast(msg, true)) 
       const file = e.target.files[0];
       e.target.value = '';
       if (!file) return;
+      countTap('photo_pick');
       try { onUploaded(await uploadPhoto(file)); } catch (ex) { onError(ex.message); }
     },
   });

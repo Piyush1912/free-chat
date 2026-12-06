@@ -21,7 +21,7 @@ import (
 var schema string
 
 // schemaVersion is stored in PRAGMA user_version once schema.sql is loaded.
-const schemaVersion = 12
+const schemaVersion = 13
 
 // upgrades bring a database from the version it is keyed by to the next,
 // so a dev database keeps its accounts across a small schema change.
@@ -120,6 +120,14 @@ var upgrades = map[int]string{
 	CREATE INDEX IF NOT EXISTS idx_banned_words_by ON banned_words (created_by) WHERE created_by IS NOT NULL;
 	CREATE INDEX IF NOT EXISTS idx_ip_bans_by ON ip_bans (created_by) WHERE created_by IS NOT NULL;
 	CREATE INDEX IF NOT EXISTS idx_switches_by ON switches (changed_by) WHERE changed_by IS NOT NULL;`,
+	// Rooms each person left or joined, so a restart keeps them.
+	12: `CREATE TABLE IF NOT EXISTS room_choices (
+		user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+		room_id INTEGER NOT NULL REFERENCES rooms (id) ON DELETE CASCADE,
+		joined  INTEGER NOT NULL,
+		PRIMARY KEY (user_id, room_id)
+	) WITHOUT ROWID;
+	CREATE INDEX IF NOT EXISTS idx_room_choices_room ON room_choices (room_id);`,
 }
 
 // DefaultMaxConns sizes the pool. WAL lets readers run beside the one

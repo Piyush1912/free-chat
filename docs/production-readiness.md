@@ -99,19 +99,22 @@ docs/deploy.md section 8.
 
 - Done 2026-12-06: `deploy/watch.sh` alerts a phone (ntfy) once per change
   on: health check, capacity and error rate, disk, backups.
-- Left: alerts on a sign-up surge, the report queue length and memory
-  (these need new metrics), and an outside uptime monitor (owner's
-  choice of service).
-- Page errors are not collected. Send browser errors to a small endpoint
-  and count them by message, never with message text or names.
+- Done 2026-12-06: alerts on a sign-up surge, 20+ open reports and
+  memory (new metrics in `/metrics`).
+- Left: an outside uptime monitor (owner's choice of service).
+- Done 2026-12-06: browser errors go to `POST /client-errors` and are
+  counted by kind, in memory, with no names or typed text. The overview
+  lists the top 10 (test DESK-45).
 
 ### 7. Moderation at scale
 
-- Reports need a target time (for example: first look within 1 hour at
-  night), a queue sorted by severity (under 18 and intimate images
-  first), and a weekly count of what was decided.
-- Repeated scam lines across many DMs should be caught by matching the
-  same text sent to many people, not only by the word list.
+- Done 2026-12-06: the queue is sorted by severity (under 18, nudity,
+  violence, hate, harassment, scam, spam, other), then by waiting time;
+  each card shows how long it waited, in red past the 1 hour target
+  (DESK-47).
+- Done 2026-12-06: the same long message to 5 people in private costs
+  karma, to 10 people mutes (internal/chat/pitch.go).
+- Left: a weekly count of what was decided.
 
 ### 8. Shipping safely
 
@@ -135,18 +138,18 @@ Fixed today:
 | Login card on a 320 wide phone | Button 43 px below the screen; "Create account" cut off | Fits on every tab. Test ENTRY-28 |
 | A 32-character name | - | Fits in the top bar with ...; no sideways scroll |
 
-Still to check or build. Each one should get a test-plan row when built:
+Checked and built (2026-12-06), and what still needs a real device:
 
 | Case | Why it matters | What to do |
 |---|---|---|
 | Phone keyboard covering the message box | iPhone Safari does not resize the page for the keyboard. The code does not use `visualViewport`, so the box may hide under the keyboard. | Test on a real iPhone. If it hides, move the composer with `visualViewport` |
-| Two tabs signed in as the same person | Messages and knocks may show in only one tab, or both may play sounds | Decide: one live tab, the other says "Drift is open in another tab" |
-| A very long word with no spaces in a message, about or tag | Can push the bubble wider than the screen | Check `overflow-wrap: anywhere` on bubbles, about and tags |
-| Right-to-left text (Arabic, Hebrew) in a message | Punctuation and @names come out in the wrong order | Add `dir="auto"` on message text |
-| Slow 3G | People tap twice when nothing seems to happen | Forms now lock while sending (FORM machine). Check knock and send buttons the same way |
-| Session ends while the page is open (banned, password changed on another device) | Must land on the enter card with the reason, never a blank page | Covered for kicked and refused logins (ENTRY-18). Check a ban during an open chat |
-| Photo upload: huge file, wrong type, iPhone HEIC | HEIC is converted on the server. Huge or wrong files need a clear message | One e2e step for each |
-| Tab hidden for hours, then shown | The socket is dead; the screen looks alive but is stale | The offline bar exists. Check that it shows within seconds of coming back |
+| Two tabs signed in as the same person | Messages and knocks may show in only one tab | Done before: the newest tab takes the connection, the older says "Drift is open in another tab" with Use here (SESSION-5 to 7) |
+| A very long word with no spaces in a message, about or tag | Can push the bubble wider than the screen | Done 2026-12-06: the person sheet's About and tags and letters now wrap (they did not: 432 px over). Test PHONE-11 |
+| Right-to-left text (Arabic, Hebrew) in a message | Punctuation comes out in the wrong order | Done 2026-12-06: `unicode-bidi: plaintext` on every text people write (the CSS form of dir="auto"). Test PHONE-12 |
+| Slow 3G | People tap twice when nothing seems to happen | Checked 2026-12-06: forms lock while sending; Knock only opens the chat; a send empties the box at once and the send guard refuses a repeat, so a double tap cannot send twice |
+| Session ends while the page is open (banned, password changed on another device) | Must land on the enter card with the reason, never a blank page | Done 2026-12-06: a real ban during an open chat lands on the card with "You have been banned.", the other side's chat ends, a reload and sign-in are refused (SESSION-11) |
+| Photo upload: huge file, wrong type, iPhone HEIC | Each needs a clear message | Done: huge and wrong type were tested; HEIC is refused (not converted) with "HEIC photos are not supported yet. Choose a JPEG or PNG.", now tested (UPLOAD-15) |
+| Tab hidden for hours, then shown | The socket can be dead without closing; the screen looks alive but is stale | Done 2026-12-06: coming back into view the page asks the server, which answers `awake`; no answer in 5 s closes the socket and reconnects (CONN-18, CONN-19) |
 | Zoom to 200%, large system text | People with low vision | Check that the login card and chat still work. Scrolling is fine at that size |
 | Screen reader | Sheets must hold focus; errors must be read out | Errors use `aria-describedby` and `role=alert` now. Check sheets with VoiceOver |
 | Clock wrong on the phone | Times like "in 5 minutes" | Times come from the server; check the letter countdown |
@@ -161,3 +164,7 @@ Still to check or build. Each one should get a test-plan row when built:
 
 Sources: docs/go-to-market.md (law, with its source list),
 docs/signup-defenses.md, docs/deploy.md, deploy/backup.sh, SPEC.md.
+
+Also done 2026-12-06: a Leave or Join in the Rooms sheet outlasts a
+reconnect and a restart (memory, plus the `room_choices` table; ROOM-19).
+Before, a left room came back and a joined one was lost.

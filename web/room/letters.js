@@ -10,6 +10,7 @@ import { state } from '../core/state.js';
 import { writeJSON } from '../core/store.js';
 import { dayLabel } from '../core/time.js';
 import { asSentence, t } from '../core/words.js';
+import { countTap } from '../core/events.js';
 
 const LETTERS_KEEP = 30;
 
@@ -66,6 +67,7 @@ function letterOutcome(f) {
 
 // openLetters shows every kept letter and marks them read.
 export function openLetters() {
+  countTap('letters_open');
   sheet(h('div', { class: 'dlg' },
     h('h3', {}, t('letters')),
     state.letters.length ? h('div', { class: 'letters' }, state.letters.map((l) => h('article', { class: `letter${l.read ? '' : ' unread'}` },

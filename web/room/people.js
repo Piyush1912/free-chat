@@ -19,6 +19,7 @@ import { STAFF_ROLES, genderAge, genderLabel, t } from '../core/words.js';
 import { isStarted, saveArchive } from './convos.js';
 import { isPeopleShowing, openChat, refreshCounts } from './layout.js';
 import { QUIET, busyHours, hereCount, tonightList, whereIAm } from './tonight.js';
+import { countTap } from '../core/events.js';
 
 // peopleCards maps id -> card element in the pane on screen; peopleStale
 // marks changes made while the pane was hidden.
@@ -293,6 +294,7 @@ function personCard(card) {
 // and Report quiet below it, never beside it. Staff also get the
 // moderation buttons.
 export function openPerson(id, fallbackName) {
+  countTap('card_open');
   const card = state.online.get(id);
   if (!card) { toast(`${fallbackName || 'They'} left.`); return; }
   const c = state.convos.get(id);

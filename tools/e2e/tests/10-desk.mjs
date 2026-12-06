@@ -73,13 +73,17 @@ export default [
   }, { timeout: 60000 }),
 
   test('desk: act on reports, with a confirm before a ban', onFakeDesk([
-    'DESK-9', 'DESK-10', 'DESK-11', 'DESK-12', 'DESK-13', 'DESK-14',
+    'DESK-9', 'DESK-10', 'DESK-11', 'DESK-12', 'DESK-13', 'DESK-14', 'DESK-47',
   ]), async (t) => {
     const { p, d } = await staff(t, 'Xan');
     p.expectHttpError('/admin/');
     await deskTab(p.page, 'Reports');
     const report = (text) => p.page.locator(`${deskMain} .report`, { hasText: text });
     await seen(p.page, `${deskMain} .report`, { text: 'buy now' });
+    t.step('the most urgent first: harassment (25 min) above an older spam report (50 min)');
+    await seen(p.page, `${deskMain} .report:first-of-type .reason`, { text: 'Harassment' });
+    const waited = await report('buy now').locator('.top').textContent();
+    assert(/Waiting [0-9]+ min/.test(waited) && !waited.includes('over the'), `waiting label: ${waited}`);
     t.step('a ban asks first; Cancel sends nothing');
     await report('kit').locator('button', { hasText: 'Ban 24h' }).first().click();
     await seen(p.page, 'dialog[open]', { text: 'Ban kit for 24 hours?' });

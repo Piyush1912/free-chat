@@ -28,6 +28,7 @@ const (
 	ReportedUpheld Event = "reported_upheld" // a report against them was acted on
 	SpamMuted      Event = "spam_muted"      // muted for repeats or links
 	LinkRefused    Event = "link_refused"    // a message refused for a link or blocked words
+	PitchSpread    Event = "pitch_spread"    // the same long message to many people in private
 	BlockedBy      Event = "blocked_by"      // someone blocked them
 	KnockDeclined  Event = "knock_declined"  // someone declined their knock
 	RateLimited    Event = "rate_limited"    // sending faster than a person can
@@ -66,6 +67,7 @@ var Rules = map[Event]Rule{
 	ReportedUpheld: {Points: -20, Why: "a report against them was upheld"},
 	SpamMuted:      {Points: -15, Why: "muted for spam"},
 	LinkRefused:    {Points: -2, DailyCap: 10, Why: "tried to send a link or blocked words"},
+	PitchSpread:    {Points: -10, DailyCap: 3, Why: "sent the same long message to many people"},
 	BlockedBy:      {Points: -3, DailyCap: 10, Distinct: true, Why: "someone blocked them"},
 	KnockDeclined:  {Points: -1, DailyCap: 10, Why: "a knock was declined"},
 	RateLimited:    {Points: -1, DailyCap: 10, Why: "sent faster than a person can"},

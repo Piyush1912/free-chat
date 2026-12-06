@@ -16,6 +16,7 @@ import { endSession, setSession } from '../session/session.js';
 import { setSoundSettings, soundSettings } from './sounds.js';
 import { isStaff, photos, state } from '../core/state.js';
 import { asSentence, genderAge, t } from '../core/words.js';
+import { countTap } from '../core/events.js';
 
 export function meButton() {
   return h('button', { class: 'me-pill', type: 'button', onclick: openMe, 'aria-label': `${t('me')}: ${state.me.name}` },
@@ -24,6 +25,7 @@ export function meButton() {
 
 // openMe is the Me list. A row closes the list and opens its panel.
 function openMe() {
+  countTap('me_open');
   const me = state.me;
   const row = (label, open, cls = '') => h('button', { class: `sheet-item ${cls}`, type: 'button', onclick: () => { d.close(); open(); } }, label);
   const d = sheet(h('div', { class: 'sheet-list' },

@@ -3,7 +3,7 @@
 // sideways scroll on any main screen.
 
 import { assert, seen, toastSeen, unseen } from '../lib/check.mjs';
-import { dialogOpen, knock, openMe, said, sayInRoom, waitPhase } from '../lib/drift.mjs';
+import { dialogOpen, knock, openMe, said, sayInRoom, showSide, waitPhase } from '../lib/drift.mjs';
 import { test } from '../lib/suite.mjs';
 
 const tab = (page, label) => page.locator('.phone-tabs .tab', { hasText: label });
@@ -65,5 +65,38 @@ export default [
     await openMe(b.page, 'My card');
     await dialogOpen(b.page, 'My card');
     await fits(b.page, 'the My card sheet');
+  }),
+
+  test('phone: a long word and right-to-left text stay in their box', ['PHONE-11', 'PHONE-12'], async (t) => {
+    const longWord = 'Supercalifragilisticexpialidocious'.repeat(3);
+    const arabic = 'مرحبا بالجميع، أنا هنا للحديث!';
+    const a = await t.person({ label: 'Rae', phone: true, tab: 'Tonight', card: { about: longWord } });
+    const b = await t.person({ label: 'Sol', phone: true, card: { about: arabic } });
+    t.step('a long word in a message wraps');
+    await sayInRoom(b.page, `${longWord} ${said('long')}`);
+    await fits(b.page, 'the Lounge with a long word');
+    t.step('a long word in a card wraps, in the card and in its sheet');
+    await showSide(b.page, 'Tonight');
+    await seen(b.page, `[data-person="${a.user.id}"]`);
+    await fits(b.page, 'Tonight with a long About');
+    await b.page.click(`[data-key="card-${a.user.id}"]`);
+    const about = await seen(b.page, 'dialog[open] .person-sheet .about');
+    const box = await about.evaluate((el) => el.scrollWidth - el.clientWidth);
+    assert(box <= 0, `the About line is ${box} px wider than its box`);
+    await fits(b.page, 'the person sheet with a long About');
+    await b.page.keyboard.press('Escape');
+    t.step('Arabic reads right to left: its first letter is at the right edge');
+    await showSide(a.page, 'Tonight');
+    await a.page.click(`[data-key="card-${b.user.id}"]`);
+    const rtl = await seen(a.page, 'dialog[open] .person-sheet .about');
+    const firstLetterAtRight = await rtl.evaluate((el) => {
+      const range = document.createRange();
+      range.setStart(el.firstChild, 0);
+      range.setEnd(el.firstChild, 1);
+      const letter = range.getBoundingClientRect();
+      const line = el.getBoundingClientRect();
+      return line.right - letter.right < 8;
+    });
+    assert(firstLetterAtRight, 'Arabic text started on the left');
   }),
 ];

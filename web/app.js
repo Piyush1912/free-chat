@@ -6,6 +6,7 @@
 // through redraw.js, wires the page-wide listeners, and resumes a saved
 // login.
 
+import './core/errors.js';
 import { api } from './core/api.js';
 import { toast } from './core/dom.js';
 import { renderEnter } from './session/enter.js';

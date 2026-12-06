@@ -12,6 +12,7 @@ import { send } from '../core/socket.js';
 import { FEED_KEEP, MAIN_ROOM, state } from '../core/state.js';
 import { t } from '../core/words.js';
 import { redrawFeed } from './feed.js';
+import { countTap } from '../core/events.js';
 
 // own are this device's place and tag rooms, from hello; joined are the
 // rooms the server sends lines for; feeds are the lines of joined rooms
@@ -29,7 +30,9 @@ const isOpen = (id) => allRooms().some((r) => r.id === id);
 const nameOf = (id) => allRooms().find((r) => r.id === id)?.name ?? '';
 
 // enterRooms runs on hello. The server has already put this device in the
-// main room and its own rooms; the Lounge is the one it says to show first.
+// rooms hello lists as in: the main room, its own rooms not left, and rooms
+// joined before, so a Leave or Join outlasts a reconnect. The Lounge is the
+// one it says to show first.
 export function enterRooms(f) {
   state.rooms = f.rooms || [];
   state.places = f.places || [];
@@ -37,7 +40,7 @@ export function enterRooms(f) {
   joined.clear();
   feeds.clear();
   unseen.clear();
-  for (const id of [MAIN_ROOM, ...own.map((r) => r.id)]) joined.add(id);
+  for (const id of f.in || [MAIN_ROOM, ...own.map((r) => r.id)]) joined.add(id);
   state.roomId = isOpen(f.first_room) ? f.first_room : MAIN_ROOM;
   state.feed = [];
   if (!joined.has(state.roomId)) join(state.roomId);
@@ -54,6 +57,7 @@ function join(id) {
 // joined, and its history fills the feed.
 function showRoom(id) {
   if (id === state.roomId) return;
+  countTap('room_switch');
   if (isOpen(state.roomId)) feeds.set(state.roomId, state.feed);
   state.roomId = id;
   state.feed = feeds.get(id) || [];
@@ -130,6 +134,7 @@ function leaveRoom(id) {
 // rooms you could join. Each row opens its room; Leave and Join sit apart
 // at the end of the row.
 function openRooms() {
+  countTap('rooms_open');
   const draw = () => {
     // The main room first: it is the one everyone shares.
     const rooms = [...state.rooms.filter((r) => r.id === MAIN_ROOM), ...own, ...state.rooms.filter((r) => r.id !== MAIN_ROOM)];

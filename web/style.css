@@ -901,3 +901,15 @@ body[data-away] .bubbles-wrap::after { content: attr(data-curtain); position: ab
 /* Two-step setup: the key is typed into an app, so it is easy to read. */
 .two-step { display: grid; gap: 8px; }
 .two-step-key { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 15px; letter-spacing: .04em; overflow-wrap: anywhere; user-select: all; padding: 8px 10px; border-radius: 8px; background: var(--surface-2, rgba(255,255,255,.06)); }
+
+/* Text people write: a long unbroken word wraps inside its box, and each
+   paragraph takes its direction from its own first letter, so Arabic or
+   Hebrew reads right to left with its punctuation in place (the CSS form
+   of dir="auto"). */
+.line .text, .bubble, .knock-msg, .knock-quote, .person-sheet .about, .person-sheet .fine, .pcard .about, .letter p {
+  unicode-bidi: plaintext; text-align: start;
+}
+.person-sheet .about, .person-sheet .fine, .letter p { overflow-wrap: anywhere; }
+
+/* A report past the one-hour target for a first look. */
+.report .overdue { display: inline-flex; align-items: center; gap: 4px; color: var(--error); font-weight: 600; font-size: 13px; }

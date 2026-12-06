@@ -102,6 +102,9 @@ type Deps struct {
 	Filter         *filter.Live
 	HistoryLimit   int
 	Letters        Letterbox
+	// Choices saves the rooms people left or joined, so a restart keeps
+	// them; nil keeps them in memory only.
+	Choices ChoiceStore
 	// Tickets sign who may open each image the hub sends.
 	Tickets *mediaticket.Signer
 	// LetterDelay is how long a letter takes to arrive.
@@ -174,7 +177,9 @@ type Hub struct {
 	roomList []roomView
 	// placeRooms maps a place ("IN", "IN/Mumbai") to its open room.
 	placeRooms map[string]uint64
-	doors      map[pair]*door
+	// choices are the rooms each person left or joined (choices.go).
+	choices map[uint64]roomChoice
+	doors   map[pair]*door
 	// declined maps a pair to whoever declined the other's knock, so the
 	// knocker cannot knock again until one of them leaves.
 	declined map[pair]uint64
@@ -218,6 +223,7 @@ func NewHub(d Deps, live []rooms.Room, recent map[uint64][]message.Entry) *Hub {
 		clients:    make(map[uint64]*Client),
 		rooms:      make(map[uint64]*room),
 		placeRooms: make(map[string]uint64),
+		choices:    make(map[uint64]roomChoice),
 		doors:      make(map[pair]*door),
 		declined:   make(map[pair]uint64),
 		absent:     make(map[uint64]*absence),
@@ -272,15 +278,32 @@ func isMessage(cmd command) bool {
 func (h *Hub) run(c *Client, cmd command) error {
 	switch cmd := cmd.(type) {
 	case joinCmd:
-		return h.join(c, cmd.room)
+		if err := h.join(c, cmd.room); err != nil {
+			return err
+		}
+		h.mu.Lock()
+		h.rememberChoiceLocked(c.id(), cmd.room, true)
+		h.mu.Unlock()
+		h.saveChoice(c.id(), cmd.room, true)
+		return nil
 	case leaveCmd:
+		if cmd.room == rooms.Main {
+			return nil // everyone can always talk in the main room
+		}
 		h.mu.Lock()
 		h.leaveLocked(c, cmd.room)
+		h.rememberChoiceLocked(c.id(), cmd.room, false)
 		h.mu.Unlock()
+		h.saveChoice(c.id(), cmd.room, false)
 		return nil
 	case hiddenCmd:
 		if c.fan != nil {
 			c.fan.SetBackground(cmd.hidden)
+		}
+		if !cmd.hidden {
+			// The tab is back in view: answer at once, so a page whose
+			// socket died while it slept finds out and reconnects.
+			c.deliver(awakeFrame)
 		}
 		return nil
 	case roomSendCmd:

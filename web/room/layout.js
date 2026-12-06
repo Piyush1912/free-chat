@@ -11,6 +11,7 @@ import { refreshHereCount, renderSide } from '../core/redraw.js';
 import { screen, state } from '../core/state.js';
 import { t } from '../core/words.js';
 import { convo } from './convos.js';
+import { countTap } from '../core/events.js';
 
 const BASE_TITLE = document.title;
 
@@ -92,6 +93,7 @@ export function showChat(peerId) {
 // openChat goes to a live chat with peerId. Someone online gets a live one
 // even if a past chat with them is kept, so knocking again is possible.
 export function openChat(peerId) {
+  countTap('knock_open');
   if (state.online.has(peerId)) convo(peerId);
   showChat(peerId);
   setTimeout(() => $('#dm-input')?.focus());

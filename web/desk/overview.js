@@ -20,6 +20,16 @@ const CAPACITY_WORDS = {
   critical: 'At the tested limit, or over 1% failing',
 };
 
+// TAP_WORDS names each counted tap (internal/uievents) for the people on duty.
+const TAP_WORDS = {
+  enter_tab_guest: 'Entry: Guest tab', enter_tab_signin: 'Entry: Sign in tab', enter_tab_join: 'Entry: Create account tab',
+  enter_send_guest: 'Entry: guest card sent', enter_send_signin: 'Entry: sign-in sent', enter_send_join: 'Entry: new account sent',
+  enter_done_guest: 'Entry: guest in', enter_done_signin: 'Entry: signed in', enter_done_join: 'Entry: account made',
+  me_open: 'Opened Me', rooms_open: 'Opened Rooms', room_switch: 'Switched room', card_open: 'Opened a card',
+  knock_open: 'Opened a chat', share_open: 'Opened Share', photo_pick: 'Picked a photo', voice_start: 'Started a voice note',
+  report_open: 'Opened Report', letters_open: 'Opened letters', desk_open: 'Opened the control panel',
+};
+
 const count = (x) => (x ?? 0).toLocaleString();
 const countOf = (x, one, many) => `${count(x)} ${x === 1 ? one : many}`;
 
@@ -114,5 +124,7 @@ function overviewContent(o) {
     rankedList('Online by country', byCount(o.now.countries).slice(0, RANKED_ROWS), countryName, 'Nobody online.'),
     rankedList('Top tags online', byCount(o.now.tags).slice(0, RANKED_ROWS), (k) => k, 'Nobody online has a tag.'),
     rankedList('New people by country, 7 days', o.signup_countries_7d.map((c) => [c.country, c.signups]), countryName, 'No sign-ups this week.'),
-    rankedList('Report reasons, 7 days', byCount(o.safety.report_reasons_7d), (k) => REASONS[k] || k, 'No reports this week.'))];
+    rankedList('Report reasons, 7 days', byCount(o.safety.report_reasons_7d), (k) => REASONS[k] || k, 'No reports this week.'),
+    rankedList('Taps, last 24 hours', byCount(o.taps_24h || {}).slice(0, 12), (k) => TAP_WORDS[k] || k, 'No taps counted yet.'),
+    rankedList('Page errors since the server started', (o.page_errors || []).map((e) => [`${e.message}${e.source ? ` (${e.source})` : ''}`, e.count]), (k) => k, 'No page errors reported.'))];
 }

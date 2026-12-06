@@ -32,6 +32,7 @@ func TestRoomsOpenRenameAndCloseLive(t *testing.T) {
 		}
 	}
 
+	// The main room cannot be left: the server ignores it.
 	asha.send(map[string]any{"type": "leave", "room_id": rooms.Main})
 	asha.send(map[string]any{"type": "join", "room_id": 5})
 	if hist := asha.expect("history"); hist["room_id"] != 5.0 || len(hist["messages"].([]any)) != 0 {
@@ -45,7 +46,7 @@ func TestRoomsOpenRenameAndCloseLive(t *testing.T) {
 	if got := ravi.expect("chat"); got["content"] != "main only" {
 		t.Fatalf("ravi got %v; lines from room 5 must not reach the main room", got)
 	}
-	if sizes := h.hub.RoomSizes(); sizes[rooms.Main] != 1 || sizes[5] != 1 {
+	if sizes := h.hub.RoomSizes(); sizes[rooms.Main] != 2 || sizes[5] != 1 {
 		t.Fatalf("RoomSizes = %v", sizes)
 	}
 

@@ -310,3 +310,14 @@ CREATE INDEX idx_banned_media_hashes_by ON banned_media_hashes (created_by) WHER
 CREATE INDEX idx_banned_words_by ON banned_words (created_by) WHERE created_by IS NOT NULL;
 CREATE INDEX idx_ip_bans_by ON ip_bans (created_by) WHERE created_by IS NOT NULL;
 CREATE INDEX idx_switches_by ON switches (changed_by) WHERE changed_by IS NOT NULL;
+
+-- Rooms a person left (joined = 0) among the ones the server gives them,
+-- or joined (1) beyond them (internal/rooms/choices.go). The main room is
+-- never here: it cannot be left.
+CREATE TABLE room_choices (
+    user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    room_id INTEGER NOT NULL REFERENCES rooms (id) ON DELETE CASCADE,
+    joined  INTEGER NOT NULL,
+    PRIMARY KEY (user_id, room_id)
+) WITHOUT ROWID;
+CREATE INDEX idx_room_choices_room ON room_choices (room_id);

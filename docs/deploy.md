@@ -259,6 +259,8 @@ breaks, and again when it is fixed. It checks:
   critical at the limit or above 1%)
 - the disk (alert at 85% full)
 - backups (Litestream running, or a daily copy in the last 26 hours)
+- a sign-up surge (the proof of work got harder), 20 or more open reports,
+  and memory over 1,200 MB (limits: `REPORTS_LIMIT`, `WATCH_MEMORY_MB`)
 
 It sends one alert per change, not one a minute. Alerts go to `ALERT_URL`
 as plain text. The simplest choice is an ntfy.sh topic with the ntfy app on

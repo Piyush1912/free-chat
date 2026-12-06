@@ -8,6 +8,9 @@
 # (works with the ntfy phone app), or any webhook that takes a text body.
 # Set it in /etc/drift/watch.env. Without it, alerts go to the journal only.
 #
+# Limits: DISK_LIMIT (percent, 85), REPORTS_LIMIT (open reports, 20) and
+# WATCH_MEMORY_MB (1200, under the 1,400 MB a 2 GB box allows Drift).
+#
 # It only sends on a change, so a problem that lasts an hour is one alert
 # and one "fixed", not sixty.
 
@@ -18,6 +21,8 @@ readonly METRICS="${METRICS_ADDR:-localhost:9100}"
 readonly DATA="${DATA_DIR:-/var/lib/drift}"
 readonly STATE="${WATCH_STATE:-/var/lib/drift-watch}"
 readonly DISK_LIMIT="${DISK_LIMIT:-85}"
+readonly REPORTS_LIMIT="${REPORTS_LIMIT:-20}"
+readonly MEMORY_LIMIT_MB="${WATCH_MEMORY_MB:-1200}"
 
 # send posts one line to ALERT_URL, and always to the journal.
 send() {
@@ -60,6 +65,30 @@ check_capacity() {
   esac
 }
 
+check_surge() {
+  local bits
+  bits="$(metric drift_signup_surge_bits 2>/dev/null || true)"
+  if [[ -n "${bits}" ]] && (( bits > 0 )); then
+    echo "sign-up surge: the proof of work is ${bits} bits harder; look at Switches if it is spam"
+  fi
+}
+
+check_reports() {
+  local open
+  open="$(metric drift_open_reports 2>/dev/null || true)"
+  if [[ -n "${open}" ]] && (( open >= REPORTS_LIMIT )); then
+    echo "${open} reports are waiting for a moderator"
+  fi
+}
+
+check_memory() {
+  local bytes
+  bytes="$(metric drift_memory_bytes 2>/dev/null || true)"
+  if [[ -n "${bytes}" ]] && (( bytes / 1048576 >= MEMORY_LIMIT_MB )); then
+    echo "the server holds $(( bytes / 1048576 )) MB of memory"
+  fi
+}
+
 check_disk() {
   local used
   used="$(df -P "${DATA}" | awk 'NR == 2 { gsub("%", "", $5); print $5 }')"
@@ -82,6 +111,9 @@ main() {
   install -d -m 700 "${STATE}"
   report health "$(check_health)"
   report capacity "$(check_capacity)"
+  report surge "$(check_surge)"
+  report reports "$(check_reports)"
+  report memory "$(check_memory)"
   report disk "$(check_disk)"
   report backup "$(check_backup)"
 }

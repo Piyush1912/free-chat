@@ -54,6 +54,16 @@ export const photoFile = (seed) => ({ name: `photo-${seed}.png`, mimeType: 'imag
 // notAnImage claims to be a PNG but is text; the server answers 415.
 export const notAnImage = () => ({ name: 'notes.png', mimeType: 'image/png', buffer: Buffer.from('this is not a picture at all\n'.repeat(20)) });
 
+// heicPhoto starts like an iPhone camera photo: an ISO media "ftyp" box
+// with the heic brand. The server refuses HEIC with its own message.
+export const heicPhoto = () => {
+  const head = Buffer.alloc(24);
+  head.writeUInt32BE(24, 0);
+  head.write('ftypheic', 4, 'latin1');
+  head.write('mif1heic', 16, 'latin1');
+  return { name: 'IMG_0001.HEIC', mimeType: 'image/heic', buffer: Buffer.concat([head, Buffer.alloc(2000)]) };
+};
+
 // animatedGif is a 1 x 1 GIF with two frames, so the server keeps it
 // animated.
 export function animatedGif() {

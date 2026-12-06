@@ -5,6 +5,7 @@ import { api } from '../core/api.js';
 import { chipGroup, closeButton, dialog, withBusyForm } from './controls.js';
 import { h, toast } from '../core/dom.js';
 import { REASONS, asSentence, t } from '../core/words.js';
+import { countTap } from '../core/events.js';
 
 // openPhotoReport reports the photo itself, so staff review the image
 // rather than the message around it. Frames from before images named their
@@ -15,6 +16,7 @@ export function openPhotoReport(image, messageId) {
 }
 
 export function openReport(targetType, targetId) {
+  countTap('report_open');
   let reason = '';
   const err = h('div', { class: 'error-text', role: 'alert' });
   const note = h('textarea', { class: 'input', rows: 2, maxlength: 500 });

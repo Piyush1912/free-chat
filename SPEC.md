@@ -496,7 +496,7 @@ sends that `join` first.
 | type | When | Payload |
 |---|---|---|
 | `people` | on connect, just before `hello` | `people`: everyone online (you included; leave yourself out), each Card in short form: `[id, name, gender, age, online_since, flags, tags?, about?, location?, country?, knocks_from?, city?]`; `flags` adds 1 member, 2 has a photo, 4 moderator, 8 admin; empty fields at the end are left off, and an empty field before a set one keeps its place (`""`, or `null` for tags), so a card with a city and no limit on knocks ends `..., "", "Mumbai"]`; `gender` is "" when hidden. Every newcomer in the same second gets the same message |
-| `hello` | on connect | `you` (Self), `rooms` (`[{id, name}]`), `rate_limit` (`{remaining, reset_in_seconds}`: seconds left in the current window), `doors` (`[{with, open, knocked_by_me?, knock?{id, from, content, ts}, asked_by_me?, asked_by_them?, close?, peer?, away?, card?}]`). `doors` lists your private chats that are still open or knocking, the waiting knock, and how far you are on the reveal ladder. Once close, `peer` is the other's Card plus `photo_url` and `photo_id`. `away` means they dropped off and the chat is waiting for them; `card` is their Card, since they are not in `online`. After a reconnect, rebuild the chat state from this. `places` (`[{id, name}]`, city first, then country; only the country when `hide_city` is on) and `tag_rooms` (`[{id, name}]`, one per tag on your card) are your own rooms, and `first_room` is the room to show first: the most specific place room with 5 people in it, else the main room. Right after hello the server puts you in the main room, your places and your tag rooms, and sends a `history` for each: do not send `join` for them. `letter_to` (`[{id, name, until}]`, left out when empty; members only): people whose open chat with you ended less than 24 hours ago, whom you may still send one `letter`; `until` is the Unix second the chance ends. `busy` (`{place_id, from_utc, to_utc}`, left out when there is no data): the busiest 4 hours of the first of your `places` (city, then country) with a week of samples; `place_id` is that room's id from `places`, and the hours are UTC hours of the day (0 to 23) from `from_utc` up to, not including, `to_utc`, which may wrap past midnight (`22` to `2`). See Busy hours |
+| `hello` | on connect | `you` (Self), `rooms` (`[{id, name}]`), `rate_limit` (`{remaining, reset_in_seconds}`: seconds left in the current window), `doors` (`[{with, open, knocked_by_me?, knock?{id, from, content, ts}, asked_by_me?, asked_by_them?, close?, peer?, away?, card?}]`). `doors` lists your private chats that are still open or knocking, the waiting knock, and how far you are on the reveal ladder. Once close, `peer` is the other's Card plus `photo_url` and `photo_id`. `away` means they dropped off and the chat is waiting for them; `card` is their Card, since they are not in `online`. After a reconnect, rebuild the chat state from this. `places` (`[{id, name}]`, city first, then country; only the country when `hide_city` is on) and `tag_rooms` (`[{id, name}]`, one per tag on your card) are your own rooms, and `first_room` is the room to show first: the most specific place room with 5 people in it, else the main room. Right after hello the server puts you in the rooms listed in `in` (room ids) and sends a `history` for each: do not send `join` for them. `in` is the main room, your places and tag rooms minus any you left, plus other rooms you joined: the server remembers each `leave` and `join` (in memory, and in the `room_choices` table, so across reconnects and restarts). The main room cannot be left; a `leave` for it is ignored. `letter_to` (`[{id, name, until}]`, left out when empty; members only): people whose open chat with you ended less than 24 hours ago, whom you may still send one `letter`; `until` is the Unix second the chance ends. `busy` (`{place_id, from_utc, to_utc}`, left out when there is no data): the busiest 4 hours of the first of your `places` (city, then country) with a week of samples; `place_id` is that room's id from `places`, and the hours are UTC hours of the day (0 to 23) from `from_utc` up to, not including, `to_utc`, which may wrap past midnight (`22` to `2`). See Busy hours |
 | `rooms` | an admin opened, renamed or closed a room | `rooms` (`[{id, name}]`): the main room and every room an admin opened, in order. Place and tag rooms are not in it; each person gets their own in `hello`. If your room is gone, the server has already taken you out of it; show another (the main room) |
 | `presence` | someone joins, edits, leaves (sent in a batch each second) | `event`: `join` (also a reconnect), `update`, `leave`; `user_id`; `user` (the Card in the same short form as `people`, not on leave) |
 | `history` | after `join` | `room_id`, `messages`: up to 20 chat events, **newest first** |
@@ -525,7 +525,7 @@ sends that `join` first.
 | `decline` | `user_id` | Say no to their knock. Only the person who was knocked on can do this, and only before the door opens (`NOT_FOUND`) |
 | `letter` | `to`, `content`, `confirm?` | Members only, to a member you have an open chat with, or had one with (the door opened) that ended less than 24 hours ago, even if they are offline now (they are in your `letter_to`). It arrives `LETTER_DELAY` later (default 6 hours). One waiting letter per person (`CONFLICT`). Otherwise `FORBIDDEN`: no open or recent chat, a guest on either side, a block between you (a block also ends the 24 hours), or they stepped away from an open chat for a moment |
 | `block` / `unblock` | `user_id` | Works both ways. The other person is not told |
-| `hidden` | `hidden` (bool) | The tab is hidden (true) or back (false). Send it on every connect. While hidden, the server writes to this socket at most once a second, so frames wait and arrive together; coming back sends what waited at once. Nobody is reading a hidden tab, and it would otherwise cost one write per write window |
+| `hidden` | `hidden` (bool) | The tab is hidden (true) or back (false). Send it on every connect. `hidden: false` is answered at once with `{"type": "awake"}`: a page coming back into view that gets no `awake` within 5 seconds treats the socket as dead (it can die without closing while a phone sleeps), closes it and reconnects. While hidden, the server writes to this socket at most once a second, so frames wait and arrive together; coming back sends what waited at once. Nobody is reading a hidden tab, and it would otherwise cost one write per write window |
 
 If a message has a masked word, the server refuses it once with
 `RECONSIDER`. This gives the sender a chance to change it. If they send it
@@ -645,6 +645,15 @@ moderator acts on a target, everyone online who reported it gets a
 
 ---
 
+### The same pitch to many people
+
+A long message (16+ letters of shape, numbers aside) sent in private to 5
+different people within 30 minutes costs karma (`pitch_spread`, -10, at
+most 3 a day), which staff see on the trust score. To 10 different
+people it mutes the sender for spam, like repeats. Short greetings never
+count, and repeats inside one chat are counted by the repeat rule
+instead (internal/chat/pitch.go).
+
 ## 5. Moderation (moderator or admin)
 
 | Method and path | Body | Effect |
@@ -688,6 +697,34 @@ lists open reports oldest first, and closed reports newest first.
 | GET /admin/switches | moderator, admin | `[{"name": "signups"\|"guests"\|"photos", "off": false, "changed_by": "name", "changed_at": "..."}]` |
 | PUT /admin/switches/{name} | moderator, admin | `{"off": true}` pauses that way in at once, no restart; `false` turns it back on. Saved, so a restart keeps it. Written to the audit log. Paused: `signups` stops new accounts and guests saving their card; `guests` stops new guest cards; `photos` stops photo and voice uploads. The refused request gets `503` with a plain "paused for a short while" (no reason) |
 | POST /admin/users/{id}/two-step/reset | admin | Removes that person's two-step secret (lost phone) and signs them out. Written to the audit log |
+
+### Page errors (internal/clienterrors)
+
+`POST /client-errors` with `{"message": "...", "source": "/file.js line:col"}`
+answers `204`. No login. 20 reports per network in 10 minutes. The server
+keeps one line of each, at most 160 characters, counted by kind in memory
+(at most 300 kinds; more count as "other"). It drops query strings and
+any source that is not this site (browser extensions). `GET /admin/overview`
+lists the 10 most reported as `page_errors` (`[{message, source, count,
+last}]`). The page sends each kind once per page load, five at most, and
+skips failed loads and refused requests.
+
+### Tap counts (internal/uievents)
+
+`POST /events` with `{"events": {"rooms_open": 2}}` answers `204`. No
+login. 30 reports per network in 10 minutes. Only names on the server's
+list count (`uievents.Names`, the same as `web/core/events.js`); each
+name counts at most 50 per report. Counts are kept per hour for 24 hours,
+in memory, with nothing about who sent them. `GET /admin/overview` has
+them as `taps_24h` (`{"name": count}`). The page sends once a minute and
+when the tab is hidden or closed.
+
+### Metrics for alerts
+
+Besides the capacity numbers, `/metrics` (on `METRICS_ADDR` only) has
+`drift_signup_surge_bits` (above 0 is a sign-up surge),
+`drift_open_reports` and `drift_memory_bytes`. `deploy/watch.sh` alerts on
+them.
 
 ### Two-step sign-in for staff (internal/twostep)
 

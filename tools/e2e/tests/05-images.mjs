@@ -7,7 +7,7 @@ import {
   clickBesidePhoto, dialogOpen, getCloser, openChatFromList, openDoor, openShare, pickSharePhoto, pressScreenshotKeys, sendPlainPhoto,
   sendRaw, uploadAs, viewerPoint,
 } from '../lib/drift.mjs';
-import { animatedGif, hugeImage, notAnImage, photoFile } from '../lib/images.mjs';
+import { animatedGif, heicPhoto, hugeImage, notAnImage, photoFile } from '../lib/images.mjs';
 import { test } from '../lib/suite.mjs';
 
 const sheet = 'dialog[open] .send-sheet';
@@ -84,7 +84,7 @@ export default [
     await toastSeen(a.page, 'rooms are text only; send photos in a private chat');
   }),
 
-  test('images: Share, failed uploads and Cancel send nothing', ['SHARE-1', 'SHARE-2', 'SHARE-4', 'UPLOAD-3', 'UPLOAD-4', 'UPLOAD-5', 'UPLOAD-7'], async (t) => {
+  test('images: Share, failed uploads and Cancel send nothing', ['SHARE-1', 'SHARE-2', 'SHARE-4', 'UPLOAD-3', 'UPLOAD-4', 'UPLOAD-5', 'UPLOAD-7', 'UPLOAD-15'], async (t) => {
     const { a } = await closeChat(t, 'Oto', 'Oya');
     a.expectHttpError('/media/upload');
     const before = await lineCount(a.page);
@@ -97,6 +97,8 @@ export default [
     await toastSeen(a.page, 'only JPEG, PNG, GIF and WebP images are allowed');
     await pickSharePhoto(a.page, hugeImage());
     await toastSeen(a.page, 'image is too large');
+    await pickSharePhoto(a.page, heicPhoto());
+    await toastSeen(a.page, 'HEIC photos are not supported yet. Choose a JPEG or PNG.');
     await a.page.route('**/media/upload', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"internal server error"}' }));
     await pickSharePhoto(a.page, photoFile(42));
     await toastSeen(a.page, 'Something went wrong on our side');

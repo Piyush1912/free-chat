@@ -76,6 +76,11 @@ function statusOf(result) {
 // any test that covers an id wins over a pass.
 function coverage(moves, results) {
   const byId = new Map(moves.map((m) => [m.id, null]));
+  // Two rows with one id would let a test claim the wrong move.
+  if (byId.size !== moves.length) {
+    const twice = moves.map((m) => m.id).filter((id, i, all) => all.indexOf(id) !== i);
+    throw new Error(`docs/test-plan.md has these ids twice: ${[...new Set(twice)].join(', ')}`);
+  }
   for (const r of results) {
     for (const { id, via } of r.covers) {
       if (!byId.has(id)) throw new Error(`${r.name} covers ${id}, which is not in docs/test-plan.md`);

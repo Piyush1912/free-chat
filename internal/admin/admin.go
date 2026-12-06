@@ -11,6 +11,7 @@ import (
 	"github.com/v3danth/free-chat/internal/auth"
 	"github.com/v3danth/free-chat/internal/capacity"
 	"github.com/v3danth/free-chat/internal/chat"
+	"github.com/v3danth/free-chat/internal/clienterrors"
 	"github.com/v3danth/free-chat/internal/id"
 	"github.com/v3danth/free-chat/internal/moderation"
 	"github.com/v3danth/free-chat/internal/user"
@@ -24,7 +25,13 @@ type Overview struct {
 	Messages  Messages        `json:"messages"`
 	Safety    Safety          `json:"safety"`
 	Countries []CountryCount  `json:"signup_countries_7d"`
-	At        time.Time       `json:"generated_at"`
+	// PageErrors are the JavaScript errors browsers reported since the
+	// server started, most reported first (internal/clienterrors).
+	PageErrors []clienterrors.Count `json:"page_errors"`
+	// Taps is how often each named button or tab was used in the last 24
+	// hours (internal/uievents). Counts only, nobody named.
+	Taps map[string]int `json:"taps_24h"`
+	At   time.Time      `json:"generated_at"`
 }
 
 // People counts sign-ups. Guests are deleted once they have been gone for
@@ -96,7 +103,14 @@ type Service struct {
 	Board   SwitchBoard
 	TwoStep TwoStepReset
 	SignOut func(ctx context.Context, userID uint64) error
+	// PageErrors lists the most reported page errors; nil shows none.
+	PageErrors func(n int) []clienterrors.Count
+	// Taps counts page events over the last day; nil shows none.
+	Taps func(now time.Time) map[string]int
 }
+
+// pageErrorsShown is how many page errors the overview lists.
+const pageErrorsShown = 10
 
 func NewService(db *sql.DB, live Live, staff Staff, creator Creator, audit Audit, health Health, roomStore RoomStore) *Service {
 	return &Service{db: db, live: live, staff: staff, creator: creator, audit: audit, health: health, rooms: roomStore, now: time.Now}
@@ -122,6 +136,14 @@ func (s *Service) Overview(ctx context.Context) (Overview, error) {
 	}
 	if o.Countries, err = s.countries(ctx); err != nil {
 		return o, fmt.Errorf("countries: %w", err)
+	}
+	o.PageErrors = []clienterrors.Count{}
+	if s.PageErrors != nil {
+		o.PageErrors = s.PageErrors(pageErrorsShown)
+	}
+	o.Taps = map[string]int{}
+	if s.Taps != nil {
+		o.Taps = s.Taps(now)
 	}
 	return o, nil
 }
