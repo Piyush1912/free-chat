@@ -44,6 +44,7 @@ test('sign in checks only email and password, and any length of password', () =>
 test('server refusals go under the field they are about', () => {
   assert.equal(fieldForServerError('name must be 2-32 letters or numbers'), 'name');
   assert.equal(fieldForServerError('you must be 18 or older'), 'age');
+  assert.equal(fieldForServerError('that code is wrong or already used; wait for the next one'), 'code');
   assert.equal(fieldForServerError('use an email from Gmail, Outlook, Yahoo, iCloud or AOL'), 'email');
   assert.equal(fieldForServerError('email already registered'), 'email');
   assert.equal(fieldForServerError('password must be 8-72 bytes'), 'password');

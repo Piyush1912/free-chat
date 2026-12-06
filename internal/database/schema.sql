@@ -192,7 +192,7 @@ CREATE TABLE mod_actions (
     actor_id       INTEGER NULL REFERENCES users (id) ON DELETE SET NULL,
     action         TEXT NOT NULL CHECK (action IN ('remove_message', 'remove_media', 'kick', 'mute', 'ban', 'unban', 'set_role',
                         'add_word', 'remove_word', 'dismiss_report', 'auto_hide', 'view_media', 'unmute',
-                        'open_room', 'rename_room', 'close_room')),
+                        'open_room', 'rename_room', 'close_room', 'set_switch', 'reset_two_step')),
     target_user_id INTEGER NULL REFERENCES users (id) ON DELETE SET NULL,
     target_name    TEXT NOT NULL DEFAULT '',
     target_id      INTEGER NULL,
@@ -276,3 +276,37 @@ CREATE TABLE place_hours (
     last_slot INTEGER NOT NULL,
     PRIMARY KEY (place, hour)
 ) WITHOUT ROWID;
+
+-- The second sign-in step for staff (internal/twostep). turned_on_at is
+-- NULL until the first code proves the app holds the secret. last_step is
+-- the newest 30-second window whose code was used, so no code works twice.
+CREATE TABLE staff_two_step (
+    user_id      INTEGER PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+    secret       TEXT NOT NULL,
+    turned_on_at DATETIME NULL,
+    last_step    INTEGER NOT NULL DEFAULT 0
+);
+
+-- Ways in that staff switched off during an attack (internal/switches).
+-- A missing row is on.
+CREATE TABLE switches (
+    name       TEXT PRIMARY KEY,
+    off        INTEGER NOT NULL,
+    changed_by INTEGER NULL REFERENCES users (id) ON DELETE SET NULL,
+    changed_at DATETIME NOT NULL
+);
+
+-- An index on every column that points at users or media, so deleting a
+-- guest or a photo finds the rows pointing at it without a full scan
+-- (docs/perf/database-indexes.md). Partial: only rows that point somewhere.
+CREATE INDEX idx_users_photo ON users (photo_media_id) WHERE photo_media_id IS NOT NULL;
+CREATE INDEX idx_users_muted ON users (muted_until) WHERE muted_until IS NOT NULL;
+CREATE INDEX idx_users_banned ON users (banned_until) WHERE banned_until IS NOT NULL;
+CREATE INDEX idx_reports_target_user ON reports (target_user_id) WHERE target_user_id IS NOT NULL;
+CREATE INDEX idx_reports_handled_by ON reports (handled_by) WHERE handled_by IS NOT NULL;
+CREATE INDEX idx_mod_actions_actor ON mod_actions (actor_id) WHERE actor_id IS NOT NULL;
+CREATE INDEX idx_rooms_created_by ON rooms (created_by) WHERE created_by IS NOT NULL;
+CREATE INDEX idx_banned_media_hashes_by ON banned_media_hashes (created_by) WHERE created_by IS NOT NULL;
+CREATE INDEX idx_banned_words_by ON banned_words (created_by) WHERE created_by IS NOT NULL;
+CREATE INDEX idx_ip_bans_by ON ip_bans (created_by) WHERE created_by IS NOT NULL;
+CREATE INDEX idx_switches_by ON switches (changed_by) WHERE changed_by IS NOT NULL;

@@ -79,6 +79,17 @@ func SecurityHeaders(policy string, https bool) func(http.Handler) http.Handler 
 	}
 }
 
+// NoIndex keeps search engines off every page, for a staging server: a
+// second copy of the site in search results would compete with the real
+// one and leak test data.
+func NoIndex(next http.Handler) http.Handler {
+	noindex := []string{"noindex, nofollow"}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header()["X-Robots-Tag"] = noindex
+		next.ServeHTTP(w, r)
+	})
+}
+
 // NoStore keeps a response out of every cache. Signed-in answers carry
 // personal data (GET /me has the email) or a token, which must never be
 // kept by a shared proxy or the browser's disk cache. A handler that needs

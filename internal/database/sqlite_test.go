@@ -3,6 +3,7 @@ package database_test
 import (
 	"context"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -18,7 +19,7 @@ func TestSchemaAndSettings(t *testing.T) {
 	ctx := context.Background()
 	for pragma, want := range map[string]string{
 		"journal_mode": "wal", "synchronous": "1", "foreign_keys": "1", "temp_store": "2",
-		"mmap_size": "0", "wal_autocheckpoint": "0", "user_version": "10", "cache_size": "-65536",
+		"mmap_size": "0", "wal_autocheckpoint": "0", "user_version": "12", "cache_size": "-65536",
 	} {
 		var got string
 		if err := db.QueryRowContext(ctx, "PRAGMA "+pragma).Scan(&got); err != nil {
@@ -75,6 +76,8 @@ func TestUpgradeFromVersion1(t *testing.T) {
 		`ALTER TABLE rooms DROP COLUMN place`,
 		`ALTER TABLE users DROP COLUMN hide_city`,
 		`DROP TABLE place_hours`,
+		`DROP TABLE staff_two_step`,
+		`DROP TABLE switches`,
 		`PRAGMA user_version = 1`,
 	} {
 		if _, err := db.ExecContext(ctx, q); err != nil {
@@ -89,7 +92,7 @@ func TestUpgradeFromVersion1(t *testing.T) {
 	}
 	defer db.Close()
 	var version, users, durations int
-	if err := db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil || version != 10 {
+	if err := db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil || version != 12 {
 		t.Fatalf("version = %d, %v", version, err)
 	}
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users`).Scan(&users); err != nil || users != 1 {
@@ -116,6 +119,8 @@ func TestUpgradeWidensKnocksFrom(t *testing.T) {
 		`UPDATE sqlite_schema SET sql = replace(sql, ', ''women'', ''men'')', ')') WHERE name = 'users'`,
 		`PRAGMA writable_schema = OFF`,
 		`DROP TABLE place_hours`,
+		`DROP TABLE staff_two_step`,
+		`DROP TABLE switches`,
 		`PRAGMA user_version = 8`,
 	} {
 		if _, err := db.ExecContext(ctx, q); err != nil {
@@ -155,6 +160,8 @@ func TestUpgradeAddsPlaceHours(t *testing.T) {
 	for _, q := range []string{
 		`INSERT INTO users (kind, name, name_key, gender, age) VALUES ('guest', 'ravi', 'ravi', 'male', 30)`,
 		`DROP TABLE place_hours`,
+		`DROP TABLE staff_two_step`,
+		`DROP TABLE switches`,
 		`PRAGMA user_version = 9`,
 	} {
 		if _, err := db.ExecContext(ctx, q); err != nil {
@@ -201,5 +208,79 @@ func TestStmts(t *testing.T) {
 	}
 	if _, err := s.ExecContext(ctx, `UPDATE nowhere SET x = 1`); err == nil {
 		t.Fatal("a bad query must report its error")
+	}
+}
+
+// A version 10 database gets the two-step and switches tables, and its
+// audit log accepts their actions.
+func TestUpgradeAddsTwoStepAndSwitches(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "drift.db")
+	db, err := database.Open(ctx, database.Config{Path: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`INSERT INTO users (kind, name, name_key, gender, age) VALUES ('guest', 'ravi', 'ravi', 'male', 30)`,
+		`DROP TABLE staff_two_step`,
+		`DROP TABLE switches`,
+		`PRAGMA writable_schema = ON`,
+		`UPDATE sqlite_schema SET sql = replace(sql, ', ''set_switch'', ''reset_two_step''', '') WHERE name = 'mod_actions'`,
+		`PRAGMA writable_schema = OFF`,
+		`PRAGMA user_version = 10`,
+	} {
+		if _, err := db.ExecContext(ctx, q); err != nil {
+			t.Fatal(q, err)
+		}
+	}
+	db.Close()
+
+	db, err = database.Open(ctx, database.Config{Path: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for _, q := range []string{
+		`INSERT INTO switches (name, off, changed_at) VALUES ('signups', 1, CURRENT_TIMESTAMP)`,
+		`INSERT INTO staff_two_step (user_id, secret) VALUES (1, 'ABC')`,
+		`INSERT INTO mod_actions (action, detail) VALUES ('set_switch', 'signups off')`,
+		`INSERT INTO mod_actions (action, target_user_id) VALUES ('reset_two_step', 1)`,
+	} {
+		if _, err := db.ExecContext(ctx, q); err != nil {
+			t.Fatalf("%s after the upgrade: %v", q, err)
+		}
+	}
+}
+
+// Every column that points at another table must lead an index: deleting
+// the row it points at otherwise scans the whole table once per deleted
+// row (docs/perf/database-indexes.md; 2,000 guests took 12 s).
+func TestEveryForeignKeyIsIndexed(t *testing.T) {
+	ctx := context.Background()
+	db, err := database.Open(ctx, database.Config{Path: filepath.Join(t.TempDir(), "drift.db")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	tables, err := database.Collect[string](ctx, db, `SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, table := range tables {
+		leading, err := database.Collect[string](ctx, db, `
+			SELECT ii.name FROM pragma_index_list(?1) il, pragma_index_info(il.name) ii WHERE ii.seqno = 0
+			UNION SELECT name FROM pragma_table_info(?1) WHERE pk = 1`, table)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fks, err := database.Collect[string](ctx, db, `SELECT "from" FROM pragma_foreign_key_list(?)`, table)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, col := range fks {
+			if !slices.Contains(leading, col) {
+				t.Errorf("%s.%s points at another table but no index starts with it", table, col)
+			}
+		}
 	}
 }

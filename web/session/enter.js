@@ -92,14 +92,23 @@ function cardFields(d, form, machine, message, resume, draw) {
     if (!machine.send('send')) return;
     try {
       const res = await ENTER[d.mode](d, honeypot.value);
+      d.needsCode = false;
       machine.send('done');
       setSession(res.token, res.user);
       startRoom();
     } catch (ex) {
+      machine.send('refused');
+      if (ex.code === 'code_needed' && !d.needsCode) {
+        // Staff with two-step on: the password was right, now the code.
+        // The box goes in place: a redraw would empty the password.
+        d.needsCode = true;
+        err.before(code());
+        form.querySelector('input[name=code]').focus();
+        return;
+      }
       const field = fieldForServerError(ex.message);
       const text = serverMessage(ex.message);
       if (!field || !showProblems(form, { [field]: text })) err.replaceChildren(icon('alert', 16), h('span', {}, text));
-      machine.send('refused');
     }
   };
   // Typing in a field, or picking, clears that field's message and puts
@@ -128,8 +137,12 @@ function cardFields(d, form, machine, message, resume, draw) {
     h('a', { href: '/terms', target: '_blank', rel: 'noopener' }, t('terms')), t('andWord'),
     h('a', { href: '/privacy', target: '_blank', rel: 'noopener' }, t('privacy')), '.'];
 
+  // Only staff who turned two-step on are asked, after a right password.
+  const code = () => h('label', { class: 'field', 'data-field': 'code' }, h('span', {}, t('twoStepCode')),
+    h('input', { class: 'input', name: 'code', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 7, required: true, placeholder: '123 456' }));
+
   if (signin) {
-    return [tabs, resume && errorState(message, withBusyButton(resume)), email(), password(), err, submit,
+    return [tabs, resume && errorState(message, withBusyButton(resume)), email(), password(), d.needsCode && code(), err, submit,
       h('p', { class: 'fine agree' }, t('signInAgree'), ...links()),
       h('p', { class: 'fine' }, t('forStaff'))];
   }
@@ -184,7 +197,7 @@ function clearProblem(form, field) {
 const profileBody = (d, honeypot) => ({ name: d.name.trim(), gender: d.gender, age: Number(d.age), tags: d.tags, accept_terms: true, website: honeypot });
 
 // login asks for a session with an email and password.
-const login = (d, password) => api('POST', '/auth/login', { email: d.email.trim(), password, accept_terms: true });
+const login = (d, password) => api('POST', '/auth/login', { email: d.email.trim(), password, accept_terms: true, code: currentCode() });
 
 // ENTER sends each tab's form. A new account answers without a session,
 // so it signs in straight after.
@@ -201,6 +214,9 @@ const ENTER = {
 // currentPassword reads the password box on screen. It is never kept in
 // the draft, which outlives the session.
 const currentPassword = () => $('form.make-card input[name=password]')?.value ?? '';
+
+// currentCode is the two-step code on screen; staff only.
+const currentCode = () => $('form.make-card input[name=code]')?.value.trim() ?? '';
 
 // enterPage is the landing page around the card: one headline, one line,
 // and the links search engines and new visitors read.

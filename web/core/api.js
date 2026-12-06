@@ -27,6 +27,9 @@ export async function api(method, path, body) {
     const said = res.status < 500 && data?.error;
     const err = new Error(said || 'Something went wrong on our side. Please try again in a moment.');
     err.status = res.status;
+    // code names a refusal the page reacts to, such as code_needed: the
+    // sign-in card then asks for a two-step code.
+    err.code = data?.code || '';
     throw err;
   }
   return data;

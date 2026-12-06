@@ -1,0 +1,9 @@
+CREATE INDEX idx_users_photo ON users (photo_media_id) WHERE photo_media_id IS NOT NULL;
+CREATE INDEX idx_reports_target_user ON reports (target_user_id) WHERE target_user_id IS NOT NULL;
+CREATE INDEX idx_reports_handled_by ON reports (handled_by) WHERE handled_by IS NOT NULL;
+CREATE INDEX idx_mod_actions_actor ON mod_actions (actor_id) WHERE actor_id IS NOT NULL;
+CREATE INDEX idx_rooms_created_by ON rooms (created_by) WHERE created_by IS NOT NULL;
+CREATE INDEX idx_banned_media_hashes_by ON banned_media_hashes (created_by) WHERE created_by IS NOT NULL;
+CREATE INDEX idx_banned_words_by ON banned_words (created_by) WHERE created_by IS NOT NULL;
+CREATE INDEX idx_ip_bans_by ON ip_bans (created_by) WHERE created_by IS NOT NULL;
+CREATE INDEX idx_switches_by ON switches (changed_by) WHERE changed_by IS NOT NULL;

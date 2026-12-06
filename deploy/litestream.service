@@ -1,0 +1,24 @@
+# Litestream: copies the database to object storage every second.
+# Install as /etc/systemd/system/litestream.service (docs/deploy.md).
+[Unit]
+Description=Litestream replication for Drift
+After=network-online.target
+Wants=network-online.target
+# Start before Drift, so no write goes uncopied.
+Before=drift.service
+
+[Service]
+ExecStart=/usr/bin/litestream replicate -config /etc/litestream.yml
+EnvironmentFile=/etc/drift/litestream.env
+User=drift
+Group=drift
+Restart=always
+RestartSec=2
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/drift
+
+[Install]
+WantedBy=multi-user.target

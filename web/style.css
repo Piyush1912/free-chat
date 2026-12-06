@@ -897,3 +897,7 @@ body[data-away] .bubbles-wrap::after { content: attr(data-curtain); position: ab
 .room-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .room-open small { color: var(--muted); font-size: 13px; flex: none; }
 .room-open .room-new { color: var(--text); font-weight: 600; }
+
+/* Two-step setup: the key is typed into an app, so it is easy to read. */
+.two-step { display: grid; gap: 8px; }
+.two-step-key { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 15px; letter-spacing: .04em; overflow-wrap: anywhere; user-select: all; padding: 8px 10px; border-radius: 8px; background: var(--surface-2, rgba(255,255,255,.06)); }

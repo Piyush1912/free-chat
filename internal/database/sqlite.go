@@ -21,7 +21,7 @@ import (
 var schema string
 
 // schemaVersion is stored in PRAGMA user_version once schema.sql is loaded.
-const schemaVersion = 10
+const schemaVersion = 12
 
 // upgrades bring a database from the version it is keyed by to the next,
 // so a dev database keeps its accounts across a small schema change.
@@ -83,6 +83,43 @@ var upgrades = map[int]string{
 		last_slot INTEGER NOT NULL,
 		PRIMARY KEY (place, hour)
 	) WITHOUT ROWID;`,
+	// Staff two-step codes and the attack switches, plus their audit
+	// kinds (the CHECK is widened in place, as in 8).
+	10: `CREATE TABLE staff_two_step (
+		user_id      INTEGER PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+		secret       TEXT NOT NULL,
+		turned_on_at DATETIME NULL,
+		last_step    INTEGER NOT NULL DEFAULT 0
+	);
+	CREATE TABLE switches (
+		name       TEXT PRIMARY KEY,
+		off        INTEGER NOT NULL,
+		changed_by INTEGER NULL REFERENCES users (id) ON DELETE SET NULL,
+		changed_at DATETIME NOT NULL
+	);
+	PRAGMA writable_schema = ON;
+	UPDATE sqlite_schema SET sql = replace(sql, '''open_room'', ''rename_room'', ''close_room'')', '''open_room'', ''rename_room'', ''close_room'', ''set_switch'', ''reset_two_step'')')
+	WHERE type = 'table' AND name = 'mod_actions';
+	PRAGMA writable_schema = OFF;`,
+	// Every column that points at users or media gets an index. Deleting a
+	// row makes SQLite find the rows pointing at it (ON DELETE SET NULL),
+	// and without an index that is a full scan per deleted row: with 200,000
+	// accounts, deleting 2,000 guests took 12 s and 2,000 photos 46 s, all
+	// under the write lock; with these, 47 ms and 8 ms
+	// (docs/perf/database-indexes.md). Partial indexes hold only rows that
+	// point somewhere, so they cost almost nothing on insert. The muted and
+	// banned ones serve the desk's lists.
+	11: `CREATE INDEX IF NOT EXISTS idx_users_photo ON users (photo_media_id) WHERE photo_media_id IS NOT NULL;
+	CREATE INDEX IF NOT EXISTS idx_users_muted ON users (muted_until) WHERE muted_until IS NOT NULL;
+	CREATE INDEX IF NOT EXISTS idx_users_banned ON users (banned_until) WHERE banned_until IS NOT NULL;
+	CREATE INDEX IF NOT EXISTS idx_reports_target_user ON reports (target_user_id) WHERE target_user_id IS NOT NULL;
+	CREATE INDEX IF NOT EXISTS idx_reports_handled_by ON reports (handled_by) WHERE handled_by IS NOT NULL;
+	CREATE INDEX IF NOT EXISTS idx_mod_actions_actor ON mod_actions (actor_id) WHERE actor_id IS NOT NULL;
+	CREATE INDEX IF NOT EXISTS idx_rooms_created_by ON rooms (created_by) WHERE created_by IS NOT NULL;
+	CREATE INDEX IF NOT EXISTS idx_banned_media_hashes_by ON banned_media_hashes (created_by) WHERE created_by IS NOT NULL;
+	CREATE INDEX IF NOT EXISTS idx_banned_words_by ON banned_words (created_by) WHERE created_by IS NOT NULL;
+	CREATE INDEX IF NOT EXISTS idx_ip_bans_by ON ip_bans (created_by) WHERE created_by IS NOT NULL;
+	CREATE INDEX IF NOT EXISTS idx_switches_by ON switches (changed_by) WHERE changed_by IS NOT NULL;`,
 }
 
 // DefaultMaxConns sizes the pool. WAL lets readers run beside the one

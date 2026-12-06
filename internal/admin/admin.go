@@ -91,6 +91,11 @@ type Service struct {
 	health  Health
 	rooms   RoomStore
 	now     func() time.Time
+
+	// Set by main before the server starts.
+	Board   SwitchBoard
+	TwoStep TwoStepReset
+	SignOut func(ctx context.Context, userID uint64) error
 }
 
 func NewService(db *sql.DB, live Live, staff Staff, creator Creator, audit Audit, health Health, roomStore RoomStore) *Service {

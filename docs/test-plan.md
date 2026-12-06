@@ -947,6 +947,17 @@ The control panel for staff. Every page loads the same way.
 | DESK-31 | people | possible ban evasion listed | people | a box above the list names each account and the banned one, "Same browser" (strong) or "Similar device" (weak); the row of anyone online is marked |
 | DESK-32 | any page | a socket connects | same | it carries this browser's random id (kept across reloads) and a hash of coarse traits, for the evasion signal |
 | DESK-33 | people | trust scores loaded | people | each row shows "Karma N · band" (low and trusted coloured); its title lists why, largest first |
+| DESK-34 | staff, two-step off | any staff tool (desk page or /admin call) | refused | 403 with code two_step_needed: "turn on two-step sign-in first: open Me, then Two-step sign-in"; a password alone reaches nothing |
+| DESK-35 | Me | Two-step sign-in | setup sheet | the key in groups of four, an "Add to authenticator app" otpauth link, and a code box |
+| DESK-36 | setup sheet | wrong code | refused | "That code is wrong or already used" under the form; still off |
+| DESK-37 | setup sheet | right code | enter card | every session signed out (the old token gets 401); the note says to sign in again with a code |
+| DESK-38 | sign-in, staff with two-step on | right password | code asked | a code box appears in place; the password stays typed |
+| DESK-39 | code box | wrong or reused code | refused | the message is under the code box; a code works only once |
+| DESK-40 | code box | right code | room | signed in; the control panel loads |
+| DESK-41 | Switches page | Pause | paused | toast, the row says "Paused" with an icon (not colour alone), an audit row; the paused way in answers 503 with a plain "paused for a short while" |
+| DESK-42 | Switches page, paused | Turn back on | on | toast, the row says "On"; sign-ups work again |
+| DESK-43 | Staff page (admin) | Reset two-step | confirm, then reset | the person is signed out and must set up a new code; an audit row |
+| DESK-44 | Me, two-step on | Two-step sign-in | info panel | says it is on and to ask the admin after losing the phone; no new secret is made |
 
 ```mermaid
 stateDiagram-v2

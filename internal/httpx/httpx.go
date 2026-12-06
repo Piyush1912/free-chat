@@ -26,6 +26,7 @@ var statusByKind = map[apperr.Kind]int{
 	apperr.Unsupported:  http.StatusUnsupportedMediaType,
 	apperr.RateLimited:  http.StatusTooManyRequests,
 	apperr.Gone:         http.StatusGone,
+	apperr.Paused:       http.StatusServiceUnavailable,
 }
 
 var errBadBody = apperr.New(apperr.Invalid, "invalid request body")
@@ -51,7 +52,7 @@ func JSON(w http.ResponseWriter, status int, v any) {
 // anything else is logged and reported as a generic 500.
 func Error(w http.ResponseWriter, err error) {
 	if e, ok := apperr.As(err); ok {
-		JSON(w, statusByKind[e.Kind], errorBody{e.Msg})
+		JSON(w, statusByKind[e.Kind], errorBody{e.Msg, e.Code})
 		return
 	}
 	// A client that hung up cancels its request; that is not the server's
@@ -59,7 +60,7 @@ func Error(w http.ResponseWriter, err error) {
 	if !errors.Is(err, context.Canceled) {
 		slog.Error("internal error", "err", err)
 	}
-	JSON(w, http.StatusInternalServerError, errorBody{"internal server error"})
+	JSON(w, http.StatusInternalServerError, errorBody{Error: "internal server error"})
 }
 
 // Reply answers with v as JSON and status, or with err when there is one:
@@ -93,6 +94,7 @@ func NoContent(w http.ResponseWriter, err error) {
 
 type errorBody struct {
 	Error string `json:"error"`
+	Code  string `json:"code,omitempty"`
 }
 
 var errBadID = apperr.New(apperr.Invalid, "invalid id")

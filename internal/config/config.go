@@ -62,6 +62,11 @@ type Config struct {
 	// EpollReads reads every socket from one epoll loop on Linux instead of
 	// a goroutine each (docs/perf/design-epoll-reads.md).
 	EpollReads bool
+	// Litestream says Litestream copies the database log to storage
+	// (deploy/litestream.yml), so it runs the checkpoints, not Drift.
+	Litestream bool
+	// Staging marks a test copy of the site: every page says noindex.
+	Staging bool
 	// KarmaTimeUnit is the time in the room worth one karma point for time
 	// online (internal/karma).
 	KarmaTimeUnit time.Duration
@@ -140,6 +145,9 @@ type Config struct {
 	// CalmSignups is how many sign-ups in 10 minutes pass before the proof
 	// of work gets harder (internal/auth/surge.go).
 	CalmSignups int
+	// StaffTwoStep makes staff turn on authenticator codes before any
+	// staff tool works (internal/twostep). Off only for a test server.
+	StaffTwoStep bool
 
 	// PowDifficulty is the sign-up proof of work in bits; each extra bit
 	// doubles the work. 18 takes a phone about half a second.
@@ -194,6 +202,8 @@ func Load() (Config, error) {
 		MediaPipeDir:  get(e, "MEDIAPIPE_DIR", "./data/mediapipe", text),
 		VoiceFFmpeg:   get(e, "VOICE_FFMPEG", "ffmpeg", text),
 		EpollReads:    get(e, "EPOLL_READS", false, strconv.ParseBool),
+		Litestream:    get(e, "LITESTREAM", false, strconv.ParseBool),
+		Staging:       get(e, "STAGING", false, strconv.ParseBool),
 		KarmaTimeUnit: get(e, "KARMA_TIME_UNIT", 10*time.Minute, seconds),
 		GCPercent:     get(e, "GC_PERCENT", 200, strconv.Atoi),
 		MemoryLimitMB: get(e, "MEMORY_LIMIT_MB", 0, strconv.Atoi),
@@ -234,6 +244,7 @@ func Load() (Config, error) {
 		AnonymizerDir:     get(e, "ANONYMIZER_DIR", "./data/anonymizer", text),
 		ExtraEmailDomains: get(e, "EXTRA_EMAIL_DOMAINS", []string(nil), commaList),
 		CalmSignups:       get(e, "CALM_SIGNUPS", 50, strconv.Atoi),
+		StaffTwoStep:      get(e, "STAFF_TWO_STEP", true, strconv.ParseBool),
 		PowDifficulty:     get(e, "POW_DIFFICULTY", 18, strconv.Atoi),
 		PublicURL:         strings.TrimRight(os.Getenv("PUBLIC_URL"), "/"),
 		SiteOperator:      os.Getenv("SITE_OPERATOR"),

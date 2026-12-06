@@ -1,0 +1,29 @@
+# Litestream copies Drift's database to object storage every second, so a
+# dead disk loses about a second of accounts and blocks, not a day.
+# Install as /etc/litestream.yml (docs/deploy.md, section 6). Drift must
+# run with LITESTREAM=true, so only Litestream checkpoints the log.
+#
+# Keys come from /etc/drift/litestream.env (LITESTREAM_ACCESS_KEY_ID and
+# LITESTREAM_SECRET_ACCESS_KEY), never from this file.
+
+# Snapshots and the log between them are kept 7 days: the privacy page
+# promises messages are gone after 7 days, and a backup must not keep
+# them longer (same rule as deploy/backup.sh).
+snapshot:
+  interval: 24h
+  retention: 168h
+
+dbs:
+  - path: /var/lib/drift/drift.db
+    # Litestream's own checkpoints: PASSIVE every minute.
+    checkpoint-interval: 1m
+    busy-timeout: 5s
+    replica:
+      type: s3
+      # Fill in: the bucket, and for a non-AWS provider (Backblaze B2,
+      # Cloudflare R2, Hetzner) its endpoint and region.
+      bucket: CHANGE-ME-drift-backups
+      path: drift
+      endpoint: https://CHANGE-ME.example.com
+      region: CHANGE-ME
+      sync-interval: 1s

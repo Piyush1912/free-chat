@@ -17,6 +17,7 @@ import (
 //	GET  /admin/staff     admin only
 //	POST /admin/staff     admin only; creates a moderator or admin account
 //	/admin/rooms          admin only; see roomRoutes
+//	/admin/switches       see switchRoutes
 func Routes(mux *http.ServeMux, svc *Service, authSvc *auth.Service, ipOf httpx.IPResolver) {
 	mod := func(fn auth.AuthedHandler) http.Handler { return authSvc.RequireRole(ipOf, user.RoleModerator, fn) }
 	admin := func(fn auth.AuthedHandler) http.Handler { return authSvc.RequireRole(ipOf, user.RoleAdmin, fn) }
@@ -47,6 +48,7 @@ func Routes(mux *http.ServeMux, svc *Service, authSvc *auth.Service, ipOf httpx.
 	}))
 
 	roomRoutes(mux, svc, admin)
+	switchRoutes(mux, svc, mod, admin)
 }
 
 var errRole = apperr.New(apperr.Invalid, "role must be moderator or admin")

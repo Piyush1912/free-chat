@@ -74,3 +74,11 @@ func TestStrictTransportSecurity(t *testing.T) {
 		}
 	}
 }
+
+func TestNoIndex(t *testing.T) {
+	rec := httptest.NewRecorder()
+	NoIndex(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})).ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
+	if got := rec.Header().Get("X-Robots-Tag"); got != "noindex, nofollow" {
+		t.Fatalf("X-Robots-Tag = %q", got)
+	}
+}

@@ -59,6 +59,16 @@ func (s *Service) RequireBearer(ipOf httpx.IPResolver, next AuthedHandler) http.
 // RequireRole is the one gate every signed-in endpoint passes, so it also
 // keeps their answers out of caches.
 func (s *Service) RequireRole(ipOf httpx.IPResolver, min user.Role, next AuthedHandler) http.HandlerFunc {
+	return s.requireRole(ipOf, min, min.AtLeast(user.RoleModerator), next)
+}
+
+// RequireStaff lets staff in before their second step is on: only the
+// routes that turn it on use it.
+func (s *Service) RequireStaff(ipOf httpx.IPResolver, next AuthedHandler) http.HandlerFunc {
+	return s.requireRole(ipOf, user.RoleModerator, false, next)
+}
+
+func (s *Service) requireRole(ipOf httpx.IPResolver, min user.Role, needsTwoStep bool, next AuthedHandler) http.HandlerFunc {
 	return httpx.NoStore(func(w http.ResponseWriter, r *http.Request) {
 		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if !ok || token == "" {
@@ -73,6 +83,16 @@ func (s *Service) RequireRole(ipOf httpx.IPResolver, min user.Role, next AuthedH
 		if !u.Role.AtLeast(min) {
 			httpx.Error(w, errForbidden)
 			return
+		}
+		if needsTwoStep {
+			ready, err := s.isStaffReady(r.Context(), u)
+			if err == nil && !ready {
+				err = ErrTwoStepNeeded
+			}
+			if err != nil {
+				httpx.Error(w, err)
+				return
+			}
 		}
 		next(w, r, IdentityOf(u))
 	})
@@ -133,6 +153,9 @@ func checkPassword(password string) error {
 	if len(password) < 8 || len(password) > 72 {
 		return errPassword
 	}
+	if isCommonPassword(password) {
+		return errCommonPassword
+	}
 	return nil
 }
 
@@ -140,6 +163,7 @@ type loginRequest struct {
 	Email       string `json:"email"`
 	Password    string `json:"password"`
 	AcceptTerms bool   `json:"accept_terms"`
+	Code        string `json:"code"`
 }
 
 func (r loginRequest) parse() (Credentials, error) {
@@ -147,7 +171,7 @@ func (r loginRequest) parse() (Credentials, error) {
 	if email == "" || r.Password == "" {
 		return Credentials{}, ErrInvalidCredentials
 	}
-	return Credentials{Email: email, Password: r.Password}, nil
+	return Credentials{Email: email, Password: r.Password, Code: r.Code}, nil
 }
 
 func parseEmail(raw string) (string, error) {

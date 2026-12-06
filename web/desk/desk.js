@@ -1,5 +1,6 @@
 // Drift: the moderators' desk (#desk), a separate screen for staff:
-// reports, people online, banned words, staff accounts and the audit log.
+// reports, people online, banned words, staff accounts, the attack
+// switches and the audit log.
 // The overview page is desk-overview.js.
 
 import { api } from '../core/api.js';
@@ -13,9 +14,9 @@ import { fetchImage } from '../media/private-image.js';
 import { MAIN_ROOM, conn, isAdmin, onlineByArrival, screen, state } from '../core/state.js';
 import { clock, hereFor } from '../core/time.js';
 import { topbar } from '../ui/topbar.js';
-import { AUDIT_ACTIONS, GENDERS, KINDS, REASONS, STAFF_ROLES, asSentence, genderLabel, t } from '../core/words.js';
+import { AUDIT_ACTIONS, GENDERS, KINDS, REASONS, STAFF_ROLES, SWITCHES, asSentence, genderLabel, t } from '../core/words.js';
 
-const DESK_PAGES = { overview: deskOverview, reports: deskReports, people: deskPeople, words: deskWords, rooms: deskRooms, staff: deskStaff, audit: deskAudit };
+const DESK_PAGES = { overview: deskOverview, reports: deskReports, people: deskPeople, words: deskWords, rooms: deskRooms, staff: deskStaff, switches: deskSwitches, audit: deskAudit };
 let deskTab = 'overview';
 
 // A big room has thousands of people; the list shows this many and the
@@ -35,7 +36,7 @@ let karmaScores = new Map();
 // deskTabs lists the pages this staff member may open: Rooms and Staff are
 // admin only.
 const deskTabs = () => [['overview', 'Overview'], ['reports', t('reports')], ['people', 'People online'], ['words', t('words')],
-  isAdmin() && ['rooms', 'Rooms'], isAdmin() && ['staff', 'Staff'], ['audit', t('audit')]].filter(Boolean);
+  isAdmin() && ['rooms', 'Rooms'], isAdmin() && ['staff', 'Staff'], ['switches', 'Switches'], ['audit', t('audit')]].filter(Boolean);
 
 export function renderDesk() {
   if (!screen.send('desk')) return;
@@ -313,7 +314,56 @@ function staffRow(m) {
     staffBadge(m.role),
     m.id !== state.me.id && h('span', { class: 'row-actions' }, changes.map((role) => h('button', {
       class: role === 'user' ? 'btn sm danger' : 'btn sm', type: 'button', 'data-key': `role-${role}-${m.id}`, onclick: change(role),
-    }, ROLE_CHANGES[role].label))));
+    }, ROLE_CHANGES[role].label)),
+    h('button', { class: 'btn sm', type: 'button', 'data-key': `two-step-${m.id}`, onclick: withDeskReload(() => resetTwoStep(m)) }, 'Reset two-step')));
+}
+
+// resetTwoStep clears a staff member's authenticator code, for a lost
+// phone. It signs them out; they set it up again at their next sign-in.
+async function resetTwoStep(m) {
+  if (!await confirmDialog({ title: `Reset two-step for ${m.name}?`, help: `${m.name} is signed out and must set up a new code before using staff tools again.`, confirmLabel: 'Reset two-step' })) return false;
+  try {
+    await api('POST', `/admin/users/${m.id}/two-step/reset`);
+  } catch (ex) {
+    toast(asSentence(ex.message), true);
+    return false;
+  }
+  toast(`${m.name} sets up two-step again at their next sign-in.`);
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// Switches
+// ---------------------------------------------------------------------------
+
+// deskSwitches pauses a way in during an attack. Pausing is undone with
+// one tap, so it asks no question; every change goes in the audit log.
+async function deskSwitches(page) {
+  page.append(deskHead('Switches', h('span', { class: 'muted' }, 'Pause a way in during a spam wave. Every change is in the audit log.')));
+  const list = await deskData(page, 'switches', '/admin/switches');
+  if (!list) return;
+  page.append(h('div', { class: 'table', id: 'desk-switches' }, list.map(switchRow)));
+}
+
+function switchRow(s) {
+  const words = SWITCHES[s.name] ?? { label: s.name, help: '' };
+  const changed = s.changed_at ? `Changed by ${s.changed_by || 'staff'}, ${new Date(s.changed_at).toLocaleString()}` : '';
+  return h('div', { 'data-switch': s.name, 'data-off': String(s.off) },
+    h('span', { class: 'grow' }, h('b', {}, words.label), h('br'), h('small', { class: 'muted' }, words.help), changed && h('br'), changed && h('small', { class: 'muted' }, changed)),
+    h('span', { class: s.off ? 'tag danger' : 'tag' }, icon(s.off ? 'pause' : 'check', 14), s.off ? 'Paused' : 'On'),
+    h('button', { class: s.off ? 'btn sm primary' : 'btn sm danger', type: 'button', 'data-key': `switch-${s.name}`, onclick: withDeskReload(() => setSwitch(s.name, !s.off)) },
+      s.off ? 'Turn back on' : 'Pause'));
+}
+
+async function setSwitch(name, off) {
+  try {
+    await api('PUT', `/admin/switches/${name}`, { off });
+  } catch (ex) {
+    toast(asSentence(ex.message), true);
+    return false;
+  }
+  toast(`${SWITCHES[name]?.label ?? name}: ${off ? 'paused' : 'back on'}.`);
+  return true;
 }
 
 // setRole changes a staff member's role after a confirm that says what

@@ -21,6 +21,14 @@ const WORDS = {
   deleteAccount: 'Delete my account', deleteHelp: 'This cannot be undone. Type your name, {name}, to delete your account.',
   deleteBtn: 'Delete for good', deleted: 'Your account is deleted.',
   signInTitle: 'Sign in', forStaff: 'Staff accounts are created by the admin.',
+  twoStepCode: 'Code from your authenticator app',
+  twoStep: 'Two-step sign-in',
+  twoStepOn: 'Two-step sign-in is on. Signing in asks for a code from your authenticator app. Lost your phone? Ask the admin to reset it.',
+  twoStepHelp: 'Staff tools need a code from an authenticator app (Google Authenticator, 1Password, Authy) as well as your password. Add Drift to the app, then type the 6-digit code it shows.',
+  twoStepOpenApp: 'Add to authenticator app',
+  twoStepTypeKey: 'Or type this key into the app:',
+  twoStepTurnOn: 'Turn on',
+  twoStepDone: 'Two-step sign-in is on. Sign in again with your password and a code.',
   heroTonight: 'Flirt on your terms.', heroTonightP: 'People in your city tonight. You choose who can knock.',
   tabGuest: 'Guest', tabSignIn: 'Sign in', tabJoin: 'Create account', enterWays: 'Ways in',
   guestHelp: 'No email needed. Your card is gone when you leave.',
@@ -179,6 +187,15 @@ export const AUDIT_ACTIONS = {
   remove_message: 'Removed message', remove_media: 'Removed photo', kick: 'Kicked', mute: 'Muted', unmute: 'Unmuted', ban: 'Banned', unban: 'Unbanned',
   set_role: 'Changed role', add_word: 'Added word', remove_word: 'Removed word', dismiss_report: 'Dismissed report',
   auto_hide: 'Hidden by reports', view_media: 'Opened photo', open_room: 'Opened room', rename_room: 'Renamed room', close_room: 'Closed room',
+  set_switch: 'Switch', reset_two_step: 'Reset two-step',
+};
+
+// SWITCHES are the ways in staff can pause during an attack
+// (internal/switches), in the order the desk lists them.
+export const SWITCHES = {
+  signups: { label: 'New accounts', help: 'Create account, and guests saving their card. People already signed up can still sign in.' },
+  guests: { label: 'Guest cards', help: 'New guest cards. Guests already inside stay.' },
+  photos: { label: 'Photos and voice notes', help: 'New uploads. Photos already sent stay.' },
 };
 
 // t is the string for key, with {name}-style placeholders filled from vars.

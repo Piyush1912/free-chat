@@ -402,6 +402,7 @@ var codeByKind = map[apperr.Kind]string{
 	apperr.Unsupported:  "UNSUPPORTED",
 	apperr.RateLimited:  "RATE_LIMITED",
 	apperr.Gone:         "GONE",
+	apperr.Paused:       "PAUSED",
 }
 
 func roomEvent(m message.Message, img *imageView, filtered bool) chatEvent {

@@ -34,6 +34,7 @@ function openMe() {
     row(t('blockedPeople'), openBlocked),
     me.kind === 'member' ? row(t('account'), openAccount) : row(t('saveCard'), openSaveCard),
     isStaff() ? row(t('desk'), () => { location.hash = '#desk'; }) : null,
+    isStaff() ? row(t('twoStep'), openTwoStep) : null,
     row(t('leaveDrift'), openLeaveDrift, 'danger'),
     row(t('close'), () => {}, 'muted')));
 }
@@ -208,6 +209,31 @@ function openPassword() {
     const res = await api('POST', '/me/password', { old_password: valueOf(old), new_password: valueOf(next) });
     setSession(res.token, res.user);
     toast(t('passwordChanged'));
+  });
+}
+
+// openTwoStep sets up the authenticator code staff sign in with
+// (internal/twostep). Turning it on signs out every session, so the next
+// sign-in proves the code works.
+async function openTwoStep() {
+  let setup;
+  try {
+    const { on } = await api('GET', '/staff/two-step');
+    if (on) { panel(t('twoStep'), h('p', { class: 'fine' }, t('twoStepOn'))); return; }
+    setup = await api('POST', '/staff/two-step/start');
+  } catch (ex) {
+    toast(asSentence(ex.message), true);
+    return;
+  }
+  const code = field(t('twoStepCode'), { name: 'code', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 7 });
+  const steps = h('div', { class: 'two-step' },
+    h('p', { class: 'fine' }, t('twoStepHelp')),
+    h('a', { class: 'btn ghost', href: setup.link }, t('twoStepOpenApp')),
+    h('p', { class: 'fine' }, t('twoStepTypeKey')),
+    h('code', { class: 'two-step-key' }, setup.secret.replace(/(.{4})/g, '$1 ').trim()));
+  credentialForm(t('twoStep'), null, [code, steps], t('twoStepTurnOn'), async () => {
+    await api('POST', '/staff/two-step/on', { code: valueOf(code).trim() });
+    endSession(t('twoStepDone'));
   });
 }
 

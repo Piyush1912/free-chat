@@ -52,10 +52,12 @@ export function cardProblems(d, password) {
 // SERVER_FIELDS sends a server refusal to the field it is about; the rest
 // show above the button.
 const SERVER_FIELDS = [
+  [/\bcode\b/i, 'code'],
   [/name/i, 'name'],
   [/18|age/i, 'age'],
   [/email|gmail/i, 'email'],
   [/password must/i, 'password'],
+  [/password is too common/i, 'password'],
 ];
 
 // fieldForServerError is the field a server message is about, or ''.

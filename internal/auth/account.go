@@ -11,6 +11,7 @@ import (
 
 	"github.com/v3danth/free-chat/internal/apperr"
 	"github.com/v3danth/free-chat/internal/httpx"
+	"github.com/v3danth/free-chat/internal/switches"
 	"github.com/v3danth/free-chat/internal/user"
 )
 
@@ -139,6 +140,9 @@ type deleteRequest struct {
 func (s *Service) Upgrade(ctx context.Context, id Identity, in Upgrade, origin Origin) (user.User, error) {
 	if id.Kind != user.KindGuest {
 		return user.User{}, errAlreadyMember
+	}
+	if err := s.guards.Switches.Check(switches.Signups); err != nil {
+		return user.User{}, err
 	}
 	if err := s.checkEmailProvider(in.Email); err != nil {
 		return user.User{}, err

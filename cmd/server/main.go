@@ -46,6 +46,8 @@ import (
 	"github.com/v3danth/free-chat/internal/rooms"
 	"github.com/v3danth/free-chat/internal/site"
 	"github.com/v3danth/free-chat/internal/static"
+	"github.com/v3danth/free-chat/internal/switches"
+	"github.com/v3danth/free-chat/internal/twostep"
 	"github.com/v3danth/free-chat/internal/user"
 )
 
@@ -92,11 +94,15 @@ func run() error {
 	}
 	defer db.Close()
 	// Checkpoints stop after everything else that writes, just before the
-	// database closes, and leave the log empty.
-	ckptCtx, stopCkpt := context.WithCancel(context.Background())
-	ckptDone := make(chan struct{})
-	go func() { database.RunCheckpoints(ckptCtx, db, time.Second); close(ckptDone) }()
-	defer func() { stopCkpt(); <-ckptDone }()
+	// database closes, and leave the log empty. With Litestream copying the
+	// log, Litestream checkpoints instead: one of ours between its reads
+	// makes it miss log pages and copy the whole database again.
+	if !cfg.Litestream {
+		ckptCtx, stopCkpt := context.WithCancel(context.Background())
+		ckptDone := make(chan struct{})
+		go func() { database.RunCheckpoints(ckptCtx, db, time.Second); close(ckptDone) }()
+		defer func() { stopCkpt(); <-ckptDone }()
+	}
 
 	locator, closeGeo, err := openGeo(cfg.GeoIPPath, "country flags off: GEOIP_DB_PATH not set")
 	if err != nil {
@@ -170,7 +176,14 @@ func run() error {
 	go hub.RunPresence(ctx)
 	go letters.Run(ctx, letterStore, hub, time.Minute)
 	// The hub knows who is online, which decides when a guest name is free.
-	authSvc := auth.NewService(users, auth.NewTokens(cfg.JWTSecret), ipBans, hub, locator, words, entryGuards(ctx, cfg), cfg.JWTSecret)
+	board, err := switches.Load(ctx, db)
+	if err != nil {
+		return err
+	}
+	twoStep := twostep.NewService(db, cfg.JWTSecret)
+	guards := entryGuards(ctx, cfg)
+	guards.TwoStep, guards.StaffTwoStep, guards.Switches = twoStep, cfg.StaffTwoStep, board
+	authSvc := auth.NewService(users, auth.NewTokens(cfg.JWTSecret), ipBans, hub, locator, words, guards, cfg.JWTSecret)
 	devices := device.NewRepository(db)
 	karmaStore := karma.NewStore(db)
 	karmaRec := karma.NewRecorder(karmaStore)
@@ -222,8 +235,9 @@ func run() error {
 	auth.Routes(mux, authSvc, ipOf)
 	auth.AccountRoutes(mux, authSvc, janitor.Accounts{Store: janitor.NewSQLiteStore(db), Files: mediaSvc, Live: hub}, ipOf)
 	media.Routes(mux, mediaSvc, authSvc, ipOf, media.RoutesConfig{
-		MaxUpload: cfg.MediaMaxUploadSize, Views: hub, Audit: auditImageOpen(modStore),
+		MaxUpload: cfg.MediaMaxUploadSize, Views: hub, Audit: auditImageOpen(modStore), Switches: board,
 	})
+	twostep.Routes(mux, twoStep, authSvc, ipOf, authSvc.Logout)
 	gifs.Routes(mux, gifLib, mediaSvc, authSvc, ipOf, cfg.MediaMaxUploadSize)
 	chat.Routes(mux, hub, authSvc, users, ipOf)
 	moderation.Routes(mux, modSvc, authSvc, ipOf)
@@ -235,7 +249,9 @@ func run() error {
 	if cfg.MetricsAddr != "" {
 		go serveMetrics(cfg.MetricsAddr, monitor, sample)
 	}
-	admin.Routes(mux, admin.NewService(db, hub, users, authSvc, modStore, monitor, roomStore), authSvc, ipOf)
+	adminSvc := admin.NewService(db, hub, users, authSvc, modStore, monitor, roomStore)
+	adminSvc.Board, adminSvc.TwoStep, adminSvc.SignOut = board, twoStep, authSvc.Logout
+	admin.Routes(mux, adminSvc, authSvc, ipOf)
 
 	go janitor.Run(ctx, janitor.NewSQLiteStore(db), mediaSvc, hub, janitor.Config{
 		Retention: cfg.Retention, Interval: cfg.JanitorInterval,
@@ -247,7 +263,7 @@ func run() error {
 
 	server := &http.Server{
 		Addr:              net.JoinHostPort(cfg.ServerHost, cfg.ServerPort),
-		Handler:           httpx.SecurityHeaders(httpx.ContentSecurityPolicy(cfg.PublicURL), strings.HasPrefix(cfg.PublicURL, "https://"))(mux),
+		Handler:           httpx.SecurityHeaders(httpx.ContentSecurityPolicy(cfg.PublicURL), strings.HasPrefix(cfg.PublicURL, "https://"))(siteHandler(cfg, mux)),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       60 * time.Second, // large uploads on slow links
 		WriteTimeout:      60 * time.Second,
@@ -314,6 +330,15 @@ func newHub(ctx context.Context, cfg config.Config, roomStore *rooms.SQLiteStore
 		// that a crowd joining at once costs each listener one write.
 		PresenceEvery: time.Second,
 	}, live, recent), nil
+}
+
+// siteHandler is the mux, wrapped for a staging server so search engines
+// never index it.
+func siteHandler(cfg config.Config, mux http.Handler) http.Handler {
+	if cfg.Staging {
+		return httpx.NoIndex(mux)
+	}
+	return mux
 }
 
 // entryGuards builds the checks every visitor passes on the way in. The

@@ -14,6 +14,7 @@ import (
 	"github.com/v3danth/free-chat/internal/mac"
 	"github.com/v3danth/free-chat/internal/pow"
 	"github.com/v3danth/free-chat/internal/ratelimit"
+	"github.com/v3danth/free-chat/internal/switches"
 	"github.com/v3danth/free-chat/internal/user"
 )
 
@@ -28,6 +29,8 @@ var (
 	ErrNameClaimed        = apperr.New(apperr.Unauthorized, "someone took your name while you were away, pick another")
 	ErrAnonymous          = apperr.New(apperr.Forbidden, "Drift does not allow VPNs, proxies or Tor. Turn it off and try again")
 	ErrTerms              = apperr.New(apperr.Invalid, "please agree to the terms of use and privacy policy")
+	ErrCodeNeeded         = apperr.NewCoded(apperr.Unauthorized, "code_needed", "enter the 6-digit code from your authenticator app")
+	ErrTwoStepNeeded      = apperr.NewCoded(apperr.Forbidden, "two_step_needed", "turn on two-step sign-in first: open Me, then Two-step sign-in")
 )
 
 // dummyHash lets Login spend the same bcrypt time whether or not the email
@@ -53,6 +56,19 @@ type Guards struct {
 	// CalmSignups is how many sign-ups in 10 minutes need no harder proof
 	// of work (0 means DefaultCalmSignups). A test server sets it high.
 	CalmSignups int
+	// TwoStep checks staff codes; nil turns the second step off.
+	TwoStep TwoStep
+	// StaffTwoStep makes staff turn the second step on before any staff
+	// tool works. Off only for a test server.
+	StaffTwoStep bool
+	// Switches can pause new accounts and guest cards; nil never pauses.
+	Switches *switches.Board
+}
+
+// TwoStep is the second sign-in step staff take (internal/twostep).
+type TwoStep interface {
+	IsOn(ctx context.Context, userID uint64) (bool, error)
+	Check(ctx context.Context, userID uint64, code string) error
 }
 
 // Entry is what the entry form sends besides the profile: agreement to
@@ -132,6 +148,8 @@ type Credentials struct {
 	Password    string
 	Origin      Origin
 	AcceptTerms bool
+	// Code is the authenticator code; only staff with two-step on need it.
+	Code string
 }
 
 type Service struct {
@@ -232,6 +250,9 @@ func (s *Service) checkEmailProvider(email string) error {
 }
 
 func (s *Service) CreateGuest(ctx context.Context, g GuestSignup) (Session, error) {
+	if err := s.guards.Switches.Check(switches.Guests); err != nil {
+		return Session{}, err
+	}
 	if err := s.checkEntry(g.Entry); err != nil {
 		return Session{}, err
 	}
@@ -288,6 +309,9 @@ func (s *Service) claimName(ctx context.Context, u user.User) error {
 }
 
 func (s *Service) Register(ctx context.Context, reg Registration) (user.User, error) {
+	if err := s.guards.Switches.Check(switches.Signups); err != nil {
+		return user.User{}, err
+	}
 	if err := s.checkEntry(reg.Entry); err != nil {
 		return user.User{}, err
 	}
@@ -358,12 +382,40 @@ func (s *Service) Login(ctx context.Context, c Credentials) (Session, error) {
 	if u.BannedAt(time.Now()) {
 		return Session{}, ErrBanned
 	}
+	if err := s.checkSecondStep(ctx, u, c.Code); err != nil {
+		return Session{}, err
+	}
 	if u.TermsVersion != user.TermsVersion {
 		if u, err = s.withCurrentTerms(ctx, u); err != nil {
 			return Session{}, err
 		}
 	}
 	return s.session(u)
+}
+
+// checkSecondStep asks staff who turned two-step on for their code. It
+// runs after the password, so a code is never checked for a stranger.
+func (s *Service) checkSecondStep(ctx context.Context, u user.User, code string) error {
+	if s.guards.TwoStep == nil || !u.Role.AtLeast(user.RoleModerator) {
+		return nil
+	}
+	on, err := s.guards.TwoStep.IsOn(ctx, u.ID)
+	if err != nil || !on {
+		return err
+	}
+	if code == "" {
+		return ErrCodeNeeded
+	}
+	return s.guards.TwoStep.Check(ctx, u.ID, code)
+}
+
+// isStaffReady says whether u may use staff tools: with StaffTwoStep, only
+// once their second step is on, so a password alone never reaches them.
+func (s *Service) isStaffReady(ctx context.Context, u user.User) (bool, error) {
+	if !s.guards.StaffTwoStep || s.guards.TwoStep == nil {
+		return true, nil
+	}
+	return s.guards.TwoStep.IsOn(ctx, u.ID)
 }
 
 // withCurrentTerms records that u agreed to the current terms and returns

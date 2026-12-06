@@ -45,39 +45,63 @@ From docs/go-to-market.md:
   real age checks, or block the UK at launch. The UK and Australia
   decision is still open.
 
-### 3. Staff accounts can ban people but have no second factor
+### 3. Staff second factor: done (2026-12-06)
 
-If a staff password leaks, the leaker can ban anyone and read reports.
-Fix: TOTP codes (an authenticator app) for staff sign-in. This costs
-nothing to run and needs no outside service.
+Staff now sign in with a password and a 6-digit code from an
+authenticator app (`internal/twostep`, SPEC section 6). Until a staff
+member turns it on, every staff tool refuses them, so a leaked password
+alone reaches nothing. Turning it on signs out every old session. Each
+code works once. An admin can reset it for a lost phone. Test: e2e
+`13-staff.mjs`, DESK-34 to DESK-44.
 
-### 4. Switches to stop an attack without a deploy
+The secret is sealed (AES-256-GCM) with a key made from the server's
+JWT_SECRET, and tied to its row, so a stolen database file alone cannot
+make codes. Changing JWT_SECRET means every staff member sets up again.
 
-During a spam wave the team must be able to turn off, in seconds:
-- new accounts
+### 4. Attack switches: done (2026-12-06)
+
+The Switches page on the control panel pauses, in one tap and with no
+restart (`internal/switches`):
+- new accounts (and guests saving their card)
 - guest cards
-- photo uploads
-- links in messages
+- photo and voice uploads
 
-Today these are fixed settings that need a restart. Fix: switches on the
-desk, written to the audit log.
+Moderators can use it too, so a night-time wave does not wait for the
+admin. Every change goes to the audit log, and a restart keeps it.
+"Links in messages" is not a switch: links are always refused already
+(`internal/chat/safety.go`).
 
-### 5. One box, one database file
+### 4b. Password guessing
 
-- Backups run once a day, so a dead disk loses up to 24 hours of
-  accounts and blocks.
-- Fix: Litestream copies SQLite to object storage every second. Restoring
-  is one command. Test a restore once a month.
-- Keep in mind that messages are deleted after 7 days by promise
-  (deploy/backup.sh), so object storage must expire copies too.
+What stops it today (`internal/auth/service.go`, Login):
+- 20 tries per network and 8 per email in 10 minutes
+- bcrypt makes each guess slow
+- a wrong email takes as long as a wrong password
+- VPNs, proxies and Tor are refused, so new addresses are not cheap
 
+Done 2026-12-06: the 20,000 most used passwords of 8+ characters (UK
+NCSC breach list) are refused at sign-up, card saving and password
+change (`internal/auth/common.go`). The check costs 47 ns. A botnet can
+still try about 1,150 guesses a day at one account, but no longer the
+ones it tries first. Staff also have two-step.
+
+### 5. One box, one database file: written, needs a bucket
+
+Litestream copies the database every second (`deploy/litestream.yml`,
+docs/deploy.md section 6a), with a monthly restore test
+(`deploy/restore-test.sh`). Drift lets Litestream run the checkpoints
+(`LITESTREAM=true`). Not yet run against a real bucket: the owner must
+make one.
+
+Alerts (`deploy/watch.sh`) and staging (`STAGING=true`) are in
+docs/deploy.md section 8.
 ### 6. Seeing problems before users do
 
-- There is a metrics port and a health check, but nothing alerts a
-  person.
-- Fix: an uptime check that pages someone, plus alerts on error rate,
-  sign-up surge (surge bits above 0), the length of the report queue and
-  memory.
+- Done 2026-12-06: `deploy/watch.sh` alerts a phone (ntfy) once per change
+  on: health check, capacity and error rate, disk, backups.
+- Left: alerts on a sign-up surge, the report queue length and memory
+  (these need new metrics), and an outside uptime monitor (owner's
+  choice of service).
 - Page errors are not collected. Send browser errors to a small endpoint
   and count them by message, never with message text or names.
 
@@ -91,7 +115,8 @@ desk, written to the audit log.
 
 ### 8. Shipping safely
 
-- A staging server with a copy of the settings and a fresh database.
+- Done 2026-12-06: `STAGING=true` (noindex on every page) and the
+  staging steps in docs/deploy.md section 8. Needs a second server.
 - Run the e2e suite on staging before every deploy.
 - Deploy while people are online: sockets reconnect already (CONN moves
   in docs/test-plan.md). Check that a restart in the busiest hour loses
@@ -128,8 +153,7 @@ Still to check or build. Each one should get a test-plan row when built:
 
 ## Suggested order
 
-1. Staff second factor and attack switches. No outside service needed,
-   and both protect the launch night.
+1. Staff second factor and attack switches: done.
 2. Email codes (verify and reset), once a provider is picked.
 3. CSAM hash matching, the takedown form and the UK decision, before any
    public launch.

@@ -11,6 +11,7 @@ import (
 	"github.com/v3danth/free-chat/internal/auth"
 	"github.com/v3danth/free-chat/internal/httpx"
 	"github.com/v3danth/free-chat/internal/mediapath"
+	"github.com/v3danth/free-chat/internal/switches"
 	"github.com/v3danth/free-chat/internal/user"
 )
 
@@ -30,6 +31,8 @@ type RoutesConfig struct {
 	MaxUpload int64
 	Views     ViewNotifier
 	Audit     AuditFunc
+	// Switches can pause uploads during an attack; nil never pauses.
+	Switches *switches.Board
 }
 
 func Routes(mux *http.ServeMux, svc *Service, authSvc *auth.Service, ipOf httpx.IPResolver, cfg RoutesConfig) {
@@ -49,7 +52,7 @@ type handler struct {
 }
 
 func (h handler) upload(w http.ResponseWriter, r *http.Request, id auth.Identity) {
-	if err := h.svc.Admit(id.UserID); err != nil {
+	if err := h.admit(id); err != nil {
 		httpx.Error(w, err)
 		return
 	}
@@ -62,10 +65,19 @@ func (h handler) upload(w http.ResponseWriter, r *http.Request, id auth.Identity
 	httpx.Reply(w, http.StatusCreated, ViewOf(m), err)
 }
 
+// admit refuses an upload while photos are paused or the uploader is
+// over their limit.
+func (h handler) admit(id auth.Identity) error {
+	if err := h.cfg.Switches.Check(switches.Photos); err != nil {
+		return err
+	}
+	return h.svc.Admit(id.UserID)
+}
+
 // uploadVoice stores a recorded voice note: a multipart form with a
 // "duration_ms" field and then the "voice" file.
 func (h handler) uploadVoice(w http.ResponseWriter, r *http.Request, id auth.Identity) {
-	if err := h.svc.Admit(id.UserID); err != nil {
+	if err := h.admit(id); err != nil {
 		httpx.Error(w, err)
 		return
 	}

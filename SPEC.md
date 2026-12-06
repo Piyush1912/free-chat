@@ -103,7 +103,12 @@ this risk: there is no email check, so a vague message would confuse real
 people, and the limit above keeps anyone from testing many emails.
 
 ### POST /auth/login → 200
-`{ "email": "...", "password": "...", "accept_terms": true }` → `{ "token": "...", "user": Self }`
+`{ "email": "...", "password": "...", "accept_terms": true, "code": "123456" }` → `{ "token": "...", "user": Self }`
+
+`code` is only for staff who turned two-step sign-in on. Without it, a
+right password gets `401` with `"code": "code_needed"`, and the card shows
+a code box. A wrong or already-used code gets `401`. A code is checked only
+after the password, and each code works once.
 
 `accept_terms` is required. So a member who joined before the current terms
 must agree to them the next time they sign in.
@@ -680,6 +685,25 @@ lists open reports oldest first, and closed reports newest first.
 | POST /admin/rooms | admin | `{"name": "Night owls"}` opens a room for everyone at once. A name is 2 to 32 letters, numbers, spaces or & ' -. Two names that differ only in case or punctuation are the same room (409). Opening the name of a closed room brings that room back. At most 30 open rooms. Written to the audit log |
 | PATCH /admin/rooms/{id} | admin | `{"name": "..."}` renames it, same rules. Written to the audit log |
 | DELETE /admin/rooms/{id} | admin | Closes it; the people in it move to the main room. The main room cannot be closed (403). Written to the audit log |
+| GET /admin/switches | moderator, admin | `[{"name": "signups"\|"guests"\|"photos", "off": false, "changed_by": "name", "changed_at": "..."}]` |
+| PUT /admin/switches/{name} | moderator, admin | `{"off": true}` pauses that way in at once, no restart; `false` turns it back on. Saved, so a restart keeps it. Written to the audit log. Paused: `signups` stops new accounts and guests saving their card; `guests` stops new guest cards; `photos` stops photo and voice uploads. The refused request gets `503` with a plain "paused for a short while" (no reason) |
+| POST /admin/users/{id}/two-step/reset | admin | Removes that person's two-step secret (lost phone) and signs them out. Written to the audit log |
+
+### Two-step sign-in for staff (internal/twostep)
+
+Staff sign in with a password and a 6-digit code from an authenticator app
+(RFC 6238: 30-second codes, SHA-1, one step of clock drift allowed). With
+`STAFF_TWO_STEP=true` (the default), every moderator and admin route
+answers `403` with `"code": "two_step_needed"` until the person turns it
+on. Only these routes let staff in before that:
+
+| Method and path | Returns |
+|---|---|
+| GET /staff/two-step | `{"on": false}` |
+| POST /staff/two-step/start | `{"secret": "BASE32", "link": "otpauth://totp/Drift:email?..."}`. A new secret each time, until it is on (409 after) |
+| POST /staff/two-step/on | `{"code": "123456"}` turns it on, then signs out every session, so the next sign-in uses the code. `204` |
+
+The secret is kept in the `staff_two_step` table, not in `users`.
 
 Staff cannot sign themselves up: `/auth/register` always creates a normal
 member. To remove someone from staff, set their role to `user` with

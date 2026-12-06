@@ -107,6 +107,8 @@ const (
 	ActSetRole       ActionKind = "set_role"
 	ActAddWord       ActionKind = "add_word"
 	ActRemoveWord    ActionKind = "remove_word"
+	ActSetSwitch     ActionKind = "set_switch"
+	ActResetTwoStep  ActionKind = "reset_two_step"
 	ActDismiss       ActionKind = "dismiss_report"
 	ActAutoHide      ActionKind = "auto_hide"
 	ActViewMedia     ActionKind = "view_media"

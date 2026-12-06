@@ -36,7 +36,21 @@ export function freePort() {
 // tests' 8 second wait, not after the default 45 seconds.
 // EXTRA_EMAIL_DOMAINS lets test accounts use @e2e.example.test.
 // CALM_SIGNUPS is high: the suite's own burst of sign-ups is no surge.
-const SUITE_ENV = { BEHIND_PROXY: 'true', METRICS_ADDR: '', PPROF_ADDR: '', LETTER_DELAY: '60', REJOIN_GRACE: '4', EXTRA_EMAIL_DOMAINS: 'e2e.example.test', CALM_SIGNUPS: '100000' };
+// ADMIN_* make a fresh admin for this run (the server creates it at start),
+// so the staff tests run against the real server, two-step and all. A new
+// email each run: a run that stops half way never leaves the next one an
+// admin whose two-step secret nobody knows.
+const adminDigits = String(Math.floor(Math.random() * 1e8)).padStart(8, '0');
+export const SUITE_ADMIN = {
+  email: `e2e-admin-${adminDigits}@e2e.example.test`,
+  password: `pw-admin-${adminDigits}-${Math.random().toString(36).slice(2, 10)}`,
+  name: `e2e_admin_${adminDigits}`,
+};
+const SUITE_ENV = {
+  BEHIND_PROXY: 'true', METRICS_ADDR: '', PPROF_ADDR: '', LETTER_DELAY: '60', REJOIN_GRACE: '4',
+  EXTRA_EMAIL_DOMAINS: 'e2e.example.test', CALM_SIGNUPS: '100000',
+  ADMIN_EMAIL: SUITE_ADMIN.email, ADMIN_PASSWORD: SUITE_ADMIN.password, ADMIN_NAME: SUITE_ADMIN.name, STAFF_TWO_STEP: 'true',
+};
 
 // startServer runs binPath from repoDir and resolves once it answers.
 export async function startServer({ repoDir, binPath, port, logPath }) {

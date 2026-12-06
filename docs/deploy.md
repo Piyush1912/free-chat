@@ -150,7 +150,69 @@ domain through the SSL Labs test (ssllabs.com/ssltest).
 
 ## 6. Backups
 
-The database is backed up while Drift runs. Add this as `/etc/cron.d/drift-backup`:
+There are two layers. Use both.
+
+### 6a. Every second: Litestream
+
+Litestream copies the database to object storage (S3, Backblaze B2,
+Cloudflare R2, Hetzner) about once a second. A dead disk then loses about
+a second of accounts, blocks and bans, not a day. Litestream is free; the
+storage costs cents a month at this size.
+
+1. Make a bucket and a key that can only use that bucket.
+2. Install Litestream (newest release from
+   github.com/benbjohnson/litestream/releases, the `.deb` for your server).
+3. Copy the config and the service, and fill in the bucket:
+
+```sh
+cp /opt/drift-src/deploy/litestream.yml /etc/litestream.yml
+cp /opt/drift-src/deploy/litestream.service /etc/systemd/system/
+nano /etc/litestream.yml          # bucket, endpoint, region
+install -m 600 /dev/null /etc/drift/litestream.env
+nano /etc/drift/litestream.env    # LITESTREAM_ACCESS_KEY_ID=... and LITESTREAM_SECRET_ACCESS_KEY=...
+```
+
+4. Add `LITESTREAM=true` to `/etc/drift/drift.env`. Drift then stops
+   running its own log checkpoints and Litestream runs them. Litestream's
+   docs warn that another program checkpointing between its reads makes it
+   miss part of the log and copy the whole database again.
+5. Start it before Drift:
+
+```sh
+systemctl daemon-reload && systemctl enable --now litestream && systemctl restart drift
+```
+
+6. **Prove a restore works, once a month.** `deploy/restore-test.sh`
+   restores the newest copy to a temporary file, checks it, and compares
+   the number of accounts with the live database. Add as
+   `/etc/cron.d/drift-restore-test`:
+
+```
+0 5 1 * * root /opt/drift-src/deploy/restore-test.sh 2>&1 | logger -t drift-restore-test
+```
+
+Copies are kept 7 days (`retention: 168h`), the same as the privacy page
+promises for messages.
+
+To restore after a disaster, on a new server:
+
+```sh
+systemctl stop drift
+litestream restore -config /etc/litestream.yml /var/lib/drift/drift.db
+chown drift:drift /var/lib/drift/drift.db
+systemctl start drift
+```
+
+Litestream only copies the database. Photos and voice notes are in
+`/var/lib/drift/uploads*`. Copy them with restic (below).
+
+Status: written from Litestream's docs (v0.5.19, December 2026) and not
+yet run against a real bucket. Run step 6 once by hand after setting it up.
+
+### 6b. Daily: a file copy
+
+The database is also copied once a day while Drift runs. Add this as
+`/etc/cron.d/drift-backup`:
 
 ```
 15 4 * * * root /opt/drift-src/deploy/backup.sh
@@ -163,7 +225,7 @@ server, use an encrypted tool such as restic, with
 `restic forget --keep-within 7d`, for both the backups and
 `/var/lib/drift/uploads*` (the photos and voice notes).
 
-**Try a restore once**, so you know it works:
+To restore from a daily copy:
 
 ```sh
 systemctl stop drift
@@ -188,12 +250,58 @@ Run `make geoip` once a month, before an update, to refresh the country database
 
 ## 8. Watching it
 
-- An uptime monitor (any service) on `https://your.domain/healthz`. It answers
-  503 if the database stops answering.
+### Alerts
+
+`deploy/watch.sh` checks Drift once a minute and tells you when something
+breaks, and again when it is fixed. It checks:
+- the health check (`/healthz`: the server answers and the database works)
+- capacity (warning near the tested limit or above 0.5% failures,
+  critical at the limit or above 1%)
+- the disk (alert at 85% full)
+- backups (Litestream running, or a daily copy in the last 26 hours)
+
+It sends one alert per change, not one a minute. Alerts go to `ALERT_URL`
+as plain text. The simplest choice is an ntfy.sh topic with the ntfy app on
+your phone: pick a long random topic name, since anyone who knows it can
+read it.
+
+```sh
+install -m 600 /dev/null /etc/drift/watch.env
+echo 'ALERT_URL=https://ntfy.sh/drift-<long-random-name>' >> /etc/drift/watch.env
+echo 'SERVER_PORT=8080' >> /etc/drift/watch.env
+echo 'METRICS_ADDR=localhost:9100' >> /etc/drift/watch.env
+```
+
+Set `METRICS_ADDR=localhost:9100` in `/etc/drift/drift.env` too. Then add
+`/etc/cron.d/drift-watch`:
+
+```
+* * * * * root set -a; . /etc/drift/watch.env; set +a; /opt/drift-src/deploy/watch.sh
+```
+
+Tested on 2026-12-06 against a local server: it alerted once for a
+problem, stayed quiet on the next run, alerted when the server was
+unreachable and again when it came back.
+
+Also:
+- An uptime monitor outside the server (any service) on
+  `https://your.domain/healthz`. `watch.sh` cannot tell you the whole
+  box is down.
 - Logs: `journalctl -u drift -f`. Capacity warnings say `capacity critical`.
-- Disk: `df -h /var/lib/drift`.
-- Numbers for a dashboard: set `METRICS_ADDR=localhost:9100` (only the server
-  itself can reach it).
+
+### Staging
+
+Try every update on a copy before the real site. Use a second, smallest
+server and a subdomain such as `staging.your.domain`. Follow this guide
+from step 1, with three changes in its `/etc/drift/drift.env`:
+- `STAGING=true`: every page sends `X-Robots-Tag: noindex, nofollow`, so
+  search engines never list the copy.
+- Its own `JWT_SECRET` and admin, never the real ones.
+- No copy of the real database: real people's messages and emails must
+  not leave the real server.
+
+Then for each update: `deploy/update.sh` on staging, run the e2e suite
+against it or click through, and only then update the real server.
 
 ## Why HAProxy, and not Caddy or nginx
 
