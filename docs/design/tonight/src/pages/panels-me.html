@@ -1,0 +1,114 @@
+<!-- Panels / Me -->
+<style>
+.frame__body { min-height: 560px; justify-content: flex-end; }
+.me-head { display: flex; gap: var(--space-12); align-items: center; }
+.block-row { display: flex; align-items: center; gap: var(--space-12); min-height: 64px; border-bottom: var(--line-1) solid var(--color-line-hairline); }
+.block-row p { flex: 1; min-width: 0; }
+.locked-line { display: flex; gap: var(--space-8); align-items: center; font-size: var(--type-14); color: var(--color-text-muted); }
+.letter { border: var(--line-1) solid var(--color-line-hairline); border-radius: var(--radius-16); padding: var(--space-16); display: flex; flex-direction: column; gap: var(--space-8); }
+</style>
+<body>
+<main class="board">
+  <header class="board__title"><h1 class="text-heading-l">Panels: Me</h1><p class="note">Tap Me in the top bar. One list, each row opens one panel. No menu inside a menu. On a phone each panel is a bottom sheet; on a desktop it is a centred 480px dialog with the same content.</p></header>
+  <div class="board__frames">
+
+    <section class="frame" data-shot="me-menu"><p class="frame__name">Me / Menu</p>
+      <div class="frame__body"><div class="frame__ghost" style="flex:1"></div>
+        <div class="sheet" role="dialog" aria-labelledby="me-t">
+          <span class="sheet__grab" aria-hidden="true"></span>
+          <div class="sheet__head"><div class="me-head">{{m:silk_and_ash 48}}<div><h2 id="me-t" class="text-heading-m">silk_and_ash</h2><p class="meta">{{ga:silk_and_ash}} <span class="dot-sep"></span>guest</p></div></div><button class="icon-button" type="button" aria-label="Close">{{i:close}}</button></div>
+          <ul class="menu-list">
+            <li><button type="button">My card</button></li>
+            <li><button type="button">Who can knock <span class="menu-list__value">Anyone</span></button></li>
+            <li><button type="button">Sounds <span class="menu-list__value">On</span></button></li>
+            <li><button type="button">Blocked people <span class="menu-list__value">1</span></button></li>
+            <li><button type="button">Save my card <span class="menu-list__value">Make an account</span></button></li>
+          </ul>
+          <button class="button button--wide" type="button">Leave Drift</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="frame" data-shot="me-card"><p class="frame__name">Me / My card</p>
+      <div class="frame__body">
+        <div class="sheet" role="dialog" aria-labelledby="card-t">
+          <span class="sheet__grab" aria-hidden="true"></span>
+          <div class="sheet__head"><h2 id="card-t" class="text-heading-m">My card</h2><button class="icon-button" type="button" aria-label="Close">{{i:close}}</button></div>
+          <div class="me-head">{{m:silk_and_ash 64 square}}<div><p class="text-strong">silk_and_ash</p><p class="locked-line">{{i:lock 16}} {{ga:silk_and_ash}}. Fixed for this visit.</p></div></div>
+          <label class="field"><span class="text-label">About you <span class="text-muted">(optional)</span></span><input class="input" value="Here for good conversation, maybe more."></label>
+          <label class="field"><span class="text-label">Here to <span class="text-muted">(optional, up to 3, comma between)</span></span><input class="input" value="flirt, night owls"></label>
+          <div class="switch-row"><span class="switch-row__text"><span>Hide my gender</span><span class="meta">People see it once you talk</span></span><span class="switch"><span class="switch__track"></span>Off</span></div>
+          <div class="switch-row"><span class="switch-row__text"><span>Show my city</span><span class="meta">Off: people see United Kingdom only</span></span><span class="switch switch--on"><span class="switch__track"></span>On</span></div>
+          <button class="button button--primary button--wide" type="button">Save</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="frame" data-shot="me-member-photo"><p class="frame__name">Me / My card, member photo</p>
+      <div class="frame__body"><div class="frame__ghost" style="flex:1"></div>
+        <div class="sheet">
+          <span class="sheet__grab" aria-hidden="true"></span>
+          <div class="sheet__head"><h2 class="text-heading-m">My photo</h2><button class="icon-button" type="button" aria-label="Close">{{i:close}}</button></div>
+          <img src="media/sample-photo.svg" alt="Your photo" style="width:100%;border-radius:var(--radius-16)">
+          <p class="meta">Only people you got closer with can see it. Everyone else sees your mask.</p>
+          <button class="button button--wide" type="button">Change photo</button>
+          <div class="sheet__quiet"><button class="button button--quiet" type="button">Remove photo</button></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="frame" data-shot="me-reach"><p class="frame__name">Me / Who can knock</p>
+      <div class="frame__body"><div class="frame__ghost" style="flex:1"></div>
+        <div class="sheet">
+          <span class="sheet__grab" aria-hidden="true"></span>
+          <div class="sheet__head"><h2 class="text-heading-m">Who can knock on you?</h2><button class="icon-button" type="button" aria-label="Close">{{i:close}}</button></div>
+          <ul class="option-list" role="radiogroup">
+            <li><button class="option-row" role="radio" aria-checked="false" type="button"><span class="option-row__radio"></span><span class="option-row__text"><b>Anyone</b></span></button></li>
+            <li><button class="option-row" role="radio" aria-checked="true" type="button"><span class="option-row__radio"></span><span class="option-row__text"><b>Only women</b></span></button></li>
+            <li><button class="option-row" role="radio" aria-checked="false" type="button"><span class="option-row__radio"></span><span class="option-row__text"><b>Only men</b></span></button></li>
+            <li><button class="option-row" role="radio" aria-checked="false" type="button"><span class="option-row__radio"></span><span class="option-row__text"><b>Only members</b><span>People with an account</span></span></button></li>
+            <li><button class="option-row" role="radio" aria-checked="false" type="button"><span class="option-row__radio"></span><span class="option-row__text"><b>Nobody right now</b><span>You are hidden from Tonight. You can still knock.</span></span></button></li>
+          </ul>
+          <p class="meta">{{i:check 16}} Saved. Only women can knock on you now.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="frame" data-shot="me-sounds"><p class="frame__name">Me / Sounds</p>
+      <div class="frame__body"><div class="frame__ghost" style="flex:1"></div>
+        <div class="sheet">
+          <span class="sheet__grab" aria-hidden="true"></span>
+          <div class="sheet__head"><h2 class="text-heading-m">Sounds</h2><button class="icon-button" type="button" aria-label="Close">{{i:close}}</button></div>
+          <div class="switch-row"><span class="switch-row__text"><span>Sound for knocks and messages</span><span class="meta">Only while Drift is open</span></span><span class="switch switch--on"><span class="switch__track"></span>On</span></div>
+          <div class="switch-row"><span class="switch-row__text"><span>Vibrate</span><span class="meta">Phones only</span></span><span class="switch switch--on"><span class="switch__track"></span>On</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="frame" data-shot="me-blocked"><p class="frame__name">Me / Blocked people</p>
+      <div class="frame__body"><div class="frame__ghost" style="flex:1"></div>
+        <div class="sheet">
+          <span class="sheet__grab" aria-hidden="true"></span>
+          <div class="sheet__head"><h2 class="text-heading-m">Blocked people</h2><button class="icon-button" type="button" aria-label="Close">{{i:close}}</button></div>
+          <p class="meta">You do not see each other. They are not told.</p>
+          <div class="block-row">{{m:noah 40}}<p>noah</p><button class="button button--s" type="button">Unblock</button></div>
+          <div class="toast" role="status"><span>mateo is unblocked.</span><button class="button button--s button--quiet" type="button">Undo</button></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="frame" data-shot="me-letters"><p class="frame__name">Me / Letter (members)</p>
+      <div class="frame__body"><div class="frame__ghost" style="flex:1"></div>
+        <div class="sheet">
+          <span class="sheet__grab" aria-hidden="true"></span>
+          <div class="sheet__head"><h2 class="text-heading-m">Letter to amara</h2><button class="icon-button" type="button" aria-label="Close">{{i:close}}</button></div>
+          <p class="meta">amara left. A letter reaches her next time she is here, a few hours from now at the earliest. One at a time.</p>
+          <textarea class="input" rows="4" aria-label="Your letter">Dear amara, the fish person lost. Same time tomorrow?</textarea>
+          <button class="button button--primary button--wide" type="button">Send letter</button>
+        </div>
+      </div>
+    </section>
+
+  </div>
+</main>
+</body>

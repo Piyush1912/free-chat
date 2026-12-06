@@ -41,6 +41,12 @@ browser solves it in `web/pow-worker.js` while the person fills in the form.
 The server accepts each challenge once, for 10 minutes. With
 `POW_DIFFICULTY=0` the challenge is empty and no proof is needed.
 
+During a sign-up surge the puzzle gets harder. The server counts sign-up
+attempts across the whole site over the last 10 minutes. Past 50, each
+doubling adds one bit (twice the work), up to 22 bits (16 times the normal
+work). So a thousand bots from many clean addresses still pay more for
+every card (`internal/auth/surge.go`).
+
 ### POST /auth/guest → 201
 Creates a profile card for one visit. No email, no password.
 
@@ -60,7 +66,7 @@ Each failure returns `400` with a message to show to the user.
 
 | Field | Rule |
 |---|---|
-| name | 2–32 letters, digits or underscores, in any script. Single spaces between words are allowed. Staff words (admin, moderator, ...) are reserved. If someone online already uses the name (ignoring case), the server returns `409`. A guest name becomes free once its owner leaves. The next guest or member who takes it revokes the old owner's token |
+| name | 2–32 of `A-Z a-z 0-9 . _ -`. No spaces and no other letters or signs: a name is easy to @mention and cannot copy someone with look-alike letters. Spaces around it are dropped. Staff words (admin, moderator, ...) are reserved. If someone online already uses the name (ignoring case), the server returns `409`. A guest name becomes free once its owner leaves. The next guest or member who takes it revokes the old owner's token |
 | gender | male, female, non-binary, femboy, other, couple |
 | age | 18–99 |
 | tags | "Here to": up to 3 tags of your own choice. Each is 1-20 letters, numbers, spaces, `_` or `-`, in any script. Duplicates (ignoring case) are removed. Optional |
@@ -78,8 +84,18 @@ Takes the same fields as guest sign-up (including `accept_terms`, `proof`,
 `website`), plus `email` and `password` (8–72 bytes). Member names are
 unique. Returns `Self`. After this, the member logs in.
 
-Register and guest sign-up share one limit: 30 new profiles per network per
-10 minutes. After that, the server returns `429`.
+The email must be at a mainstream provider: Gmail, Outlook (and Hotmail,
+Live, MSN), Yahoo, iCloud or AOL (`internal/auth/email.go` has the list).
+Any other domain gets `400` "use an email from Gmail, Outlook, Yahoo,
+iCloud or AOL". Upgrade (`/auth/upgrade`) has the same rule. Sign-in does
+not check it, so older accounts still work. `EXTRA_EMAIL_DOMAINS` adds
+domains for a test server.
+
+Register, guest sign-up and upgrade share one limit: 30 new profiles per network per
+10 minutes. After that, the server returns `429`. A new account (register
+or upgrade) also has a tighter limit: 3 per network per day ("too many new
+accounts from your network today, try again tomorrow"). Guests come and go,
+but an account is kept, so a bot farm on one clean address stops at 3.
 
 If the email already has an account, register says so ("email already
 registered"). This tells a stranger that the email has an account. We accept
@@ -96,6 +112,44 @@ The limit is 8 attempts per email and 20 per network in 10 minutes. After
 that, the server returns `429`. This happens even with the right password,
 until the 10 minutes end.
 
+### POST /auth/upgrade → 200
+Needs a guest's login. Body: `{ "email": "...", "password": "..." }`, with
+the same rules as register (a valid email; a password of 8–72 bytes). It
+turns the guest into a member and keeps everything: the same user id,
+name, card, settings and open chats. The answer is `Self`, like register,
+now with `"kind": "member"` and the email. The token keeps working (a
+token names the account, not the kind), so there is no new token. Everyone
+online gets a `presence` `update` with the member flag.
+
+Errors: `409` "you already have an account" (already a member), `409`
+"email already registered" (the same as register), `409` "that name
+belongs to a member" (a guest who took an offline member's name cannot
+keep it), `400` a bad email or password, `429` the shared sign-up limit
+below (upgrades count in it too).
+
+### POST /me/password → 200
+Needs a member's login. Body: `{ "old_password": "...", "new_password": "..." }`.
+The new password follows the register rule (8–72 bytes). On success the
+server cancels every token the account has and closes its live
+connection, then answers like login: `{ "token": "...", "user": Self }`.
+Save the new token and reconnect with it.
+
+Errors: `403` "only members have a password" (a guest), `403` "your
+current password is not right", `400` a bad new password, `429` too many
+tries (the same per-email limit as login: 8 in 10 minutes).
+
+### DELETE /me → 204
+Needs a login, guest or member. Body: `{ "name": "..." }`, the account's
+own name typed again (case and spaces at the ends do not matter). The
+server closes the live connection and deletes the account the same way
+the retention job deletes old guests: the user row and everything that
+hangs off it (messages, letters, blocks, images and their files, karma,
+devices), and their lines in the rooms' recent history. Reports and the
+moderation log keep their rows with the person's id cleared. The name and
+email are free again at once. Everyone online sees a `leave`.
+
+Errors: `400` "type your name exactly to delete your account".
+
 ### POST /auth/logout → 204
 Needs a login. Cancels every token the account has, on every device, and
 closes its live connection. A second call with the same token gets `401`.
@@ -110,8 +164,9 @@ update.
 
 | Setting | Values | Effect |
 |---|---|---|
-| knocks_from | anyone (default), members, nobody | Who can start a private chat with you |
+| knocks_from | anyone (default), members, women, men, nobody | Who can start a private chat with you. `women` lets in only people whose stored gender is female, `men` only male. The server checks the gender given at sign-up, also when the knocker hides it. Everyone else (non-binary, femboy, other, couple) is refused under both |
 | hide_gender | true, false | Cards that strangers see do not include `gender`. People you talk to still see it |
+| hide_city | true, false (default) | Your card leaves out `city`, and the server does not put you in your city's room: only your country's room. The card changes at once; the room change takes effect at the next connect |
 
 ### Card and Self
 A Card is what other people see about you. Self is what you see about
@@ -122,7 +177,7 @@ yourself.
   "id": 7, "kind": "guest", "role": "user",
   "name": "rahul", "gender": "male", "age": 24, "tags": ["night owl", "cricket"],
   "about": "...", "location": "Delhi",
-  "country": "IN",
+  "country": "IN", "city": "Mumbai",
   "has_photo": true,
   "online_since": 1791490000
 }
@@ -133,15 +188,20 @@ yourself.
 - `country` is a two-letter code (ISO 3166-1 alpha-2). The server finds it
   from the visitor's IP at sign-up. It is empty when unknown. Show it as an
   SVG flag, not an emoji.
+- `city` is the name of the person's city room, the same as the city
+  entry in their own `hello.places`. The server finds it from the address
+  each socket connects from and never stores it. It is missing when
+  unknown, or when the person turns on `hide_city`.
 - `gender` is missing when the person hides it from strangers. It comes in
   the `door` event once a chat opens. Clients colour names by gender only
   inside an open chat. This way nobody can search the room for women.
 - Clients draw a halo round the face from `gender`: blue for male, pink
   for female, none for other genders or when `gender` is missing.
-- `knocks_from` is `members` or `nobody` when the person limits who can
-  knock. It is missing when anyone can. Clients turn off Knock and say why
-  ("Not taking knocks", "Takes knocks from members"), so nobody writes a
-  knock that will be turned away.
+- `knocks_from` is `members`, `women`, `men` or `nobody` when the person
+  limits who can knock. It is missing when anyone can. Clients turn off
+  Knock and say why ("Not taking knocks", "Takes knocks from members",
+  "Takes knocks from women"), so nobody writes a knock that will be turned
+  away.
 - `role` is `user`, `moderator` or `admin`. Clients show a moderator's or
   admin's name in the staff colour (lime, `--staff`) everywhere, with a
   shield and the word "Moderator" or "Admin" next to it. The staff colour
@@ -151,7 +211,10 @@ yourself.
   and in a `closer` event once both people choose to get closer. With it
   comes `photo_id`, the photo's image id, so the viewer can report the
   photo (`target_type: media`).
-- `Self` also includes `knocks_from` (always, `anyone` too) and `hide_gender`.
+- `Self` also includes `knocks_from` (always, `anyone` too), `hide_gender`
+  and `hide_city`. `Self.city` is your own city even when `hide_city` is
+  on, so the settings screen can name what it hides. `GET /me` and
+  `PATCH /me` include it while you are connected.
 
 ---
 
@@ -221,7 +284,7 @@ refused. Without ffmpeg it is stored as recorded and `duration_ms` must be
 { "id": 9, "url": "/media/own/9/full", "voice": true, "duration_ms": 4200 }
 ```
 
-It is sent like a photo: `media_id` in a `chat` or `dm`, with `view_once`
+It is sent like a photo: `media_id` in a `dm` (rooms are text only), with `view_once`
 to make it play once. A message's `image` then has `voice: true` and
 `duration_ms`, and no `thumb_url`. Voice notes follow the photo rules:
 only after both people choose to get closer in a private chat, and
@@ -261,7 +324,7 @@ name on it. The server writes each such open to the moderation log as
 An image someone shared. Message events and revealed profile photos include
 these URLs. The ticket is signed. It names who can open it:
 
-- a room image: everyone who is signed in;
+- a room image (from before rooms became text only): everyone who is signed in;
 - a private chat image: the two people in the chat;
 - a profile photo: the one viewer.
 
@@ -427,15 +490,15 @@ sends that `join` first.
 
 | type | When | Payload |
 |---|---|---|
-| `people` | on connect, just before `hello` | `people`: everyone online (you included; leave yourself out), each Card in short form: `[id, name, gender, age, online_since, flags, tags?, about?, location?, country?, knocks_from?]`; `flags` adds 1 member, 2 has a photo, 4 moderator, 8 admin; empty fields at the end are left off, and `gender` is "" when hidden. Every newcomer in the same second gets the same message |
-| `hello` | on connect | `you` (Self), `rooms` (`[{id, name}]`), `rate_limit` (`{remaining, reset_in_seconds}`: seconds left in the current window), `doors` (`[{with, open, knocked_by_me?, knock?{id, from, content, ts}, asked_by_me?, asked_by_them?, close?, peer?, away?, card?}]`). `doors` lists your private chats that are still open or knocking, the waiting knock, and how far you are on the reveal ladder. Once close, `peer` is the other's Card plus `photo_url` and `photo_id`. `away` means they dropped off and the chat is waiting for them; `card` is their Card, since they are not in `online`. After a reconnect, rebuild the chat state from this. `places` (`[{id, name}]`, city first, then country) and `tag_rooms` (`[{id, name}]`, one per tag on your card) are your own rooms, and `first_room` is the room to show first: the most specific place room with 5 people in it, else the main room. Right after hello the server puts you in the main room, your places and your tag rooms, and sends a `history` for each: do not send `join` for them |
+| `people` | on connect, just before `hello` | `people`: everyone online (you included; leave yourself out), each Card in short form: `[id, name, gender, age, online_since, flags, tags?, about?, location?, country?, knocks_from?, city?]`; `flags` adds 1 member, 2 has a photo, 4 moderator, 8 admin; empty fields at the end are left off, and an empty field before a set one keeps its place (`""`, or `null` for tags), so a card with a city and no limit on knocks ends `..., "", "Mumbai"]`; `gender` is "" when hidden. Every newcomer in the same second gets the same message |
+| `hello` | on connect | `you` (Self), `rooms` (`[{id, name}]`), `rate_limit` (`{remaining, reset_in_seconds}`: seconds left in the current window), `doors` (`[{with, open, knocked_by_me?, knock?{id, from, content, ts}, asked_by_me?, asked_by_them?, close?, peer?, away?, card?}]`). `doors` lists your private chats that are still open or knocking, the waiting knock, and how far you are on the reveal ladder. Once close, `peer` is the other's Card plus `photo_url` and `photo_id`. `away` means they dropped off and the chat is waiting for them; `card` is their Card, since they are not in `online`. After a reconnect, rebuild the chat state from this. `places` (`[{id, name}]`, city first, then country; only the country when `hide_city` is on) and `tag_rooms` (`[{id, name}]`, one per tag on your card) are your own rooms, and `first_room` is the room to show first: the most specific place room with 5 people in it, else the main room. Right after hello the server puts you in the main room, your places and your tag rooms, and sends a `history` for each: do not send `join` for them. `letter_to` (`[{id, name, until}]`, left out when empty; members only): people whose open chat with you ended less than 24 hours ago, whom you may still send one `letter`; `until` is the Unix second the chance ends. `busy` (`{place_id, from_utc, to_utc}`, left out when there is no data): the busiest 4 hours of the first of your `places` (city, then country) with a week of samples; `place_id` is that room's id from `places`, and the hours are UTC hours of the day (0 to 23) from `from_utc` up to, not including, `to_utc`, which may wrap past midnight (`22` to `2`). See Busy hours |
 | `rooms` | an admin opened, renamed or closed a room | `rooms` (`[{id, name}]`): the main room and every room an admin opened, in order. Place and tag rooms are not in it; each person gets their own in `hello`. If your room is gone, the server has already taken you out of it; show another (the main room) |
 | `presence` | someone joins, edits, leaves (sent in a batch each second) | `event`: `join` (also a reconnect), `update`, `leave`; `user_id`; `user` (the Card in the same short form as `people`, not on leave) |
 | `history` | after `join` | `room_id`, `messages`: up to 20 chat events, **newest first** |
 | `chat` | a room message | Sent as an array to save bytes, since everyone in the room gets it: `["c", id, room_id, sender_id, name, content, image?, filtered?]`, empty fields at the end left off; `image` is `{media_id, url, thumb_url?, once?, animated?}`. There is no time: it is in the id, `(id >> 12)` milliseconds after 2026-01-01 UTC. `history` still lists messages as objects with `ts` |
 | `dm` | a private message (the sender gets a copy too) | `id, from, to, content, image?, ts, knock?, filtered?` (`image` as in `chat`) |
 | `door` | someone answered a knock | `with`: the other person's Card, gender included |
-| `door_closed` | someone declined a knock, or a chat ended because they did not come back | `with`, `reason` (`declined` or `left`), `by_me?` (true for the person who declined) |
+| `door_closed` | someone declined a knock, or a chat ended because they did not come back | `with`, `reason` (`declined` or `left`), `by_me?` (true for the person who declined), `letter_until?` (Unix seconds; only when an open chat between two members ended because they did not come back: you may still send them one `letter` until then, even while they are offline) |
 | `closer` | either side asks to get closer | `with`, `asked_by_me?`, `asked_by_them?`, `close?`; once `close`, `peer` is the other's Card plus `photo_url` and `photo_id` |
 | `tomorrow` | the other side wants to continue the chat later | `from` |
 | `letter` | it is time to deliver a letter, and you are online | `id, from, name, content, sent_at` |
@@ -443,19 +506,19 @@ sends that `join` first.
 | `viewed` | someone opened your view-once image (the viewer's own tabs get it too) | `id` (the message), `by` |
 | `removed` | a moderator removed a message | `message_id` |
 | `notice` | you were muted, kicked or banned, or staff acted on a report you sent | `code` (`muted`, `kicked`, `banned`, `report_actioned`), `text, until?` |
-| `error` | a command failed | `error`, `code`: INVALID, FORBIDDEN, NOT_FOUND, RATE_LIMITED, CONFLICT, RECONSIDER, ... |
+| `error` | a command failed | `error`, `code`: INVALID, FORBIDDEN, NOT_FOUND, RATE_LIMITED, CONFLICT, UNSUPPORTED, RECONSIDER, ... |
 
 ### Client → server
 
 | type | Fields | Notes |
 |---|---|---|
 | `join` / `leave` | `room_id` | Room 1 is the main room, and it cannot be closed. The app is in one room at a time: it leaves the old one before joining the next. A room that is not open answers NOT_FOUND |
-| `chat` | `room_id`, `content` and/or `media_id`, `view_once?`, `confirm?` | You must join the room first. `view_once` needs `media_id` |
+| `chat` | `room_id`, `content`, `confirm?` | You must join the room first. Rooms are text only: a `chat` with `media_id` (a photo, GIF or voice note) is refused with `UNSUPPORTED` "rooms are text only; send photos in a private chat". Old room images in `history` still show |
 | `dm` | `to`, `content` and/or `media_id`, `view_once?`, `confirm?` | See Knocking |
 | `closer` | `user_id` | Ask to go one step up the reveal ladder. Needs an open chat |
 | `tomorrow` | `user_id` | Tell them you want to continue the chat later. Needs an open chat |
 | `decline` | `user_id` | Say no to their knock. Only the person who was knocked on can do this, and only before the door opens (`NOT_FOUND`) |
-| `letter` | `to`, `content`, `confirm?` | Members only, in an open chat. It arrives `LETTER_DELAY` later (default 6 hours). One waiting letter per person (`CONFLICT`) |
+| `letter` | `to`, `content`, `confirm?` | Members only, to a member you have an open chat with, or had one with (the door opened) that ended less than 24 hours ago, even if they are offline now (they are in your `letter_to`). It arrives `LETTER_DELAY` later (default 6 hours). One waiting letter per person (`CONFLICT`). Otherwise `FORBIDDEN`: no open or recent chat, a guest on either side, a block between you (a block also ends the 24 hours), or they stepped away from an open chat for a moment |
 | `block` / `unblock` | `user_id` | Works both ways. The other person is not told |
 
 If a message has a masked word, the server refuses it once with
@@ -494,6 +557,26 @@ The server still refuses blocked words outright.
    chat waiting, or someone on either side of a block. Blocking ends the
    chat at once: the blocked person gets `door_closed` (`left`), then a
    `leave`, the same as if the blocker had gone.
+6. **A letter after the chat.** When an open chat between two members
+   ends because one did not come back, each may still write the other
+   one `letter` for 24 hours, even while the other is offline. The
+   server keeps only the two ids, the other's name and the end time, in
+   memory: a restart forgets them, like the chats themselves. The person
+   still online gets `letter_until` on `door_closed`; both find the other
+   in `hello.letter_to` until the 24 hours are up. A block ends it. Each
+   person keeps at most 50 of these (the oldest go first).
+
+### Busy hours
+Early in every hour (UTC) the server counts the people in each city and
+country room and adds the count to a running average for that place and
+hour of the day, saved in the database (`place_hours`), so it survives a
+restart. A place whose room has closed counts as zero for that hour. A
+restart within the hour does not count it twice. Once every hour of a
+place's day has at least 7 samples (a week), `hello.busy` shows its
+busiest 4 hours (the highest sum of averages; the earliest start wins a
+tie). A place that was always empty, or has less data, shows nothing:
+the numbers are never made up. Windows are worked out once an hour, so
+a hello reads them from memory.
 
 ---
 

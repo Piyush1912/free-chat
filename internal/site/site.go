@@ -176,18 +176,22 @@ func landingPages() []Page {
 	return out
 }
 
-// Robots keeps crawlers on the public pages: the API, images, faces and
-// the socket are not content, and there are millions of face URLs. The
-// sitemap line needs a full URL, so it is left out when base is empty.
+// Robots keeps crawlers on the public pages: the API, images, faces, the
+// socket and the health check are not content, and there are millions of
+// face URLs. Crawl spent on them is crawl not spent on the pages that
+// rank. The sitemap line needs a full URL, so it is left out when base is
+// empty.
 func Robots(base string) string {
-	rules := "User-agent: *\nAllow: /\nDisallow: /auth/\nDisallow: /media/\nDisallow: /avatar/\nDisallow: /admin\nDisallow: /me\nDisallow: /ws\n"
+	rules := "User-agent: *\nAllow: /\nDisallow: /auth/\nDisallow: /media/\nDisallow: /avatar/\nDisallow: /admin\nDisallow: /me\nDisallow: /ws\nDisallow: /healthz\n"
 	if base == "" {
 		return rules
 	}
 	return rules + "\nSitemap: " + base + "/sitemap.xml\n"
 }
 
-// Sitemap lists the home page and every page in pages.
+// Sitemap lists the home page and every page in pages. The home page has
+// no date of its own, so it takes the newest page's: a lastmod that moves
+// only when something changed is one search engines keep trusting.
 func Sitemap(base string, pages []Page) string {
 	var b strings.Builder
 	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>` + "\n" + `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">` + "\n")
@@ -198,11 +202,21 @@ func Sitemap(base string, pages []Page) string {
 		}
 		b.WriteString("</url>\n")
 	}
-	url("/", "")
+	url("/", newestUpdate(pages))
 	for _, p := range pages {
 		url(p.Path, p.Updated)
 	}
 	url("/faces", "")
 	b.WriteString("</urlset>\n")
 	return b.String()
+}
+
+// newestUpdate is the latest Updated date in pages. Dates are YYYY-MM-DD,
+// so the largest string is the newest.
+func newestUpdate(pages []Page) string {
+	newest := ""
+	for _, p := range pages {
+		newest = max(newest, p.Updated)
+	}
+	return newest
 }

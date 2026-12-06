@@ -3,7 +3,8 @@
 // text that Brotli and gzip make four to six times smaller, and serving
 // from memory skips a disk read per request. A file edited on disk is
 // picked up by its modification time, so a running server never serves
-// stale code.
+// stale code. On a live site (NewBundled) a file is looked at on disk at
+// most once a second, so a busy page costs no disk call per request.
 package static
 
 import (
@@ -15,6 +16,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/v3danth/free-chat/internal/httpx"
@@ -44,23 +46,31 @@ var immutablePrefixes = []string{"/flags/"}
 // 120 ms for a 90 KB flag but over 300 ms for the 180 KB one.
 const bestQualityUpTo = 128 << 10
 
+// maxMissing bounds the names remembered as not found, so random paths
+// cannot grow the map without limit; it is emptied when full.
+const maxMissing = 4096
+
 type asset struct {
-	mod  time.Time
-	size int64
+	mod          time.Time
+	size         int64
+	cacheControl string
+	checkedAt    atomic.Int64 // Unix nanoseconds of the last look at the file on disk
 	httpx.Payload
 }
 
 type Server struct {
-	root   string
-	mu     sync.RWMutex
-	cache  map[string]*asset
-	bundle *bundler // nil serves each module from disk
+	root    string
+	recheck time.Duration // how long a look at the disk stays good; 0 looks every time
+	mu      sync.RWMutex
+	cache   map[string]*asset // by the path asked for, so "/" finds index.html
+	missing map[string]int64  // path -> Unix nanoseconds it was found missing
+	bundle  *bundler          // nil serves each module from disk
 }
 
 // New serves root as it is on disk, one module per request: what
 // development wants, since an edit shows on the next reload.
 func New(root string) *Server {
-	return &Server{root: root, cache: map[string]*asset{}}
+	return &Server{root: root, cache: map[string]*asset{}, missing: map[string]int64{}}
 }
 
 // NewBundled serves root with app.js and every module it imports as one
@@ -74,6 +84,7 @@ func NewBundled(root string) (*Server, error) {
 	}
 	s := New(root)
 	s.bundle = b
+	s.recheck = recheckEvery
 	return s, nil
 }
 
@@ -84,28 +95,92 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		p.Serve(w, r)
 		return
 	}
-	file := filepath.Join(s.root, filepath.FromSlash(name))
-	info, err := os.Stat(file)
-	if err == nil && info.IsDir() {
-		name, file = path.Join(name, "index.html"), filepath.Join(file, "index.html")
-		info, err = os.Stat(file)
+	now := time.Now().UnixNano()
+	if a := s.fresh(name, now); a != nil {
+		serveAsset(w, r, a)
+		return
 	}
-	if err != nil || !info.Mode().IsRegular() {
+	if s.isKnownMissing(name, now) {
 		http.NotFound(w, r)
 		return
 	}
-	w.Header().Set("Cache-Control", cacheControl(name))
+	file, info, ok := s.resolve(name)
+	if !ok {
+		s.noteMissing(name, now)
+		http.NotFound(w, r)
+		return
+	}
 	if info.Size() > maxCached {
+		w.Header().Set("Cache-Control", cacheControl(name))
 		http.ServeFile(w, r, file)
 		return
 	}
-	a, err := s.load(name, file, info)
+	a, err := s.load(name, file, info, now)
 	if err != nil {
 		http.Error(w, "could not read file", http.StatusInternalServerError)
 		return
 	}
+	serveAsset(w, r, a)
+}
+
+func serveAsset(w http.ResponseWriter, r *http.Request, a *asset) {
+	w.Header().Set("Cache-Control", a.cacheControl)
 	w.Header().Set("Last-Modified", a.mod.UTC().Format(http.TimeFormat))
 	a.Serve(w, r)
+}
+
+// resolve finds the file on disk for name, the folder's index.html for a
+// folder.
+func (s *Server) resolve(name string) (string, fs.FileInfo, bool) {
+	file := filepath.Join(s.root, filepath.FromSlash(name))
+	info, err := os.Stat(file)
+	if err == nil && info.IsDir() {
+		file = filepath.Join(file, "index.html")
+		info, err = os.Stat(file)
+	}
+	if err != nil || !info.Mode().IsRegular() {
+		return "", nil, false
+	}
+	return file, info, true
+}
+
+// fresh is the cached asset for name when its last look at the disk is
+// recent enough to trust without another.
+func (s *Server) fresh(name string, now int64) *asset {
+	if s.recheck == 0 {
+		return nil
+	}
+	s.mu.RLock()
+	a := s.cache[name]
+	s.mu.RUnlock()
+	if a == nil || now-a.checkedAt.Load() >= int64(s.recheck) {
+		return nil
+	}
+	return a
+}
+
+// isKnownMissing: name was not on disk at a recent look, so crawlers and
+// scanners asking for made-up paths cost no disk call each.
+func (s *Server) isKnownMissing(name string, now int64) bool {
+	if s.recheck == 0 {
+		return false
+	}
+	s.mu.RLock()
+	at, ok := s.missing[name]
+	s.mu.RUnlock()
+	return ok && now-at < int64(s.recheck)
+}
+
+func (s *Server) noteMissing(name string, now int64) {
+	if s.recheck == 0 {
+		return
+	}
+	s.mu.Lock()
+	if len(s.missing) >= maxMissing {
+		clear(s.missing)
+	}
+	s.missing[name] = now
+	s.mu.Unlock()
 }
 
 // bundled returns the in-memory build of name in bundle mode, with its
@@ -155,24 +230,27 @@ func brotliQuality(size int) int {
 
 // load returns the cached asset for name, rebuilding it when the file on
 // disk changed since it was cached.
-func (s *Server) load(name, file string, info fs.FileInfo) (*asset, error) {
+func (s *Server) load(name, file string, info fs.FileInfo, now int64) (*asset, error) {
 	s.mu.RLock()
 	a := s.cache[name]
 	s.mu.RUnlock()
 	if a != nil && a.mod.Equal(info.ModTime()) && a.size == info.Size() {
+		a.checkedAt.Store(now)
 		return a, nil
 	}
 	body, err := os.ReadFile(file)
 	if err != nil {
 		return nil, err
 	}
-	ctype := mime.TypeByExtension(path.Ext(name))
+	ctype := mime.TypeByExtension(path.Ext(file))
 	if ctype == "" {
 		ctype = http.DetectContentType(body)
 	}
-	a = &asset{mod: info.ModTime(), size: info.Size(), Payload: httpx.NewBrotliPayload(ctype, body, brotliQuality(len(body)))}
+	a = &asset{mod: info.ModTime(), size: info.Size(), cacheControl: cacheControl(name), Payload: httpx.NewBrotliPayload(ctype, body, brotliQuality(len(body)))}
+	a.checkedAt.Store(now)
 	s.mu.Lock()
 	s.cache[name] = a
+	delete(s.missing, name)
 	s.mu.Unlock()
 	return a, nil
 }

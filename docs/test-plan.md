@@ -1,6 +1,6 @@
 # Drift: test plan
 
-Nov 20, 2026
+Nov 20, 2026; updated Dec 5, 2026 for the Tonight design.
 
 ## Problem
 
@@ -46,32 +46,36 @@ All findings are listed together at the end.
 | 3 | CHAT | web/core/state.js | code | 7 | 20 |
 | 4 | LADDER | web/core/state.js | code | 4 | 10 |
 | 5 | ONCE | web/media/private-image.js | code | 4 | 9 |
-| 6 | ENTRY | web/session/enter.js, app.js | doc only | 5 | 22 |
+| 6 | ENTRY | web/session/enter.js, app.js | doc only | 5 | 23 |
 | 7 | COMPOSER | web/room/shell.js | doc only | 3 | 10 |
 | 8 | FEED | web/room/feed.js | doc only | 2 | 8 |
 | 9 | MENTION | web/ui/mentions.js | doc only | 2 | 8 |
 | 10 | UPLOAD | web/media/media.js | doc only | 5 | 14 |
-| 11 | GIF | web/media/media.js | doc only | 7 | 15 |
-| 12 | PHOTO | web/media/shots.js | doc only | 6 | 17 |
-| 13 | PEOPLE | web/room/people.js | doc only | 3 | 16 |
-| 14 | PERSON | web/room/people.js | doc only | 2 | 8 |
-| 15 | TRAY | web/room/knocks.js | doc only | 3 | 11 |
+| 11 | SHARE | web/media/media.js | doc only | 3 | 4 |
+| 12 | PHOTO | web/media/shots.js | doc only | 6 | 15 |
+| 13 | PEOPLE | web/room/people.js, tonight.js | doc only | 3 | 14 |
+| 14 | PERSON | web/room/people.js | doc only | 2 | 9 |
+| 15 | KNOCK | web/room/knocks.js, chats.js | doc only | 3 | 5 |
 | 16 | CHATS | web/room/chats.js, thread.js | doc only | 3 | 12 |
-| 17 | MENU | web/room/thread.js | doc only | 2 | 9 |
-| 18 | LETTER | web/room/letters.js | doc only | 5 | 9 |
-| 19 | PROMISE | web/room/closeness.js | doc only | 3 | 5 |
-| 20 | NOTE | web/room/closeness.js | doc only | 2 | 4 |
-| 21 | CARD | web/ui/me.js | doc only | 4 | 15 |
-| 22 | SOUNDS | web/ui/topbar.js, sounds.js | doc only | 2 | 7 |
+| 17 | LEAVE | web/room/thread.js | doc only | 2 | 5 |
+| 18 | LETTER | web/room/letters.js, thread.js | doc only | 6 | 12 |
+| 19 | REACH | web/ui/reach.js | doc only | 2 | 7 |
+| 20 | ACCOUNT | web/ui/me.js | doc only | 4 | 8 |
+| 21 | CARD | web/ui/me.js | doc only | 4 | 14 |
+| 22 | SOUNDS | web/ui/me.js, sounds.js | doc only | 2 | 6 |
 | 23 | REPORT | web/ui/report.js | doc only | 5 | 15 |
 | 24 | BLOCK | web/room/people.js, web/ui/blocks.js | doc only | 3 | 7 |
 | 25 | SESSION | web/session/session.js, app.js | doc only | 4 | 10 |
 | 26 | DESK | web/desk/desk.js, overview.js | doc only | 5 | 30 |
 | 27 | PUBLIC | internal/site, web/faces.* | doc only | 2 | 14 |
 | 28 | PHONE | web/room/layout.js | doc only | 3 | 10 |
-| 29 | ROOM | web/room/rooms.js | doc only | 3 | 8 |
+| 29 | ROOM | web/room/rooms.js | doc only | 2 | 5 |
+| 30 | VOICE | web/media/voice.js | doc only | 5 | 8 |
 
-29 machines, 111 states, 352 moves. Each move has an id below.
+30 machines, 356 moves. Each move has an id below. The PROMISE and NOTE
+machines, the knock tray and the chat menu were cut with the Tonight design
+(docs/design/tonight/README.md); REACH and ACCOUNT are new. The GIF picker
+was cut from chats too; SHARE (Photo, Voice note) took its place.
 
 ---
 
@@ -260,9 +264,9 @@ The reveal ladder inside an open chat. The table is `LADDER` in
 | LADDER-5 | asked | asked | asked | |
 | LADDER-6 | asked | close | close | they pressed it too |
 | LADDER-7 | invited | invited | invited | |
-| LADDER-8 | invited | close | close | I pressed Get closer too |
+| LADDER-8 | invited | close | close | I pressed Get closer (the bar said they want to) |
 | LADDER-9 | close | close | close | |
-| LADDER-10 | close | photos | close | profile photos show, the photo button appears |
+| LADDER-10 | close | photos | close | profile photos show, Share appears |
 
 `LADDER-10` is not a table move. It is what `close` unlocks: the other
 person's `photo_url`, and photos in the composer.
@@ -297,7 +301,7 @@ A view-once photo, recipient side. The table is `ONCE` in
 | ONCE-5 | opening | failed | sealed | no answer; nothing was claimed |
 | ONCE-6 | open | close | spent | Close |
 | ONCE-7 | open | expose | spent | focus lost, tab hidden, screenshot keys, print |
-| ONCE-8 | open | timeout | spent | 10 seconds of holding |
+| ONCE-8 | open | timeout | spent | 10 seconds after the tap; nothing to hold |
 | ONCE-9 | sent | viewed | opened | sender side: they opened it |
 
 ```mermaid
@@ -321,18 +325,21 @@ F13, fixed).
 
 ## 6. ENTRY (doc only)
 
-The enter screen: Guest, Create account and Sign in tabs.
+The enter screen: one card with Guest, Sign in and Create account tabs.
+Members are also made from Me (Save my card, see CARD). The card follows
+the FORM machine (editing, invalid, sending, refused, done; see
+docs/design/form-states.md) and shows it as `data-state`.
 
 | id | state | event | next | notes |
 | --- | --- | --- | --- | --- |
-| ENTRY-1 | editing | pick tab | editing | what was typed stays |
-| ENTRY-2 | editing | submit, no gender | editing | "Pick who you are." |
-| ENTRY-3 | editing | submit, terms not ticked | editing | "Tick the box to agree..." |
-| ENTRY-4 | editing | submit (guest, join) | proving | the button is disabled |
-| ENTRY-5 | editing | submit (sign in) | sending | |
+| ENTRY-1 | editing | load | editing | a free name is already filled in; the mask follows it |
+| ENTRY-2 | editing | submit, fields empty or wrong | invalid | a red message under each field; cursor on the first; nothing sent |
+| ENTRY-3 | editing | switch tabs | editing | Sign in and Create account are tabs; what was typed stays |
+| ENTRY-4 | editing | submit (guest) | proving | the button is disabled |
+| ENTRY-5 | Sign in tab | submit | sending | |
 | ENTRY-6 | proving | proof ready | sending | solved in a worker |
 | ENTRY-7 | proving | challenge unreachable | failed | must say it plainly |
-| ENTRY-8 | sending | 201 or 200 | done | SCREEN room |
+| ENTRY-8 | sending | 201 or 200 | done | SCREEN room, on Tonight |
 | ENTRY-9 | sending | 400 bad field | failed | the server's words: name, age, email, password |
 | ENTRY-10 | sending | 400 reserved name | failed | "that name is reserved" |
 | ENTRY-11 | sending | 409 taken | failed | name online, or email registered |
@@ -341,19 +348,32 @@ The enter screen: Guest, Create account and Sign in tabs.
 | ENTRY-14 | sending | 5xx | failed | "Something went wrong on our side..." |
 | ENTRY-15 | sending | network down | failed | "Could not reach Drift..." |
 | ENTRY-16 | failed | fix and submit | proving | a fresh proof is used |
-| ENTRY-17 | done (join) | photo upload fails | done | account kept, toast |
+| ENTRY-17 | editing (a member's card kept) | load | Sign in tab | the email is filled in |
 | ENTRY-18 | boot | saved login refused | editing | the reason is shown, login dropped |
 | ENTRY-19 | boot | network error | editing | the reason is shown, login kept, Try again offered |
 | ENTRY-20 | editing | saved card matches | editing | button reads "Continue as name" |
 | ENTRY-21 | editing (boot failed) | Try again | room | the saved login resumes |
 | ENTRY-22 | editing (boot failed) | Try again, still offline | editing | the reason again, Try again still there |
+| ENTRY-23 | editing | read the 18+ box | editing | a new card ticks "I am 18+ and agree to the Terms of Service and Privacy Policy", unticked at first; links to /terms and /privacy |
+| ENTRY-24 | Create account tab | submit, private email | refused | "Use an email from Gmail, Outlook, Yahoo, iCloud or AOL." under Email |
+| ENTRY-25 | invalid | type in the field | editing | its message goes |
+| ENTRY-26 | sending | press a tab | sending | tabs and button locked |
+| ENTRY-27 | editing | name with a space | invalid | "No spaces in a name." (server refuses it too) |
+| ENTRY-28 | editing | load, any tab, phone (320 and 390 wide) or laptop | editing | the whole card fits without scrolling |
+| ENTRY-29 | editing | look at Age | editing | a small box beside Name, not a full-width bar |
+| ENTRY-30 | editing | type an own tag | editing | it is added and saved on the card |
+| ENTRY-31 | room | look at the top bar | room | the mask and your own name, not "Me", also on a phone (cut with ... if long) |
+| ENTRY-32 | Save my card (Me) | submit, private email | refused | the same provider rule as Create account |
+| ENTRY-33 | any sheet open | phone back button | sheet closed | stays on Drift; an open chat closes back to the list the same way |
 
 ```mermaid
 stateDiagram-v2
     [*] --> editing
-    editing --> editing: tab / local check fails
-    editing --> proving: submit (guest, join)
-    editing --> sending: submit (sign in)
+    editing --> editing: switch tabs
+    editing --> invalid: submit, a field is wrong
+    invalid --> editing: type or pick
+    editing --> proving: submit (guest, new account)
+    editing --> sending: submit (Sign in tab)
     proving --> sending: proof ready
     proving --> failed: challenge unreachable
     sending --> done: 200 / 201
@@ -447,7 +467,8 @@ stateDiagram-v2
 
 ## 10. UPLOAD (doc only)
 
-The photo button and the send sheet.
+Photo in the Share sheet, and the send sheet. Every photo the app sends
+in a private chat is view once.
 
 | id | state | event | next | notes |
 | --- | --- | --- | --- | --- |
@@ -456,14 +477,14 @@ The photo button and the send sheet.
 | UPLOAD-3 | uploading | 415 not an image | idle | toast, server words |
 | UPLOAD-4 | uploading | 413, 403, 429 | idle | toast, server words |
 | UPLOAD-5 | uploading | 5xx or network | idle | toast, plain words |
-| UPLOAD-6 | preview | Send photo | idle | frame sent, kept in Recent |
+| UPLOAD-6 | preview | Send photo | idle | frame sent, view once |
 | UPLOAD-7 | preview | Cancel, x or outside | idle | nothing sent |
 | UPLOAD-8 | preview | Blur faces on | blurring | |
 | UPLOAD-9 | blurring | the detector is done (in the browser, or the face service) | blurred | "n faces blurred", or "No faces found." |
 | UPLOAD-10 | blurring | no detector in the browser, and the face service off or failing | preview | switch turns off, says why |
 | UPLOAD-11 | blurred | Blur the whole photo | blurring | |
 | UPLOAD-12 | blurred | Blur faces off | preview | the original again |
-| UPLOAD-13 | preview | View once on | preview | remembered for next time |
+| UPLOAD-13 | preview | look at the sheet | preview | no View once switch; the line says it opens once, for 10 seconds |
 | UPLOAD-14 | preview (GIF) | Blur faces | preview | the switch is disabled |
 
 ```mermaid
@@ -480,57 +501,40 @@ stateDiagram-v2
     blurred --> preview: blur off
 ```
 
-## 11. GIF (doc only)
+## 11. SHARE (doc only)
 
-The GIF and photo picker.
+One word button beside a close chat's message box (web/media/media.js).
 
 | id | state | event | next | notes |
 | --- | --- | --- | --- | --- |
-| GIF-1 | closed | GIF button | recent or loading | Recent first when there are recents or search is off |
-| GIF-2 | recent | no recents | recent | "Photos and GIFs you send land here..." |
-| GIF-3 | recent | Clear recents | recent | empty again |
-| GIF-4 | recent | Upload tile | closed | upload, then sent at once |
-| GIF-5 | recent | tap a recent | closed | sent again |
-| GIF-6 | recent | GIFs tab | loading | |
-| GIF-7 | loading | results | results | provider credit shown |
-| GIF-8 | loading | 404, search off | off | "GIF search is not switched on..." |
-| GIF-9 | loading | no results | results | "No GIFs for that." |
-| GIF-10 | loading | error | results | the error in words |
-| GIF-11 | results | type a search | loading | waits 350 ms |
-| GIF-12 | results | tap a GIF | importing | |
-| GIF-13 | importing | 201 | closed | sent |
-| GIF-14 | importing | error | results | toast, picker stays |
-| GIF-15 | any | close | closed | requests stop |
+| SHARE-1 | closed | Share | open | Photo, Voice note (where the browser can record), Cancel; no Share before getting closer |
+| SHARE-2 | open | Cancel | closed | nothing sent |
+| SHARE-3 | open | Voice note | recorder | VOICE-1 |
+| SHARE-4 | open | Photo, pick a file | uploading | UPLOAD-1; a failed upload keeps the sheet |
 
 ```mermaid
 stateDiagram-v2
     [*] --> closed
-    closed --> recent: open
-    closed --> loading: open
-    recent --> loading: GIFs tab
-    loading --> results: ok / none / error
-    loading --> off: 404
-    results --> loading: search
-    results --> importing: tap
-    importing --> closed: 201
-    importing --> results: error
-    recent --> closed: pick / upload
+    closed --> open: Share
+    open --> closed: Cancel
+    open --> recorder: Voice note
+    open --> uploading: Photo
 ```
 
 ## 12. PHOTO (doc only)
 
-A photo in a chat, and the full-screen viewer.
+A photo in a private chat, and the full-screen viewer. (Rooms take no
+photos since the Tonight design; old room lines that hold one still draw
+it veiled until tapped, so that code stays, untested here.)
 
 | id | state | event | next | notes |
 | --- | --- | --- | --- | --- |
-| PHOTO-1 | veiled | tap | unveiled | a room photo from someone else |
-| PHOTO-2 | unveiled | tap | viewer | |
 | PHOTO-3 | mine | tap | viewer | never veiled |
 | PHOTO-4 | viewer | Close | closed | the canvas is wiped |
 | PHOTO-5 | viewer | Report | report sheet | reports the message |
 | PHOTO-6 | viewer | load fails | closed | toast |
 | PHOTO-7 | thumbnail | load fails | broken | a placeholder |
-| PHOTO-8 | held | tap | viewer (hold) | a private photo |
+| PHOTO-8 | held | tap | viewer (hold) | a private photo that is not view once (only a raw frame sends one now) |
 | PHOTO-9 | viewer (hold) | press | shown | |
 | PHOTO-10 | shown | release | viewer (hold) | |
 | PHOTO-11 | viewer (hold) | expose | closed | screenshot keys also tell the sender |
@@ -543,9 +547,7 @@ A photo in a chat, and the full-screen viewer.
 
 ```mermaid
 stateDiagram-v2
-    [*] --> veiled
-    veiled --> unveiled: tap
-    unveiled --> viewer: tap
+    [*] --> viewer: mine, tap
     viewer --> closed: close / report / load fails / click outside
     viewer --> viewer: click on the photo
     held --> holdViewer: tap
@@ -556,27 +558,26 @@ stateDiagram-v2
 
 ## 13. PEOPLE (doc only)
 
-The "Here now" pane.
+Tonight, the home tab: the people in my city (the country below when the
+city is quiet, everyone when both are empty), newest first, people who
+turn me away last (web/room/tonight.js; unit tests in tools/e2e/unit).
 
 | id | state | event | next | notes |
 | --- | --- | --- | --- | --- |
-| PEOPLE-1 | empty | someone joins | list | |
-| PEOPLE-2 | list | join | list | card added at the end (Longest here) |
+| PEOPLE-1 | empty | someone joins | list | the pane is rebuilt with its first card |
+| PEOPLE-2 | list | join | list | card added at the top of its section (newest first) |
 | PEOPLE-3 | list | leave | list | card removed |
-| PEOPLE-4 | list | last one leaves | empty | "Nobody matches right now..." |
-| PEOPLE-5 | list | update | list | that card is redrawn (halo, tags) |
+| PEOPLE-4 | list | last one leaves | empty | "Nobody else is up right now..." |
+| PEOPLE-5 | list | update | list | that card is redrawn |
 | PEOPLE-6 | hidden | changes | stale | redrawn once it shows again |
 | PEOPLE-7 | list | tap a face | person sheet | |
 | PEOPLE-8 | list | Knock or Open chat | chat | |
-| PEOPLE-9 | list | has a photo | list | photo pill until close |
-| PEOPLE-10 | list | they take no knocks | list | Knock is off and reads "Not taking knocks" (F16) |
-| PEOPLE-11 | list | they take members' knocks, I am a guest | list | Knock is off and reads "Takes knocks from members". A member sees Knock (F16) |
+| PEOPLE-10 | list | they set "Nobody right now" | list | they leave my Tonight (staff still see them) |
+| PEOPLE-11 | list | they take members' knocks, I am a guest | list | Knock is off and reads "Takes knocks from members". A member sees Knock |
 | PEOPLE-12 | list | they change who can knock | list | that card's Knock turns on or off with them |
-| PEOPLE-13 | list | Men or Women | list | only that gender; a hidden gender shows only under Everyone |
-| PEOPLE-14 | list | A-Z or Longest here | list | ordered by name, or by arrival |
-| PEOPLE-15 | filtered | a card stops matching (they hide their gender) | list | that card leaves the list |
-| PEOPLE-16 | A-Z | join | list | card added in its A-Z place |
-| PEOPLE-17 | filtered | nobody matches | empty | "Nobody here matches. Try Everyone." |
+| PEOPLE-13 | list | they take women's knocks, I am a man | list | Knock is off and reads "Takes knocks from women"; a woman sees Knock |
+| PEOPLE-18 | list | read the heading | list | "Tonight" (or "Tonight in place") and "n here now", me included |
+| PEOPLE-19 | list | hello has busy | list | "London is busiest from 9 PM to 1 AM." in my own time; no line without a week of real counts |
 
 ```mermaid
 stateDiagram-v2
@@ -584,25 +585,24 @@ stateDiagram-v2
     empty --> list: join
     list --> list: join / leave / update
     list --> empty: last leaves
-    list --> hidden: Chats tab
-    hidden --> list: Here now tab
+    list --> hidden: Lounge or Chats tab
+    hidden --> list: Tonight tab
 ```
 
 ## 14. PERSON (doc only)
 
-Someone's card in a sheet.
+Someone's card in a sheet: one white Knock, Block and Report quiet below.
 
 | id | state | event | next | notes |
 | --- | --- | --- | --- | --- |
 | PERSON-1 | closed | open, they are here | open | |
 | PERSON-2 | closed | open, they left | closed | toast "X left." |
-| PERSON-3 | open | Report | report sheet | target: the person |
-| PERSON-4 | open | Block | closed | BLOCK |
-| PERSON-5 | open | Mention | closed | "@name " in the room box |
+| PERSON-3 | open | Report X | report sheet | target: the person |
+| PERSON-4 | open | Block X | closed | BLOCK |
 | PERSON-6 | open | Knock or Open chat | closed | the chat |
 | PERSON-7 | open | Close or outside | closed | |
 | PERSON-8 | open (staff) | Kick, Mute, Ban | closed | Ban asks first |
-| PERSON-9 | open | they take no knocks | open | Knock is off and says why, as on the card |
+| PERSON-9 | open | they turn me away | open | Knock is off and says why, as on the card |
 | PERSON-10 | open, close | Report photo | report sheet | target: their profile photo |
 
 ```mermaid
@@ -610,51 +610,46 @@ stateDiagram-v2
     [*] --> closed
     closed --> open: tap (here)
     closed --> closed: tap (left)
-    open --> closed: report / block / mention / knock / close
+    open --> closed: report / block / knock / close
 ```
 
-## 15. TRAY (doc only)
+## 15. KNOCK (doc only)
 
-Knocks waiting under the top bar.
+A knock for me: one toast with See, and the Chats list with knocks first
+and the red count on the Chats tab. (The knock tray was cut with the
+Tonight design.)
 
 | id | state | event | next | notes |
 | --- | --- | --- | --- | --- |
-| TRAY-1 | hidden | knock in | one | "X knocked", the words, Decline, Answer |
-| TRAY-2 | one | another knock | many | "n knocks waiting", See all, Answer newest |
-| TRAY-3 | one | Answer | hidden | the chat opens |
-| TRAY-4 | one | Decline | hidden | |
-| TRAY-5 | any | Later (x) | hidden | until a new knock |
-| TRAY-6 | hidden (later) | new knock | shown | |
-| TRAY-7 | one | knocker leaves | hidden | |
-| TRAY-8 | any | Chats list shows | hidden | knocks head the list there |
-| TRAY-9 | many | See all | hidden | the Chats list |
-| TRAY-10 | many | Answer newest | hidden | the newest chat opens |
-| TRAY-11 | many (two in one second) | Answer newest | hidden | the later knock opens: knocks are ordered by message id |
+| KNOCK-1 | any | knock in, chat not on screen | toast | "X knocked" with See |
+| KNOCK-2 | toast | See | chat | the knock opens, with Pass and Block |
+| KNOCK-3 | any | knock in | any | the Chats tab counts it; the list shows it first |
+| KNOCK-4 | incoming | Pass | removed | the knocker's chat says they passed |
+| KNOCK-5 | incoming | the knocker leaves | gone | the row says they left |
 
 ```mermaid
 stateDiagram-v2
-    [*] --> hidden
-    hidden --> one: knock
-    one --> many: knock
-    one --> hidden: answer / decline / later / they leave
-    many --> hidden: see all / answer newest / later
+    [*] --> quiet
+    quiet --> toast: knock
+    toast --> chat: See
+    toast --> quiet: times out (the knock waits in Chats)
 ```
 
 ## 16. CHATS (doc only)
 
-The Chats pane and one chat on screen. The chat's phase is CHAT; this
+The Chats tab and one chat on screen. The chat's phase is CHAT; this
 table is what each phase lets the user do.
 
 | id | state | event | next | notes |
 | --- | --- | --- | --- | --- |
-| CHATS-1 | empty | open the pane | empty | "No chats yet..." |
+| CHATS-1 | empty | open the tab | empty | "No chats yet..." and Go to Tonight |
 | CHATS-2 | none | send a knock | outgoing | text only |
-| CHATS-3 | none | knock refused | none | toast: takes no knocks, members only. Now only when they change it after the chat opened; before that Knock is off (PEOPLE-10) |
+| CHATS-3 | none | knock refused | none | toast: takes no knocks, members only, women or men only. Only when they change it after the chat opened; before that Knock is off |
 | CHATS-4 | none | 7th knock in 10 min | none | toast, RATE_LIMITED |
 | CHATS-5 | outgoing | type | outgoing | the box is disabled |
 | CHATS-6 | incoming | reply | open | |
-| CHATS-7 | incoming | Decline in the chat | removed | |
-| CHATS-8 | open | message in, chat not on screen | open | unread badge on the row and the tab |
+| CHATS-7 | incoming | Pass in the chat | removed | |
+| CHATS-8 | open | message in, chat not on screen | open | unread count on the row and the Chats tab |
 | CHATS-9 | open | open the chat | open | unread cleared |
 | CHATS-10 | open | they leave | gone | ended bar, row faded |
 | CHATS-11 | any | Back | list | |
@@ -668,26 +663,23 @@ stateDiagram-v2
     chat --> list: back
 ```
 
-## 17. MENU (doc only)
+## 17. LEAVE (doc only)
 
-The "more" sheet in a chat's header.
+The Leave sheet behind the Leave word in a chat's header. (The "more"
+menu and the one-tap panic button were cut with the Tonight design.)
 
 | id | state | event | next | notes |
 | --- | --- | --- | --- | --- |
-| MENU-1 | closed | more | open | items depend on the phase |
-| MENU-2 | open | View card | person sheet | only when they are here |
-| MENU-3 | open | Pick this up tomorrow | closed | PROMISE |
-| MENU-4 | open | Write a letter | letter sheet | open chat, both members |
-| MENU-5 | open | Note to self | note sheet | |
-| MENU-6 | open | Keep it plain | closed | the glow goes, item flips |
-| MENU-7 | open | Report | report sheet | target: the person |
-| MENU-8 | open | Block | closed | BLOCK |
-| MENU-9 | open | Close | closed | |
+| LEAVE-1 | closed | Leave | open | "Leave and block X", Report X, Cancel; Write a letter for two members in an open chat |
+| LEAVE-2 | open | Leave and block X | closed | blocked at once, the chat is gone; toast with Undo (BLOCK) |
+| LEAVE-3 | open | Report X | report sheet | target: the person |
+| LEAVE-4 | open | Write a letter | letter sheet | open chat, both members |
+| LEAVE-5 | open | Cancel or outside | closed | nothing changes |
 
 ```mermaid
 stateDiagram-v2
     [*] --> closed
-    closed --> open: more
+    closed --> open: Leave
     open --> closed: any item
 ```
 
@@ -703,9 +695,12 @@ Letters between members.
 | LETTER-4 | waiting | write a second one | writing | the sheet waits for the server, stays open with the words, and says "Not sent. Your last letter to them has not arrived yet." |
 | LETTER-5 | waiting | time comes, they are here | arrived | toast "A letter from X arrived" |
 | LETTER-6 | arrived | Letters row | read | badge clears |
-| LETTER-7 | menu | a guest in the chat | no item | members only |
+| LETTER-7 | Leave sheet | a guest in the chat | no item | members only |
 | LETTER-8 | writing | RECONSIDER | reconsider | Edit opens the letter again |
 | LETTER-9 | writing | Close | closed | |
+| LETTER-10 | open chat between members | they do not come back (door_closed left, letter_until) | ended, may write | "Write a letter" in the ended bar |
+| LETTER-11 | ended, may write | reload | past, may write | hello.letter_to keeps the offer on the kept chat |
+| LETTER-12 | past, may write | Write a letter, Send | waiting | the server allows one letter within 24 hours |
 
 ```mermaid
 stateDiagram-v2
@@ -717,75 +712,86 @@ stateDiagram-v2
     writing --> closed: close
     waiting --> arrived: delivered
     arrived --> read: open Letters
+    ended --> writing: Write a letter (24 hours)
 ```
 
-## 19. PROMISE (doc only)
+## 19. REACH (doc only)
 
-"Pick this up tomorrow".
+Who can knock on you: the bar on top of Tonight and the same choices in
+Me. Five choices; a tap saves at once.
 
 | id | state | event | next | notes |
 | --- | --- | --- | --- | --- |
-| PROMISE-1 | none | I pick it up tomorrow | promised | my marker, toast, "pick up" pill |
-| PROMISE-2 | none | they promised | asked | their marker with Me too |
-| PROMISE-3 | asked | Me too | promised | |
-| PROMISE-4 | promised | they come back on a new visit | promised | "X is here" toast, once |
-| PROMISE-5 | promised | 3 days pass | none | it lapses |
-
-```mermaid
-stateDiagram-v2
-    [*] --> none
-    none --> promised: I promise
-    none --> asked: they promise
-    asked --> promised: me too
-    promised --> none: 3 days
-```
-
-## 20. NOTE (doc only)
-
-A note to self about someone, kept on this device.
-
-| id | state | event | next | notes |
-| --- | --- | --- | --- | --- |
-| NOTE-1 | closed | Note to self | editing | |
-| NOTE-2 | editing | Save with text | closed | the note shows in their memory card |
-| NOTE-3 | editing | Save empty | closed | the note is removed |
-| NOTE-4 | editing | Close | closed | unchanged |
+| REACH-1 | closed | read the bar | closed | the setting as a sentence: "Anyone can knock on you." |
+| REACH-2 | closed | Change | open | five choices, the saved one checked |
+| REACH-3 | open | pick one | closed | saved; toast "Saved"; the sentence follows |
+| REACH-4 | open | save fails | open | the old choice is back; "Not saved..." |
+| REACH-5 | open | Close | closed | nothing changes |
+| REACH-6 | Me | Who can knock | panel | the same five choices |
+| REACH-7 | Only women | a man knocks (raw frame) | refused | FORBIDDEN "they only take knocks from women" |
 
 ```mermaid
 stateDiagram-v2
     [*] --> closed
-    closed --> editing: open
-    editing --> closed: save / close
+    closed --> open: Change
+    open --> closed: pick (saved) / close
+    open --> open: save fails
+```
+
+## 20. ACCOUNT (doc only)
+
+Me: the list, Save my card for a guest, Account for a member, and Leave
+Drift.
+
+| id | state | event | next | notes |
+| --- | --- | --- | --- | --- |
+| ACCOUNT-1 | closed | Me | open | My card, Who can knock, Sounds, Blocked people, Save my card or Account, Moderators' desk (staff), Leave Drift |
+| ACCOUNT-2 | guest | Save my card, good email and password | member | same name, card and chats; Me now shows Account |
+| ACCOUNT-3 | member | Change password | member | a new login; the socket reconnects; the old token stops working |
+| ACCOUNT-4 | change password | wrong current password | open | "your current password is not right" |
+| ACCOUNT-5 | member or guest | Delete my account, wrong name | open | "type your name exactly..." |
+| ACCOUNT-6 | member or guest | Delete my account, the name typed | enter | "Your account is deleted."; the name is free again |
+| ACCOUNT-7 | open | Leave Drift | asking | one question: Cancel or Leave Drift |
+| ACCOUNT-8 | asking | Cancel | room | nothing changes |
+
+```mermaid
+stateDiagram-v2
+    [*] --> closed
+    closed --> open: Me
+    open --> member: save my card
+    open --> asking: leave drift
+    asking --> closed: cancel
+    asking --> enter: leave
+    open --> enter: delete (name typed)
 ```
 
 ## 21. CARD (doc only)
 
-Edit your card. Settings save at once; tags, about, location and the photo
+My card, from Me. The two switches save at once; about, tags and the photo
 save with Save.
 
 | id | state | event | next | notes |
 | --- | --- | --- | --- | --- |
-| CARD-1 | closed | my pill | open | |
-| CARD-2 | other people | my gender | halo | blue for a man, pink for a woman; none for other genders or a hidden gender |
-| CARD-3 | open | who can knock | saving | |
+| CARD-1 | closed | Me, My card | open | |
 | CARD-4 | open | hide my gender | saving | |
 | CARD-5 | saving | 200 | open | toast "Saved" |
-| CARD-6 | saving | error | open | "Not saved. ... Your old choice is back."; the control shows the saved value |
+| CARD-6 | saving | error | open | "Not saved. ... Your old choice is back."; the switch shows the saved value |
 | CARD-7 | open (member) | Change photo | uploading | |
 | CARD-8 | uploading | 201 | open | the preview shows the photo |
 | CARD-9 | uploading | error | open | error in words |
 | CARD-10 | open (member) | Remove photo | open | face shown; saved on Save |
-| CARD-11 | open (guest) | photo | open | no buttons; "Create an account to add your own photo" |
+| CARD-11 | open (guest) | photo | open | no buttons; "Save your card to add your own photo" |
 | CARD-12 | open | Save | closed | toast "Saved" |
 | CARD-13 | open | Save fails | open | error in words, nothing lost |
 | CARD-14 | open | Close | closed | unsaved tags and about are dropped |
-| CARD-15 | other people | my settings | changed | knock refused, gender and halo hidden |
+| CARD-15 | other people | my settings | changed | gender hidden on my card |
+| CARD-16 | open | hide my city | saving | my city leaves my card |
 
 ```mermaid
 stateDiagram-v2
     [*] --> closed
-    closed --> open: pill
-    open --> saving: knocks / gender
+    closed --> open: Me, My card
+    open --> saving: a switch
     saving --> open: 200 / error
     open --> uploading: change photo
     uploading --> open: 201 / error
@@ -794,21 +800,22 @@ stateDiagram-v2
 
 ## 22. SOUNDS (doc only)
 
+Sounds, from Me: two switches.
+
 | id | state | event | next | notes |
 | --- | --- | --- | --- | --- |
-| SOUNDS-1 | closed | bell | open | |
-| SOUNDS-2 | open | sounds off | open | bell shows crossed out, saved |
+| SOUNDS-1 | closed | Me, Sounds | open | |
+| SOUNDS-2 | open | sounds off | open | saved |
 | SOUNDS-3 | open | sounds on | open | |
-| SOUNDS-4 | open | Knocks, Room chatter, Vibrate | open | saved |
-| SOUNDS-5 | open | a sample | open | plays it |
+| SOUNDS-4 | open | Vibrate | open | saved (only where the phone can vibrate) |
 | SOUNDS-6 | open | Close | closed | |
 | SOUNDS-7 | any | reload | same | settings kept on this device |
 
 ```mermaid
 stateDiagram-v2
     [*] --> closed
-    closed --> open: bell
-    open --> open: switch / sample
+    closed --> open: Me, Sounds
+    open --> open: switch
     open --> closed: close
 ```
 
@@ -854,15 +861,15 @@ stateDiagram-v2
 
 | id | state | event | next | notes |
 | --- | --- | --- | --- | --- |
-| BLOCK-1 | visible | Block (card, chat menu, knock) | blocked | chat and card removed, toast |
+| BLOCK-1 | visible | Block X (card sheet, knock) | blocked | chat and card removed, toast |
 | BLOCK-2 | blocked | other side | blocked | they see "X left"; the chat ends |
 | BLOCK-3 | blocked | they write | blocked | their message is refused |
 | BLOCK-4 | blocked | they post in the room | blocked | I do not see it |
-| BLOCK-5 | blocked | Blocked people in my card | blocked | the name, kept on this device, with Unblock |
+| BLOCK-5 | blocked | Me, Blocked people | blocked | the name, kept on this device, with Unblock |
 | BLOCK-6 | blocked | Unblock | unblocked | at once, no confirm; the row says "name is unblocked." with Undo; their card is back |
 | BLOCK-7 | unblocked | Undo | blocked | the row has Unblock again; their card goes |
-| BLOCK-8 | visible, in their chat | the shield in the chat header (panic exit) | blocked | one tap, no confirm: blocked, the chat and its kept copy gone, toast with Undo |
-| BLOCK-9 | blocked by the panic exit | Undo in the toast | unblocked | their card is back; the chat stays gone |
+| BLOCK-8 | visible, in their chat | Leave, then Leave and block X | blocked | blocked, the chat and its kept copy gone, toast with Undo |
+| BLOCK-9 | blocked from the Leave sheet | Undo in the toast | unblocked | their card is back; the chat stays gone |
 
 The server never lists blocks, so this device keeps the names
 (`drift.blocked.<id>`). A block made on another device is not listed.
@@ -871,7 +878,7 @@ The server never lists blocks, so this device keeps the names
 stateDiagram-v2
     [*] --> visible
     visible --> blocked: block
-    blocked --> unblocked: Unblock (my card)
+    blocked --> unblocked: Unblock (Me, Blocked people)
     unblocked --> blocked: Undo
 ```
 
@@ -881,13 +888,13 @@ How a session in a tab ends, or moves to another tab.
 
 | id | state | event | next | notes |
 | --- | --- | --- | --- | --- |
-| SESSION-1 | room | Leave | enter | "You left the room."; the device forgets the card |
+| SESSION-1 | room | Me, Leave Drift, confirm | enter | "You left the room."; the device forgets the card |
 | SESSION-2 | room | kicked or banned | enter | the server's words; the card stays ("Continue as") |
 | SESSION-3 | room | muted | room | toast |
 | SESSION-4 | away | someone takes my guest name, I reload | enter | "someone took your name while you were away" |
 | SESSION-5 | room (tab A) | tab B opens | elsewhere | "Drift is open in another tab." |
 | SESSION-6 | elsewhere | Use here | room | the other tab steps aside |
-| SESSION-7 | elsewhere (tab A) | Leave in tab B | enter | "You left the room." in both tabs |
+| SESSION-7 | elsewhere (tab A) | Leave Drift in tab B | enter | "You left the room." in both tabs |
 | SESSION-8 | desk (tab A) | tab B opens | elsewhere | today it keeps the socket (finding F1) |
 | SESSION-9 | room | socket drops | room | reconnects; chats and the feed come back |
 | SESSION-10 | room | reload | room | open chats and a waiting knock come back |
@@ -982,79 +989,71 @@ stateDiagram-v2
 
 ## 28. PHONE (doc only)
 
-On a phone (960 px wide or less) the room, Here now and Chats are tabs.
+On a phone (960 px wide or less) Tonight, Lounge and Chats are tabs along
+the bottom; a wide screen has the same three in the top bar.
 
 | id | state | event | next | notes |
 | --- | --- | --- | --- | --- |
-| PHONE-1 | room | Here now tab | people | |
-| PHONE-2 | room | Chats tab | chats | |
-| PHONE-3 | people | Room tab | room | mentions badge clears |
-| PHONE-4 | people | Knock | chats | that chat open |
+| PHONE-1 | any | Tonight tab | tonight | |
+| PHONE-2 | any | Chats tab | chats | |
+| PHONE-3 | any | Lounge tab | lounge | mentions badge clears |
+| PHONE-4 | tonight | Knock | chats | that chat open |
 | PHONE-5 | chats | Back | chats | the list |
-| PHONE-6 | not room | @me in the room | same | "@1" badge on Room |
+| PHONE-6 | not lounge | @me in the Lounge | same | "@1" badge on Lounge |
 | PHONE-7 | not chats | message in | same | count on Chats |
 | PHONE-8 | any | layout | same | no sideways scroll at 375 px |
-| PHONE-9 | enter | layout | enter | the form fits |
-| PHONE-10 | room | knock in | room | the tray does not cover the box |
+| PHONE-9 | enter | layout | enter | the card fits |
+| PHONE-10 | lounge | knock in | lounge | the toast does not cover the box |
 
 ```mermaid
 stateDiagram-v2
-    [*] --> room
-    room --> people: tab
-    room --> chats: tab
-    people --> room: tab
-    people --> chats: knock / tab
-    chats --> room: tab
+    [*] --> tonight
+    tonight --> lounge: tab
+    tonight --> chats: knock / tab
+    lounge --> tonight: tab
+    lounge --> chats: tab
+    chats --> tonight: tab
 ```
 
 ---
 
 ## 29. ROOM (doc only)
 
-Which public room this device shows. The server puts everyone in the main
+Which public room the Lounge shows. The server puts everyone in the main
 room, their country's and city's rooms and a room for each tag on their
 card, all at once, and names the room to show first: the most specific
-place room with 5 people in it, else the main room. Admins also open and
-close rooms on the desk, which people join by picking them. No room is
-ever left: rooms not on screen keep their lines and an unread count in
-the picker. With one room the pane's title reads "The Room"; with more it
-is a picker.
+place room with 5 people in it, else the main room. The Lounge shows that
+one room, with no picker (the Tonight design). Admins still open and
+close rooms on the desk. The Lounge is text only.
 
 | id | state | event | next | notes |
 | --- | --- | --- | --- | --- |
-| ROOM-1 | single | hello with one room | single | title only, no picker |
-| ROOM-2 | single | a room opens | picker | the picker lists every open room |
-| ROOM-3 | picker | pick another room | picker | the feed shows only its lines and new lines go to it; a desk room is joined, nothing is left |
-| ROOM-4 | picker | the room is renamed | picker | the new name shows; the person stays |
-| ROOM-5 | picker, in a room that closes | room closes | single or picker | back in the main room, toast "X closed. You are back in Y." |
-| ROOM-6 | picker | reload | picker | back in the same room |
-| ROOM-7 | any | hello, and the saved room has closed | single or picker | the room the server names first; no join sent |
-| ROOM-8 | picker | rooms close until one is left | single | the picker goes |
-| ROOM-9 | picker | a line in a room not on screen | picker | its unread count shows in the picker; a mention there still toasts |
-| ROOM-10 | any | hello from a place or with tags | picker | in the main, country, city and tag rooms at once; the first room is the place room with 5 people, else main |
+| ROOM-1 | any | hello | lounge | the room the server names first, titled "Lounge" (main) or "Place lounge" |
+| ROOM-5 | in a room that closes | room closes | main | back in the main room, toast "X closed. You are back in Y." |
+| ROOM-10 | any | hello from a place or with tags | lounge | in the main, country, city and tag rooms at once; lines from rooms not shown stay quiet |
+| ROOM-11 | lounge | a photo sent anyway (raw frame) | refused | UNSUPPORTED "rooms are text only; send photos in a private chat" |
+| ROOM-12 | lounge | look at the composer | lounge | no Share, file input or microphone |
 
 ```mermaid
 stateDiagram-v2
-    [*] --> single
-    single --> picker: a room opens
-    picker --> picker: pick / rename / reload
-    picker --> single: down to one room
+    [*] --> lounge
+    lounge --> main: its room closes
 ```
 
 ## 30. VOICE (doc only)
 
-A voice note, from the microphone button to someone playing it
-(web/media/voice.js). The microphone shows in the room and in private
-chats once both chose to get closer. The server re-encodes each note with
+A voice note, from Share, Voice note to someone playing it
+(web/media/voice.js). Share shows only in private chats once both chose
+to get closer (the Lounge is text only). The server re-encodes each note with
 ffmpeg and measures it.
 
 | id | state | event | next | notes |
 | --- | --- | --- | --- | --- |
-| VOICE-1 | idle | tap the microphone | recording | the browser asks for the microphone; refused: toast, stay idle |
+| VOICE-1 | idle | Share, Voice note | recording | the browser asks for the microphone; refused: toast, stay idle |
 | VOICE-2 | recording | Cancel or close | idle | nothing is sent; the microphone is let go |
 | VOICE-3 | recording | Stop, or 60 seconds | listening | the sender hears it back; under 0.7 s: "too short", nothing to send |
 | VOICE-4 | listening | Send voice note | sent | uploads, then sends `media_id`; a refusal stays in the sheet |
-| VOICE-5 | open chat, not close | microphone | none | no button; a note sent anyway is refused by the server |
+| VOICE-5 | open chat, not close | look for Share | none | no button; a note sent anyway is refused by the server |
 | VOICE-6 | received | tap play | playing | fetched with the token on the first tap, shown with its length before |
 | VOICE-7 | received, play once | tap play | played | plays one time; "Played", the button goes off |
 | VOICE-8 | played | tap again | played | nothing; the server answers 410 to a second open |
@@ -1062,7 +1061,7 @@ ffmpeg and measures it.
 ```mermaid
 stateDiagram-v2
     [*] --> idle
-    idle --> recording: microphone
+    idle --> recording: Share, Voice note
     recording --> idle: cancel
     recording --> listening: stop or 60 s
     listening --> sent: send
@@ -1119,8 +1118,11 @@ fix was small, and a test failed before it and passes after it.
 | F15 | The proof of work showed the browser's own "Failed to fetch" when the challenge could not be fetched at all. | pow.js | 2 | fixed |
 | F16 | "Knock" shows on everyone's card, even people who take no knocks or only members' knocks. You learn it only after writing the knock. A card does not carry `knocks_from`, so the client cannot know before it tries. Needs the server to add it to the Card. | server, room/people.js | 1 | fixed: a Card has `knocks_from` (left out for anyone); Knock is off with the reason on the card and the sheet; test `chats: Knock is off...` |
 | F17 | A muted person gets a toast once. The box keeps taking messages, and each one comes back "you are muted for now". There is no muted state with an end time. | frames.js | 1 | open |
-| F18 | Knock times are whole seconds. With two knocks in the same second, "Answer newest" opens the older one. Now the tray orders knocks by message id. | room/knocks.js | 1 | fixed |
+| F18 | Knock times are whole seconds. With two knocks in the same second, "Answer newest" opens the older one. Now the tray orders knocks by message id. | room/knocks.js | 1 | moot: the tray was cut with the Tonight design (Dec 5, 2026) |
 | F19 | A kept chat did not offer "Knock again" when the other person came back: a presence join did not redraw a past chat. | frames.js | 2 | fixed |
+| F20 | A member sent back to the enter screen (kicked, or the login ran out) did not get the sign-in sheet: the check read a draft field set only at page load, so it was empty after signing in on that page. Now it reads the card kept on the device, and fills in its email. | session/enter.js | 2 | fixed; test `entry: a guest saves the card...` |
+| F21 | The sign-in, Save my card and account forms let the browser check the email field first, so a bad email showed the browser's own bubble and never the server's words ("a valid email is required"). The forms now leave checking to the server, like the enter card. | session/enter.js, ui/me.js | 1 | fixed |
+| F22 | On a Tonight that was built empty, people who joined later never appeared: the empty pane had no strip for them, and the join was dropped instead of rebuilding the pane. | room/people.js | 3 | fixed (before this plan update); test `room: Tonight fills and empties...` |
 
 Severity: 1 cosmetic or doc, 2 minor, 3 major, 4 blocker.
 

@@ -1,0 +1,33 @@
+<!-- Tonight / Quiet city -->
+<style>
+.quiet { display: flex; flex-direction: column; gap: var(--space-8); padding: var(--space-24) var(--space-16) var(--space-8); }
+.quiet h2 { font-size: var(--type-24); }
+@media (min-width: 1024px) { .quiet { padding: var(--space-32) var(--space-24) var(--space-8); } }
+</style>
+<body>
+<div class="app">
+  {{top:tonight}}
+  <div class="app__body"><main class="app__main">
+    {{reach:anyone}}
+    <div class="scroll">
+      <section class="quiet">
+        <h2>Quiet in London right now</h2>
+        <p class="text-secondary">3 people are here. London is busiest from 9 pm to 1 am.</p>
+      </section>
+      <div class="person-grid">
+        {{pc:wren}}
+        {{pc:theo}}
+        {{pc:night_owl}}
+      </div>
+      <div class="section-head"><h3>Also up in the United Kingdom</h3><span class="meta">41 here now</span></div>
+      <div class="person-grid">
+        {{pc:ollie}}
+        {{pc:priya}}
+        {{pc:rafe}}
+        {{pc:ines}}
+      </div>
+    </div>
+  </main></div>
+  {{tabs:tonight}}
+</div>
+</body>

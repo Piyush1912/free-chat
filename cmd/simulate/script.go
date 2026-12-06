@@ -99,15 +99,12 @@ const (
 	acceptCloserPct  = 70
 	askCloserAfter   = 3 // messages each way before a bot asks
 	maxRepliesInChat = 12
-	reportPct        = 4 // per move, once the bot has seen a room line
-	reloadPct        = 3 // per move
-	leavePct         = 2 // per move
-	// A room picture takes the rolls from roomPictureFrom up to the report
-	// rolls: about one move in nine.
-	roomPictureFrom = 85
-	dmPictureEvery  = 4  // one reply in four, once a chat is close
-	onceEvery       = 3  // one picture in three is view-once
-	badEvery        = 10 // one picture in ten is a file the server must refuse
+	reportPct        = 4  // per move, once the bot has seen a room line
+	reloadPct        = 3  // per move
+	leavePct         = 2  // per move
+	dmPictureEvery   = 4  // one reply in four, once a chat is close
+	onceEvery        = 3  // one picture in three is view-once
+	badEvery         = 10 // one picture in ten is a file the server must refuse
 )
 
 // tally counts what happened across all bots, for the summary at the end.

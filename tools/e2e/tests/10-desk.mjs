@@ -4,6 +4,7 @@
 
 import { assert, never, seen, toastSeen, unseen, until } from '../lib/check.mjs';
 import { deskMain, installFakeDesk, onFakeDesk } from '../lib/fake-desk.mjs';
+import { leaveDrift, openMe } from '../lib/drift.mjs';
 import { test } from '../lib/suite.mjs';
 
 const deskTab = (page, label) => page.locator('.desk nav button', { hasText: label }).click();
@@ -22,24 +23,23 @@ export default [
     'SCREEN-3', 'SCREEN-10', 'SCREEN-12', 'SCREEN-13', 'DESK-1', 'DESK-2', 'DESK-3', 'DESK-4', 'DESK-20', 'PERSON-8',
   ]), async (t) => {
     const { p } = await staff(t, 'Uli', 'moderator', '/');
-    await seen(p.page, '#room-input');
+    await seen(p.page, '.tonight-head');
     t.step('a card offers staff actions');
-    await p.page.locator('#side .tabs .tab', { hasText: 'Here now' }).click();
     await p.page.click('[data-key="card-10"]');
     await p.page.locator('dialog[open] .mod-box button', { hasText: 'Kick' }).click();
     await toastSeen(p.page, 'maya was removed from the chat.');
-    await p.page.locator('.topbar button', { hasText: 'Control panel' }).click();
+    await openMe(p.page, 'Control panel');
     await seen(p.page, '.overview .tiles');
     assert(!(await p.page.locator('.desk nav button', { hasText: 'Staff' }).count()), 'a moderator sees the Staff tab');
     await p.page.locator('.topbar button', { hasText: 'Back to chat' }).click();
-    await seen(p.page, '#room-input');
+    await seen(p.page, '.tonight-head');
     await p.page.goto('/#desk');
     await seen(p.page, '.overview .tiles');
-    await p.page.locator('.topbar button', { hasText: 'Leave' }).click();
+    await leaveDrift(p.page);
     await seen(p.page, 'form.make-card .error-text', { text: 'You left the room.' });
     t.step('not staff: #desk shows the room');
     const { p: user } = await staff(t, 'Val', 'user');
-    await seen(user.page, '#room-input');
+    await seen(user.page, '.tonight-head');
     assert(!(await user.page.locator('.desk').count()), 'a non-staff user got the desk');
   }),
 
@@ -171,7 +171,7 @@ export default [
     await seen(p.page, '.overview .tiles');
     const tab2 = await p.newTab();
     await tab2.goto('/');
-    await seen(tab2, '#room-input');
+    await seen(tab2, '.tonight-head');
     await seen(p.page, '.enter-main .hero p', { text: 'Drift is open in another tab.' });
     await p.page.locator('button', { hasText: 'Use here' }).click();
     await seen(p.page, '.overview .tiles');

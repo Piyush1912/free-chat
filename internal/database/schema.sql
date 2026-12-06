@@ -26,9 +26,11 @@ CREATE TABLE users (
     -- Free-form "here to" tags, a JSON array.
     tags           TEXT NOT NULL DEFAULT '[]',
     about          TEXT NOT NULL DEFAULT '' CHECK (length(about) <= 140),
-    -- Card settings: who may knock, and whether strangers see the gender.
-    knocks_from    TEXT NOT NULL DEFAULT 'anyone' CHECK (knocks_from IN ('anyone', 'members', 'nobody')),
+    -- Card settings: who may knock, whether strangers see the gender, and
+    -- whether the card shows the city (and the person joins its room).
+    knocks_from    TEXT NOT NULL DEFAULT 'anyone' CHECK (knocks_from IN ('anyone', 'members', 'nobody', 'women', 'men')),
     hide_gender    INTEGER NOT NULL DEFAULT 0,
+    hide_city      INTEGER NOT NULL DEFAULT 0,
     -- Typed by the user ("Mumbai"). Optional.
     location       TEXT NOT NULL DEFAULT '' CHECK (length(location) <= 40),
     -- Two-letter country code from GeoIP at sign-up. NULL when unknown.
@@ -260,3 +262,17 @@ CREATE TABLE karma_events (
 );
 CREATE INDEX idx_karma_user_at ON karma_events (user_id, at);
 CREATE INDEX idx_karma_at ON karma_events (at);
+
+-- Busy hours (internal/busy): for each place room ("IN", "IN/Mumbai") and
+-- UTC hour of the day, how many hourly samples were taken and how many
+-- people they counted in all. Only counts, never who.
+CREATE TABLE place_hours (
+    place     TEXT NOT NULL,
+    hour      INTEGER NOT NULL CHECK (hour BETWEEN 0 AND 23),
+    samples   INTEGER NOT NULL,
+    people    INTEGER NOT NULL,
+    -- The last sample's hour, in hours since 1970, so a restart within
+    -- the hour does not count it twice.
+    last_slot INTEGER NOT NULL,
+    PRIMARY KEY (place, hour)
+) WITHOUT ROWID;

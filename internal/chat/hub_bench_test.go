@@ -46,7 +46,7 @@ func benchClient(b *testing.B, h *Hub, uid uint64, stop <-chan struct{}) *Client
 	u := user.User{ID: uid, Kind: user.KindGuest, Role: user.RoleUser,
 		Profile:  user.Profile{Name: fmt.Sprintf("person %d", uid), Gender: user.GenderOther, Age: 30, Tags: []string{"just talk"}},
 		Settings: user.Settings{KnocksFrom: user.KnocksAnyone}}
-	c := newClient(u, map[uint64]struct{}{}, nil, nil)
+	c := newClient(u, map[uint64]struct{}{}, nil, nil, "")
 	go func() {
 		for {
 			select {

@@ -70,7 +70,7 @@ func TestLegalPagesShowMissingDetails(t *testing.T) {
 func TestRobotsAndSitemap(t *testing.T) {
 	get := serve(t, Config{PublicURL: "https://drift.example"})
 	robots := get("/robots.txt").Body.String()
-	for _, want := range []string{"Disallow: /media/", "Disallow: /avatar/", "Sitemap: https://drift.example/sitemap.xml"} {
+	for _, want := range []string{"Disallow: /media/", "Disallow: /avatar/", "Disallow: /healthz", "Sitemap: https://drift.example/sitemap.xml"} {
 		if !strings.Contains(robots, want) {
 			t.Errorf("robots.txt missing %q", want)
 		}
@@ -80,6 +80,12 @@ func TestRobotsAndSitemap(t *testing.T) {
 		if !strings.Contains(sitemap, "<loc>https://drift.example"+p.Path+"</loc>") {
 			t.Errorf("sitemap missing %s", p.Path)
 		}
+	}
+	if want := "<loc>https://drift.example/</loc><lastmod>" + newestUpdate(Pages()) + "</lastmod>"; !strings.Contains(sitemap, want) {
+		t.Errorf("sitemap home page wants %q", want)
+	}
+	if !strings.Contains(get("/terms").Body.String(), `<meta name="rating" content="adult">`) {
+		t.Error("public pages must say they are for adults")
 	}
 }
 

@@ -16,9 +16,9 @@ const roleOf = (flags) => {
 
 // cardFromCompact rebuilds a Card. Fields the server leaves out of a Card
 // when empty (gender when hidden, about, location, country, has_photo,
-// online_since, knocks_from) stay absent here too.
+// online_since, knocks_from, city) stay absent here too.
 export function cardFromCompact(a) {
-  const [id, name, gender, age, onlineSince, flags, tags = null, about, location, country, knocksFrom] = a;
+  const [id, name, gender, age, onlineSince, flags, tags = null, about, location, country, knocksFrom, city] = a;
   const card = { id, kind: flags & MEMBER ? 'member' : 'guest', role: roleOf(flags), name, age, tags };
   if (gender) card.gender = gender;
   if (onlineSince) card.online_since = onlineSince;
@@ -27,5 +27,6 @@ export function cardFromCompact(a) {
   if (location) card.location = location;
   if (country) card.country = country;
   if (knocksFrom) card.knocks_from = knocksFrom;
+  if (city) card.city = city;
   return card;
 }

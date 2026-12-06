@@ -160,7 +160,7 @@ async function openOnce(image, id, bubble, onReport) {
   move('shown');
   // From here the photo is spent, even if drawing it fails.
   markSpent(id);
-  openViewer(null, { blob, seconds: ONCE_SECONDS, hold: true, onReport, onCapture: () => reportCapture(image.url), onDone: (why) => move(why) });
+  openViewer(null, { blob, seconds: ONCE_SECONDS, onReport, onCapture: () => reportCapture(image.url), onDone: (why) => move(why) });
 }
 
 // openViewer shows one photo full screen on a canvas. Either url is fetched,

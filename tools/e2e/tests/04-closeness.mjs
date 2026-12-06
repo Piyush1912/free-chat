@@ -1,48 +1,43 @@
-// Inside an open chat: the reveal ladder, profile photos only once both
-// get closer, private photos held to view, letters, promises, notes, the
-// chat menu, and blocking.
+// Inside an open chat: getting closer, profile photos only once both
+// get closer, private photos held to view, letters, the Leave sheet, and
+// blocking.
 
-import { assert, clearToasts, never, seen, toastSeen, unseen, until } from '../lib/check.mjs';
+import { assert, never, seen, toastSeen, unseen, until } from '../lib/check.mjs';
 import {
-  cardOf, clickBesidePhoto, dialogOpen, enterWithToken, getCloser, givePhoto, openChatFromList, openDoor, pressOnPhoto,
+  cardOf, clickBesidePhoto, dialogOpen, enterWithToken, getCloser, givePhoto, openChatFromList, openDoor, openMe, pickSharePhoto, pressOnPhoto, sendPlainPhoto,
   pressScreenshotKeys, said, sayInRoom, sendRaw, showSide, uploadAs, viewerPoint, waitLive, waitPhase, writeInChat,
 } from '../lib/drift.mjs';
 import { photoFile } from '../lib/images.mjs';
 import { test } from '../lib/suite.mjs';
 
-const ladder = (page, peerId) => `.convo[data-peer="${peerId}"] .ladder`;
-const menuItem = (page, label) => page.locator('dialog[open] .sheet-item', { hasText: label });
+const closerBar = (peerId) => `.convo[data-peer="${peerId}"] .closer-bar`;
+const sheetItem = (page, label) => page.locator('dialog[open] .sheet-item', { hasText: label });
 
-async function openMenu(page) {
-  await page.locator('.convo-head button[aria-label="More"]').click();
-  await seen(page, 'dialog[open] .sheet-list');
+// openLeave opens the Leave sheet of the chat on screen.
+async function openLeave(page) {
+  await page.locator('.convo-head button', { hasText: 'Leave' }).click();
+  await seen(page, 'dialog[open] .leave-sheet');
 }
 
-// writeNote writes a note to self in the open chat and leaves the sheet
-// with button (Save, or Close to throw the edit away).
-async function writeNote(page, text, button = 'Save') {
-  await openMenu(page);
-  await menuItem(page, 'Note to self').click();
-  await page.fill('dialog[open] input', text);
-  await page.locator('dialog[open] button', { hasText: button }).click();
-}
-
-// expectGoneFromLists waits until peer is in neither of page's lists,
-// Chats and Here now, as after a block.
+// expectGoneFromLists waits until peer is in neither Chats nor Tonight,
+// as after a block.
 async function expectGoneFromLists(page, peerId) {
   await showSide(page, 'Chats');
   await unseen(page, `.convo-item[data-peer="${peerId}"]`);
-  await showSide(page, 'Here now');
+  await showSide(page, 'Tonight');
   await unseen(page, `[data-key="knock-${peerId}"]`);
 }
+
+// openBlocked opens Me, Blocked people.
+const openBlocked = (page) => openMe(page, 'Blocked people');
 
 // backgroundOf is the picture a card's face shows: a blob: URL is a
 // photo fetched with the session, an /avatar/ URL is the drawn face.
 const backgroundOf = (page, selector) => page.locator(selector).first().evaluate((el) => getComputedStyle(el).backgroundImage);
 
 export default [
-  test('closeness: the ladder, and profile photos only once both get closer', [
-    'LADDER-2', 'LADDER-3', 'LADDER-6', 'LADDER-8', 'LADDER-10', 'PEOPLE-9', 'UPLOAD-1', 'UPLOAD-2', 'UPLOAD-6',
+  test('closeness: getting closer, and profile photos only once both get closer', [
+    'LADDER-2', 'LADDER-3', 'LADDER-6', 'LADDER-8', 'LADDER-10', 'UPLOAD-1', 'UPLOAD-2', 'UPLOAD-6',
   ], async (t) => {
     const a = await t.person({ label: 'Ana', kind: 'member' });
     const b = await t.person({ label: 'Bram', kind: 'member', card: { gender: 'male' } });
@@ -50,33 +45,33 @@ export default [
     await givePhoto(t.base, b, 22);
     await a.page.reload();
     await enterWithToken(a.page, a.token);
-    t.step('before: faces, a photo pill, no photo button, photos refused');
+    t.step('before: faces, no photo button, photos refused');
     await cardOf(a.page, b.user.id);
-    await seen(a.page, `.pcard:has([data-key="knock-${b.user.id}"]) .pill[title*="photo"]`);
     assert((await backgroundOf(a.page, `[data-key="card-${b.user.id}"]`)).includes('/avatar/'), 'a photo showed before getting closer');
     await openDoor(a, b, a.user, b.user);
-    assert(!(await a.page.locator('label[for="dm-photo"]').count()), 'the photo button showed before getting closer');
+    assert(!(await a.page.locator('.convo .share-btn').count()), 'Share showed before getting closer');
     const early = await uploadAs(t.base, a, photoFile(23));
     await sendRaw(a.page, { type: 'dm', to: b.user.id, media_id: early.id });
     await toastSeen(a.page, 'photos and voice notes open up once you both choose to get closer');
-    t.step('the ladder');
-    await a.page.locator(`${ladder(a.page, b.user.id)} button`, { hasText: 'Get closer' }).click();
-    await seen(a.page, `${ladder(a.page, b.user.id)} .ladder-note`, { text: `Waiting for ${b.name}. Your ask stays until they answer.` });
-    await seen(b.page, `${ladder(b.page, a.user.id)} .ladder-note`, { text: `${a.name} wants to get closer` });
-    await b.page.locator(`${ladder(b.page, a.user.id)} button`, { hasText: 'Get closer too' }).click();
+    t.step('the closer bar: one sentence, at most one button');
+    await seen(a.page, closerBar(b.user.id), { text: 'Get closer to share photos and voice notes.' });
+    await a.page.locator(`${closerBar(b.user.id)} button`, { hasText: 'Get closer' }).click();
+    await seen(a.page, closerBar(b.user.id), { text: `Waiting for ${b.name}. Your ask stays until they answer.` });
+    assert(!(await a.page.locator(`${closerBar(b.user.id)} button`).count()), 'a button while waiting');
+    await seen(b.page, closerBar(a.user.id), { text: `${a.name} wants to get closer.` });
+    await b.page.locator(`${closerBar(a.user.id)} button`, { hasText: 'Get closer' }).click();
     for (const [page, peer] of [[a.page, b.user.id], [b.page, a.user.id]]) {
-      await seen(page, `${ladder(page, peer)} .ladder-note`, { text: 'Photos are open' });
+      await seen(page, closerBar(peer), { text: 'You are close. Photos and voice notes are open.' });
       await seen(page, '.door-banner', { text: 'You both chose to get closer. Photos are open.' });
     }
     t.step('after: the photo shows on the card, and photos can be sent');
-    await showSide(a.page, 'Here now');
+    await showSide(a.page, 'Tonight');
     await until(async () => (await backgroundOf(a.page, `[data-key="card-${b.user.id}"]`)).includes('blob:'), 'the photo on the card');
-    await unseen(a.page, `.pcard:has([data-key="knock-${b.user.id}"]) .pill[title*="photo"]`);
     await openChatFromList(a.page, b.user.id);
-    await a.page.setInputFiles('#dm-photo', photoFile(24));
+    await pickSharePhoto(a.page, photoFile(24));
     await dialogOpen(a.page, 'Send photo');
     await a.page.locator('dialog[open] button', { hasText: 'Send photo' }).click();
-    await seen(b.page, '.bubbles .shot-btn.veiled', { text: 'Hold to view' });
+    await seen(b.page, '.bubbles .once-bubble', { text: 'Tap to open' });
   }),
 
   test('closeness: a private photo shows only while held; the viewer closes only on purpose', [
@@ -86,8 +81,9 @@ export default [
     const b = await t.person({ label: 'Dev' });
     await openDoor(a, b, a.user, b.user);
     await getCloser(a, b, a.user, b.user);
-    await a.page.setInputFiles('#dm-photo', photoFile(31));
-    await a.page.locator('dialog[open] button', { hasText: 'Send photo' }).click();
+    // Photos from the app are always view once; a plain one comes only
+    // from a raw frame, and is held to view.
+    await sendPlainPhoto(t.base, a, b.user.id, photoFile(31));
     const held = await seen(b.page, '.bubbles .shot-btn.veiled', { text: 'Hold to view' });
     const viewer = 'dialog.lightbox[open]';
     const openViewer = async () => {
@@ -127,14 +123,14 @@ export default [
   }),
 
   test('closeness: letters between members', [
-    'MENU-1', 'MENU-4', 'LETTER-1', 'LETTER-2', 'LETTER-3', 'LETTER-4', 'LETTER-5', 'LETTER-6', 'LETTER-9',
+    'LEAVE-1', 'LEAVE-4', 'LETTER-1', 'LETTER-2', 'LETTER-3', 'LETTER-4', 'LETTER-5', 'LETTER-6', 'LETTER-9',
   ], async (t) => {
     const a = await t.person({ label: 'Ezra', kind: 'member' });
     const b = await t.person({ label: 'Faye', kind: 'member' });
     await openDoor(a, b, a.user, b.user);
     t.step('write; an empty letter is not sent');
-    await openMenu(a.page);
-    await menuItem(a.page, 'Write a letter').click();
+    await openLeave(a.page);
+    await sheetItem(a.page, 'Write a letter').click();
     await dialogOpen(a.page, 'A letter takes a few hours to arrive.');
     await a.page.locator('dialog[open] button', { hasText: 'Send letter' }).click();
     await dialogOpen(a.page, 'A letter takes a few hours to arrive.');
@@ -143,8 +139,8 @@ export default [
     await toastSeen(a.page, 'Your letter is on its way. It arrives around');
     await unseen(a.page, 'dialog[open]');
     t.step('one waiting letter at a time: the sheet stays, with the words and the reason');
-    await openMenu(a.page);
-    await menuItem(a.page, 'Write a letter').click();
+    await openLeave(a.page);
+    await sheetItem(a.page, 'Write a letter').click();
     await a.page.fill('dialog[open] textarea', 'a second letter');
     await a.page.locator('dialog[open] button', { hasText: 'Send letter' }).click();
     await seen(a.page, 'dialog[open] .error-text', { text: 'Not sent. Your last letter to them has not arrived yet.' });
@@ -162,62 +158,60 @@ export default [
     await unseen(b.page, '.letters-item .badge');
   }, { timeout: 200000, background: true }),
 
-  test('closeness: promises, notes, plain, and the chat menu', [
-    'MENU-2', 'MENU-3', 'MENU-5', 'MENU-6', 'MENU-9', 'LETTER-7', 'PROMISE-1', 'PROMISE-2', 'PROMISE-3', 'PROMISE-4',
-    'NOTE-1', 'NOTE-2', 'NOTE-3', 'NOTE-4',
+  test('closeness: one letter after a chat ended, still offered after a reload', [
+    'LETTER-10', 'LETTER-11', 'LETTER-12',
+  ], async (t) => {
+    const a = await t.person({ label: 'Iris', kind: 'member' });
+    const b = await t.person({ label: 'Joel', kind: 'member' });
+    await openDoor(a, b, a.user, b.user);
+    t.step('they leave for good: the ended chat offers one letter');
+    await b.close();
+    await waitPhase(a.page, b.user.id, 'gone');
+    const ended = `.convo[data-peer="${b.user.id}"] .composer.ended`;
+    await seen(a.page, `${ended} button`, { text: 'Write a letter' });
+    t.step('a reload keeps the offer (hello.letter_to), on the past chat');
+    await a.page.reload();
+    await waitLive(a.page);
+    await openChatFromList(a.page, b.user.id);
+    await waitPhase(a.page, b.user.id, 'past');
+    await a.page.locator(`${ended} button`, { hasText: 'Write a letter' }).click();
+    await dialogOpen(a.page, 'A letter takes a few hours to arrive.');
+    await a.page.fill('dialog[open] textarea', 'Dear Joel, you left before I could say goodbye.');
+    await a.page.locator('dialog[open] button', { hasText: 'Send letter' }).click();
+    await toastSeen(a.page, 'Your letter is on its way. It arrives around');
+  }),
+
+  test('closeness: the Leave sheet: no letters for guests, Report, Cancel', [
+    'LEAVE-1', 'LEAVE-3', 'LEAVE-5', 'LETTER-7',
   ], async (t) => {
     const a = await t.person({ label: 'Gail' });
     const b = await t.person({ label: 'Hugo' });
     await openDoor(a, b, a.user, b.user);
     t.step('a guest chat has no letters');
-    await openMenu(a.page);
-    assert(!(await menuItem(a.page, 'Write a letter').count()), 'guests were offered a letter');
-    await menuItem(a.page, 'Close').click();
+    await openLeave(a.page);
+    await seen(a.page, 'dialog[open] .btn.primary', { text: `Leave and block ${b.name}` });
+    assert(!(await sheetItem(a.page, 'Write a letter').count()), 'guests were offered a letter');
+    t.step('Cancel changes nothing');
+    await sheetItem(a.page, 'Cancel').click();
     await unseen(a.page, 'dialog[open]');
-    t.step('View card');
-    await openMenu(a.page);
-    await menuItem(a.page, 'View card').click();
-    await dialogOpen(a.page, b.name);
+    await waitPhase(a.page, b.user.id, 'open');
+    t.step('Report opens the report sheet');
+    await openLeave(a.page);
+    await sheetItem(a.page, `Report ${b.name}`).click();
+    await dialogOpen(a.page, 'What is wrong?');
     await a.page.keyboard.press('Escape');
-    t.step('pick this up tomorrow, and me too');
-    await openMenu(a.page);
-    await menuItem(a.page, 'Pick this up tomorrow').click();
-    await toastSeen(a.page, `Saved. You will hear when ${b.name} is here.`);
-    await seen(a.page, '.door-banner', { text: 'You said you would pick this up tomorrow.' });
-    await seen(b.page, '.door-banner', { text: `${a.name} would like to pick this up tomorrow.` });
-    await b.page.locator('.door-banner button', { hasText: 'Me too' }).click();
-    await seen(b.page, '.door-banner', { text: 'You said you would pick this up tomorrow.' });
-    t.step('a note to self');
-    await writeNote(a.page, 'likes night walks');
-    await seen(a.page, '.memory .memory-note', { text: 'likes night walks' });
-    await writeNote(a.page, 'changed my mind', 'Close');
-    await seen(a.page, '.memory .memory-note', { text: 'likes night walks' });
-    await writeNote(a.page, '');
-    await unseen(a.page, '.memory .memory-note');
-    t.step('keep it plain');
-    await openMenu(a.page);
-    await menuItem(a.page, 'Keep it plain').click();
-    await openMenu(a.page);
-    await seen(a.page, 'dialog[open] .sheet-item', { text: 'Bring back the glow' });
-    await menuItem(a.page, 'Bring back the glow').click();
-    t.step('they come back on a new visit: the promise says so once');
-    await showSide(a.page, 'Here now');
-    await seen(a.page, `.pcard:has([data-key="knock-${b.user.id}"]) .pill.promise`);
-    await b.page.close();
-    await until(async () => !(await a.page.locator(`[data-key="knock-${b.user.id}"]`).count()), 'their card to go');
-    await clearToasts(a.page);
-    const back = await b.newTab();
-    await enterWithToken(back, b.token);
-    await toastSeen(a.page, `${b.name} is here. You said you would pick it up.`);
+    await unseen(a.page, 'dialog[open]');
+    await waitPhase(a.page, b.user.id, 'open');
   }),
 
-  test('closeness: the panic exit blocks in one tap; Undo in the note unblocks', ['BLOCK-8', 'BLOCK-9'], async (t) => {
+  test('closeness: Leave and block; Undo in the note unblocks', ['LEAVE-2', 'BLOCK-8', 'BLOCK-9'], async (t) => {
     const a = await t.person({ label: 'Pia' });
     const b = await t.person({ label: 'Rex' });
     await openDoor(a, b, a.user, b.user);
     await writeInChat(b.page, 'something nobody wants to read');
-    t.step('one tap on the shield: blocked, and the chat is gone');
-    await a.page.locator(`.convo[data-peer="${b.user.id}"] .panic-btn`).click();
+    t.step('Leave, then Leave and block: blocked, and the chat is gone');
+    await openLeave(a.page);
+    await a.page.locator('dialog[open] .btn.primary', { hasText: `Leave and block ${b.name}` }).click();
     await toastSeen(a.page, `${b.name} is blocked and this chat is gone.`);
     await unseen(a.page, `.convo[data-peer="${b.user.id}"]`);
     await expectGoneFromLists(a.page, b.user.id);
@@ -229,55 +223,53 @@ export default [
     await unseen(a.page, `.convo-item[data-peer="${b.user.id}"]`);
   }),
 
-  test('closeness: block from the chat menu, the card and a knock; unblock from my card, and undo', [
-    'MENU-7', 'MENU-8', 'CHAT-20', 'BLOCK-1', 'BLOCK-2', 'BLOCK-3', 'BLOCK-4', 'BLOCK-5', 'BLOCK-6', 'BLOCK-7', 'PERSON-4',
+  test('closeness: block from the card and a knock; unblock from Me, and undo', [
+    'CHAT-20', 'BLOCK-1', 'BLOCK-2', 'BLOCK-3', 'BLOCK-4', 'BLOCK-5', 'BLOCK-6', 'BLOCK-7', 'PERSON-4',
   ], async (t) => {
     const a = await t.person({ label: 'Iris' });
     const b = await t.person({ label: 'Jude' });
     await openDoor(a, b, a.user, b.user);
-    t.step('Report in the chat menu opens the report sheet');
-    await openMenu(a.page);
-    await menuItem(a.page, 'Report').click();
-    await dialogOpen(a.page, 'What is wrong?');
-    await a.page.keyboard.press('Escape');
-    await unseen(a.page, 'dialog[open]');
-    t.step('block from the chat menu');
-    await openMenu(a.page);
-    await menuItem(a.page, 'Block').click();
-    await toastSeen(a.page, 'Blocked. You will not see each other. You can undo this in your card.');
+    t.step('block from their card sheet');
+    await cardOf(a.page, b.user.id);
+    await a.page.click(`[data-key="card-${b.user.id}"]`);
+    await a.page.locator('dialog[open] button', { hasText: `Block ${b.name}` }).click();
+    await toastSeen(a.page, 'Blocked. You will not see each other.');
     await expectGoneFromLists(a.page, b.user.id);
     t.step('the other side sees them leave, and cannot write');
     await waitPhase(b.page, a.user.id, 'gone');
     await sendRaw(b.page, { type: 'dm', to: a.user.id, content: 'hello?' });
     await toastSeen(b.page, 'this person is not available');
     await sayInRoom(b.page, said('jude talks to the room'));
+    await showSide(a.page, 'Lounge');
     await never(() => a.page.locator('#feed .line .text', { hasText: said('jude talks to the room') }).count(), 'a blocked person\'s line reached the room');
-    t.step('my card lists the blocked person, and Unblock brings them back at once');
-    await a.page.locator('.me-pill').click();
+    t.step('Me, Blocked people lists them, and Unblock brings them back at once');
+    await showSide(a.page, 'Tonight');
+    await openBlocked(a.page);
     const row = await seen(a.page, `dialog[open] .blocked-row[data-blocked="${b.user.id}"]`, { text: b.name });
     await row.locator('button', { hasText: 'Unblock' }).click();
     await seen(a.page, `dialog[open] .blocked-row[data-blocked="${b.user.id}"]`, { text: `${b.name} is unblocked.` });
-    await seen(a.page, `[data-key="knock-${b.user.id}"]`);
+    await until(async () => (await a.page.locator(`[data-key="knock-${b.user.id}"]`).count()) > 0, 'their card back on Tonight');
     t.step('Undo in the same row blocks them again');
     await row.locator('button', { hasText: 'Undo' }).click();
-    await unseen(a.page, `[data-key="knock-${b.user.id}"]`);
+    await until(async () => !(await a.page.locator(`[data-key="knock-${b.user.id}"]`).count()), 'their card gone again');
     await seen(row, 'button', { text: 'Unblock' });
     t.step('the list is kept after a reload');
     await a.page.reload();
     await waitLive(a.page);
-    await a.page.locator('.me-pill').click();
+    await openBlocked(a.page);
     await (await seen(a.page, `dialog[open] .blocked-row[data-blocked="${b.user.id}"]`)).locator('button', { hasText: 'Unblock' }).click();
     await a.page.keyboard.press('Escape');
     await seen(a.page, `[data-key="knock-${b.user.id}"]`);
-    await a.page.locator('.me-pill').click();
+    await openBlocked(a.page);
     await seen(a.page, 'dialog[open] .blocked-list', { text: 'You have not blocked anyone.' });
     await a.page.keyboard.press('Escape');
-    t.step('block from a person\'s card');
+    t.step('block from a knock');
     const bot = await t.bot('kip');
-    await cardOf(a.page, bot.user.id);
-    await a.page.click(`[data-key="card-${bot.user.id}"]`);
-    await a.page.locator('dialog[open] button', { hasText: 'Block' }).click();
-    await unseen(a.page, `[data-key="knock-${bot.user.id}"]`);
+    bot.send({ type: 'dm', to: a.user.id, content: 'hello from kip' });
+    await toastSeen(a.page, `${bot.name} knocked`);
+    await a.page.locator('#toasts .toast', { hasText: bot.name }).locator('.toast-act', { hasText: 'See' }).click();
+    await a.page.locator('.knock-panel button', { hasText: `Block ${bot.name}` }).click();
+    await unseen(a.page, `.convo[data-peer="${bot.user.id}"]`);
     await bot.waitFrame('presence', (f) => f.event === 'leave' && f.user_id === a.user.id);
   }),
 ];

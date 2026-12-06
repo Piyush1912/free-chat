@@ -10,11 +10,12 @@ export const PROFILE_KEY = 'drift.profile';
 // not tied to an account and stays when someone leaves.
 export const DEVICE_KEY = 'drift.device';
 
-// Past chats, notes, promises and letters are kept per account, on this
-// device only.
+// Past chats and letters are kept per account, on this device only.
 export const chatsKey = (userId) => `drift.chats.${userId}`;
-export const notesKey = (userId) => `drift.notes.${userId}`;
-export const promisesKey = (userId) => `drift.tomorrow.${userId}`;
+// Notes and "pick this up tomorrow" promises were cut with the Tonight
+// design; their keys stay so Leave still wipes what older visits kept.
+const notesKey = (userId) => `drift.notes.${userId}`;
+const promisesKey = (userId) => `drift.tomorrow.${userId}`;
 export const lettersKey = (userId) => `drift.letters.${userId}`;
 // spentKey holds the view-once messages this account has opened, so a
 // reload shows them as opened without asking the server again.
@@ -27,9 +28,5 @@ export const ACCOUNT_KEYS = [chatsKey, notesKey, promisesKey, lettersKey, spentK
 
 // SEND_PREFS_KEY remembers the blur and view-once switches on this device.
 export const SEND_PREFS_KEY = 'drift.sendPrefs';
-// PLAIN_KEY remembers that the closeness glow is switched off.
-export const PLAIN_KEY = 'drift.plain';
-// RECENTS_KEY holds the images this browser sent, for one-tap resending.
-export const RECENTS_KEY = 'drift.recents';
-// ROOM_KEY remembers which room this device was last in.
-export const ROOM_KEY = 'drift.room';
+// LOOK_KEY remembers which UI version (v1 or v2) this device picked.
+export const LOOK_KEY = 'drift.look';

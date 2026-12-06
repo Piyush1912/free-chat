@@ -1,0 +1,87 @@
+<!-- Drift Tonight / Redlines -->
+<style>
+.frame__body { height: 812px; }
+.rl-box { position: absolute; border: 1px dashed #3DA5FF; pointer-events: none; }
+.rl-tag { position: absolute; background: #3DA5FF; color: #000; font: 600 10px/1 ui-monospace, monospace; padding: 3px 4px; border-radius: 3px; white-space: nowrap; pointer-events: none; z-index: 2; }
+.spec { font-size: var(--type-14); color: var(--color-text-secondary); display: flex; flex-direction: column; border-top: var(--line-1) solid var(--color-line-hairline); }
+.spec li { display: flex; justify-content: space-between; gap: var(--space-16); padding: var(--space-8) 0; border-bottom: var(--line-1) solid var(--color-line-hairline); }
+.spec li b { color: var(--color-text-primary); font-weight: 500; }
+.spec-col { width: 100%; max-width: 375px; display: flex; flex-direction: column; gap: var(--space-12); }
+</style>
+<body>
+<main class="board">
+  <header class="board__title"><h1 class="text-heading-l">07 Redlines</h1><p class="note">Blue marks are measured from the real elements when the page loads (W x H in px). Phone 375 x 812. Annotation colour is board chrome, not part of the design.</p></header>
+  <div class="board__frames">
+    <section class="frame"><p class="frame__name">Tonight / Phone 375</p>
+      <div class="frame__body" data-redline>
+        <div class="app" style="height:812px">
+          <div data-rl="Top bar">{{top:tonight}}</div>
+          <div data-rl="Reach bar">{{reach:anyone}}</div>
+          <div class="scroll">
+            <div class="section-head" data-rl="Section head"><h2>Tonight in London</h2><span class="meta">38 here now</span></div>
+            <div class="person-grid">
+              <div data-rl="Person card">{{pc:leo}}</div>
+              {{pc:amara}}{{pc:zara}}{{pc:kenji knocked}}
+            </div>
+          </div>
+          <div data-rl="Tab bar">{{tabs:tonight}}</div>
+        </div>
+      </div>
+    </section>
+    <div class="spec-col"><p class="frame__name">Tonight / Spec</p>
+      <ul class="spec">
+        <li><b>Side margin</b>space/16</li>
+        <li><b>Top bar</b>56 high, brand left, Me right (44 target)</li>
+        <li><b>Reach bar</b>61 high: padding 8 + Change 44 + padding 8 + 1px line; side 16, gap 12</li>
+        <li><b>Section head</b>padding 16 / 16 / 8, Heading/M + Body/S muted</li>
+        <li><b>Grid</b>2 columns, gutter 12, row gap 24</li>
+        <li><b>Person card</b>column, gap 8: Mask fill square radius/16, name Body/M 600, Body/S secondary, about 2 lines max, Button/Size=S 44</li>
+        <li><b>Tab bar</b>56 high, 3 equal tabs, Body/M, selected = white + 600 + 1px top rule</li>
+        <li><b>Tappable, besides people</b>Me, Change, Tonight, Lounge, Chats = 5</li>
+      </ul>
+    </div>
+    <section class="frame"><p class="frame__name">Chat / Phone 375</p>
+      <div class="frame__body" data-redline>
+        <div class="app" style="height:812px">
+          <header class="convo-head" data-rl="Convo head"><button class="icon-button" type="button" aria-label="Back">{{i:back}}</button>{{m:leo 40}}<p class="convo-head__id"><b>leo</b><span>{{ga:leo}} <span class="dot-sep"></span>here</span></p><button class="button button--s" type="button">Leave</button></header>
+          <div class="closer-bar" data-rl="Closer bar"><p>Photos open when you both tap Get closer.</p><button class="button button--s" type="button">Get closer</button></div>
+          <div class="scroll"><div class="thread">
+            <div class="message message--first"><span class="bubble__label">leo knocked</span><p class="bubble bubble--knock">Saw you are a night owl. Best thing to eat at 2am, go.</p></div>
+            <div class="message message--mine message--first" data-rl="Bubble mine"><p class="bubble">Cold pizza. Not up for debate.</p></div>
+            <div class="message message--first"><p class="bubble">Correct answer. You pass.</p><span class="stamp">now</span></div>
+          </div></div>
+          <form class="composer" data-rl="Composer"><input class="input" placeholder="Message leo" aria-label="Message leo"><button class="icon-button icon-button--ring" type="button" aria-label="Send">{{i:send}}</button></form>
+        </div>
+      </div>
+    </section>
+    <div class="spec-col"><p class="frame__name">Chat / Spec</p>
+      <ul class="spec">
+        <li><b>Convo head</b>min 64, padding 8, Back 44, Mask 40, Leave Button/Size=S</li>
+        <li><b>Closer bar</b>61 high like the reach bar: one sentence + one Button/Size=S</li>
+        <li><b>Thread</b>padding 24 / 16, gap 4, new speaker +12</li>
+        <li><b>Bubble</b>padding 10 / 14, radius 18, max 80%; mine edge #6B6B6B, theirs hairline, knock white</li>
+        <li><b>Composer</b>73 high: padding 12 / 16, input 48 pill, gap 8, Send 44, 1px top line</li>
+        <li><b>Tappable</b>Back, Leave, Get closer, message box, Send = 5</li>
+      </ul>
+    </div>
+  </div>
+</main>
+<script>
+// Draws a dashed box and a size tag on each [data-rl] element inside a redline frame.
+for (const frame of document.querySelectorAll('[data-redline]')) {
+  const base = frame.getBoundingClientRect();
+  for (const el of frame.querySelectorAll('[data-rl]')) {
+    const target = el.firstElementChild && el.tagName === 'DIV' && !el.className ? el.firstElementChild : el;
+    const r = target.getBoundingClientRect();
+    const box = document.createElement('div');
+    box.className = 'rl-box';
+    Object.assign(box.style, { left: `${r.left - base.left}px`, top: `${r.top - base.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+    const tag = document.createElement('div');
+    tag.className = 'rl-tag';
+    tag.textContent = `${el.dataset.rl} ${Math.round(r.width)}x${Math.round(r.height)}`;
+    Object.assign(tag.style, { right: `${base.right - r.right + 2}px`, top: `${r.top - base.top + 2}px` });
+    frame.append(box, tag);
+  }
+}
+</script>
+</body>

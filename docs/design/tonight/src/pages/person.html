@@ -1,0 +1,40 @@
+<!-- Person card -->
+<style>
+.person { display: flex; flex-direction: column; gap: var(--space-16); }
+.person__face { width: 136px; height: 136px; border: var(--line-1) solid var(--color-line-hairline); }
+.person__top { display: flex; align-items: flex-start; justify-content: space-between; }
+</style>
+<body>
+<div class="app">
+  {{top:tonight}}
+  <div class="app__body"><main class="app__main">
+    {{reach:anyone}}
+    <div class="scroll">
+      <div class="section-head"><h2>Tonight in London</h2><span class="meta">38 here now</span></div>
+      <div class="person-grid">{{pc:leo}}{{pc:amara}}{{pc:zara}}{{pc:kenji knocked}}</div>
+    </div>
+  </main></div>
+  {{tabs:tonight}}
+</div>
+<div class="scrim"></div>
+<section class="sheet person" role="dialog" aria-modal="true" aria-labelledby="pname">
+  <span class="sheet__grab" aria-hidden="true"></span>
+  <div class="person__top">
+    <img class="mask mask--square person__face" src="{{f:amara}}" alt="amara's mask" width="136" height="136">
+    <button class="icon-button" type="button" aria-label="Close">{{i:close}}</button>
+  </div>
+  <div>
+    <h2 id="pname" class="text-display">amara</h2>
+    <p class="text-secondary">{{ga:amara}} <span class="dot-sep"></span>London <span class="dot-sep"></span>member</p>
+  </div>
+  <p>{{about:amara}}</p>
+  <p class="meta">Into {{tags:amara}}. Has a photo, shown only when you both get closer.</p>
+  <div class="sheet__actions">
+    <button class="button button--primary button--wide" type="button">Knock</button>
+  </div>
+  <div class="sheet__quiet">
+    <button class="button button--quiet" type="button">Block</button>
+    <button class="button button--quiet" type="button">Report</button>
+  </div>
+</section>
+</body>

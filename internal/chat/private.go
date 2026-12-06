@@ -166,14 +166,22 @@ func (h *Hub) isAwayFromLocked(uid, target uint64) bool {
 	return away && door
 }
 
-// knockRefusal tells a sender why policy turns them away, so a guest knows
-// that becoming a member would let them through. Nil means admitted.
-func knockRefusal(policy user.KnockPolicy, sender user.Kind) error {
-	switch {
-	case policy.Admits(sender):
+// knockRefusals says why each limited policy turns a sender away, so a
+// guest knows that becoming a member would let them through.
+var knockRefusals = map[user.KnockPolicy]error{
+	user.KnocksMembers: errMembersOnly,
+	user.KnocksWomen:   errWomenOnly,
+	user.KnocksMen:     errMenOnly,
+}
+
+// knockRefusal is why policy turns sender away, or nil when it admits
+// them. It sees the sender's stored gender, never their card.
+func knockRefusal(policy user.KnockPolicy, sender user.User) error {
+	if policy.Admits(sender) {
 		return nil
-	case policy == user.KnocksMembers:
-		return errMembersOnly
+	}
+	if err, ok := knockRefusals[policy]; ok {
+		return err
 	}
 	return errNoKnocks
 }
@@ -193,7 +201,7 @@ func (h *Hub) knockLocked(from, to *Client, hasImage, commit bool) (knock, opene
 		if h.declined[k] == to.id() {
 			return false, false, errDeclined
 		}
-		if err := knockRefusal(to.user.Settings.KnocksFrom, from.user.Kind); err != nil {
+		if err := knockRefusal(to.user.Settings.KnocksFrom, from.user); err != nil {
 			return false, false, err
 		}
 		if commit {

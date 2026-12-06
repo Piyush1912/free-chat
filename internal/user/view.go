@@ -27,6 +27,10 @@ type Card struct {
 	// no knocks, or only members' knocks. It is empty for "anyone", the
 	// usual case, so most cards stay as small as before.
 	KnocksFrom KnockPolicy `json:"knocks_from,omitempty"`
+	// City is the name of the person's city room, so people can find who
+	// is near them tonight. It comes from the address they connect from,
+	// is never stored, and is empty when unknown or hidden (HideCity).
+	City string `json:"city,omitempty"`
 }
 
 // Revealed is a Card plus the sharp photo. PhotoID lets the viewer report
@@ -44,6 +48,7 @@ type Self struct {
 	Email      *string     `json:"email,omitempty"`
 	KnocksFrom KnockPolicy `json:"knocks_from"`
 	HideGender bool        `json:"hide_gender"`
+	HideCity   bool        `json:"hide_city"`
 }
 
 func ToCard(u User, onlineSince time.Time) Card {
@@ -96,5 +101,5 @@ func ToSelf(u User) Self {
 		own = mediapath.OwnURL(*u.PhotoID, mediapath.Full)
 	}
 	return Self{Revealed: ToRevealed(u, time.Time{}, own), Email: u.Email,
-		KnocksFrom: u.Settings.KnocksFrom, HideGender: u.Settings.HideGender}
+		KnocksFrom: u.Settings.KnocksFrom, HideGender: u.Settings.HideGender, HideCity: u.Settings.HideCity}
 }

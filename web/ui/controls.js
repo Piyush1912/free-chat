@@ -1,9 +1,12 @@
 // Drift: the controls every screen shares: dialogs, sheets and confirms,
 // busy buttons, error states, tabs, switches, chip groups, the tag editor
-// and the composer submit. Built on dom.js and words.js only, so any
-// screen can use them.
+// and the composer submit. Built on dom.js, words.js and the FORM machine
+// only, so any screen can use them.
 
 import { h, icon } from '../core/dom.js';
+import { pushLayer } from '../core/back.js';
+import { FORM, isFormLocked } from '../core/forms.js';
+import { createMachine } from '../core/machine.js';
 import { asSentence, t } from '../core/words.js';
 
 // Suggestions only: people can type any tag (up to 3, 20 characters each).
@@ -15,10 +18,12 @@ const MAX_TAGS = 3;
 // dialog shows children in a modal that closes on a click outside it and
 // removes itself once closed.
 export function dialog(...children) {
-  const d = h('dialog', { onclose: () => d.remove() }, ...children);
+  const d = h('dialog', { onclose: () => { release(); d.remove(); } }, ...children);
   d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
   document.body.append(d);
   d.showModal();
+  // The phone back button closes the dialog instead of leaving Drift.
+  const release = pushLayer(() => d.close(), () => d.open);
   return d;
 }
 
@@ -61,6 +66,23 @@ export function confirmDialog({ title, help, confirmLabel }) {
   });
 }
 
+// createFormMachine follows a form through FORM. The form shows its state
+// as data-state, and submit (whichever button is current, since a card may
+// redraw) is locked while the request is out.
+export function createFormMachine(name, form) {
+  const machine = createMachine(name, FORM, 'editing');
+  const show = (state) => {
+    form.dataset.state = state;
+    const submit = form.querySelector('button[type=submit]');
+    if (!submit) return;
+    submit.disabled = isFormLocked(state);
+    submit.toggleAttribute('aria-busy', state === 'sending');
+  };
+  machine.watch(show);
+  show(machine.state);
+  return { machine, show: () => show(machine.state) };
+}
+
 // withBusyButton runs an async action from a button and keeps the button
 // disabled until it settles, so a double click cannot send it twice.
 export function withBusyButton(action) {
@@ -82,17 +104,20 @@ export function withBusyButton(action) {
 // and shows in err why it did not go through: the message run returns, or
 // the error it throws.
 export function withBusyForm(err, submit, run) {
+  let machine = null;
   return async (e) => {
     e.preventDefault();
+    machine ??= createFormMachine('form', e.currentTarget).machine;
+    if (!machine.send('send')) return;
     err.textContent = '';
-    submit.disabled = true;
+    let reason = '';
     try {
-      err.textContent = (await run()) || '';
+      reason = (await run()) || '';
     } catch (ex) {
-      err.textContent = asSentence(ex.message);
-    } finally {
-      submit.disabled = false;
+      reason = asSentence(ex.message);
     }
+    err.textContent = reason;
+    machine.send(reason ? 'refused' : 'done');
   };
 }
 

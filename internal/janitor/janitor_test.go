@@ -78,3 +78,24 @@ func TestSweep(t *testing.T) {
 		t.Fatalf("the hub must forget what was deleted: before=%d senders=%v", live.forgotBefore, live.forgotSenders)
 	}
 }
+
+type fakeUserStore struct {
+	deleted uint64
+	keys    []string
+}
+
+func (f *fakeUserStore) DeleteUser(_ context.Context, id uint64) ([]string, error) {
+	f.deleted = id
+	return f.keys, nil
+}
+
+// Removing an account deletes its row, its files and its room lines.
+func TestAccountsRemove(t *testing.T) {
+	store, files, live := &fakeUserStore{keys: []string{"a", "b"}}, &fakeFiles{}, &fakeLive{}
+	if err := (Accounts{Store: store, Files: files, Live: live}).Remove(context.Background(), 9); err != nil {
+		t.Fatal(err)
+	}
+	if store.deleted != 9 || len(files.deleted) != 2 || len(live.forgotSenders) != 1 || live.forgotSenders[0] != 9 {
+		t.Fatalf("deleted %d, files %v, forgot %v", store.deleted, files.deleted, live.forgotSenders)
+	}
+}

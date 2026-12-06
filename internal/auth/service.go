@@ -23,6 +23,7 @@ var (
 	ErrBanned             = apperr.New(apperr.Forbidden, "you are banned")
 	ErrTooManySignups     = apperr.New(apperr.RateLimited, "too many new profiles from your network, try again later")
 	ErrTooManyLogins      = apperr.New(apperr.RateLimited, "too many sign-in attempts, try again in a few minutes")
+	ErrTooManyAccounts    = apperr.New(apperr.RateLimited, "too many new accounts from your network today, try again tomorrow")
 	ErrNameInUse          = apperr.New(apperr.Conflict, "someone here is using that name")
 	ErrNameClaimed        = apperr.New(apperr.Unauthorized, "someone took your name while you were away, pick another")
 	ErrAnonymous          = apperr.New(apperr.Forbidden, "Drift does not allow VPNs, proxies or Tor. Turn it off and try again")
@@ -46,6 +47,12 @@ type Guards struct {
 	Anonymizers Anonymizers
 	// Proofs checks the proof of work a sign-up carries.
 	Proofs *pow.Issuer
+	// EmailDomains limits new accounts to mainstream providers; nil
+	// takes any address.
+	EmailDomains EmailDomains
+	// CalmSignups is how many sign-ups in 10 minutes need no harder proof
+	// of work (0 means DefaultCalmSignups). A test server sets it high.
+	CalmSignups int
 }
 
 // Entry is what the entry form sends besides the profile: agreement to
@@ -76,6 +83,9 @@ type Presence interface {
 	// their row that OnlineUser serves, so a revoked token stops working at
 	// once rather than when the socket drops.
 	SignOut(id uint64)
+	// UpdateUser replaces the live copy of a connected user's row and
+	// tells everyone their card changed; a no-op for someone offline.
+	UpdateUser(u user.User)
 }
 
 // Identity is a resumed, live caller.
@@ -140,6 +150,13 @@ type Service struct {
 	// (deliberately slow) password comparison.
 	loginsByIP    *ratelimit.Limiter
 	loginsByEmail *ratelimit.Limiter
+	// membersByIP caps new accounts per network per day. Guests come and
+	// go; an account is kept, so a bot farm on one clean address must not
+	// be able to make hundreds of them.
+	membersByIP *ratelimit.Limiter
+	// signups counts sign-ups across the site, to raise the proof of work
+	// during a surge from many addresses at once.
+	signupsSeen signupCounter
 }
 
 func NewService(users user.Repository, tokens Tokens, ipBans IPBans, presence Presence, locator geo.Locator, words *filter.Live, guards Guards, ipKey string) *Service {
@@ -155,6 +172,7 @@ func NewService(users user.Repository, tokens Tokens, ipBans IPBans, presence Pr
 		// Generous: Indian mobile carriers put many people behind one IP.
 		signups:       ratelimit.New(ratelimit.Config{Rate: 30, Window: 10 * time.Minute}),
 		loginsByIP:    ratelimit.New(ratelimit.Config{Rate: 20, Window: 10 * time.Minute}),
+		membersByIP:   ratelimit.New(ratelimit.Config{Rate: 3, Window: 24 * time.Hour}),
 		loginsByEmail: ratelimit.New(ratelimit.Config{Rate: 8, Window: 10 * time.Minute}),
 	}
 }
@@ -172,7 +190,7 @@ func (s *Service) Challenge(now time.Time) (pow.Challenge, error) {
 	if s.guards.Proofs == nil {
 		return pow.Challenge{}, nil
 	}
-	return s.guards.Proofs.Issue(now), nil
+	return s.guards.Proofs.IssueHarder(now, surgeBits(s.signupsSeen.recent(now), s.guards.CalmSignups)), nil
 }
 
 // checkEntry is the gate shared by both sign-ups: the terms box, the
@@ -190,6 +208,29 @@ func (s *Service) checkEntry(e Entry) error {
 	return s.guards.Proofs.Verify(e.Proof.Challenge, e.Proof.Nonce, time.Now())
 }
 
+// allowNewMember is the per-network gate for a new account: the sign-up
+// limit every card has, then the tighter daily cap on accounts. A refused
+// account still counts toward a surge.
+func (s *Service) allowNewMember(ipHash []byte) error {
+	s.signupsSeen.add(time.Now())
+	if !s.signups.Allow(bucket(ipHash)) {
+		return ErrTooManySignups
+	}
+	if !s.membersByIP.Allow(bucket(ipHash)) {
+		return ErrTooManyAccounts
+	}
+	return nil
+}
+
+// checkEmailProvider applies the provider rule to a new member's email.
+// Sign-in never checks it, so an account made before the rule still works.
+func (s *Service) checkEmailProvider(email string) error {
+	if s.guards.EmailDomains != nil && !s.guards.EmailDomains.Allows(email) {
+		return ErrEmailProvider
+	}
+	return nil
+}
+
 func (s *Service) CreateGuest(ctx context.Context, g GuestSignup) (Session, error) {
 	if err := s.checkEntry(g.Entry); err != nil {
 		return Session{}, err
@@ -198,6 +239,7 @@ func (s *Service) CreateGuest(ctx context.Context, g GuestSignup) (Session, erro
 	if err != nil {
 		return Session{}, err
 	}
+	s.signupsSeen.add(time.Now()) // refused ones count toward a surge too
 	if !s.signups.Allow(bucket(ipHash)) {
 		return Session{}, ErrTooManySignups
 	}
@@ -249,12 +291,15 @@ func (s *Service) Register(ctx context.Context, reg Registration) (user.User, er
 	if err := s.checkEntry(reg.Entry); err != nil {
 		return user.User{}, err
 	}
+	if err := s.checkEmailProvider(reg.Email); err != nil {
+		return user.User{}, err
+	}
 	ipHash, err := s.admit(ctx, reg.Origin)
 	if err != nil {
 		return user.User{}, err
 	}
-	if !s.signups.Allow(bucket(ipHash)) {
-		return user.User{}, ErrTooManySignups
+	if err := s.allowNewMember(ipHash); err != nil {
+		return user.User{}, err
 	}
 	profile, err := s.screenedFreeName(reg.Profile)
 	if err != nil {
@@ -413,18 +458,17 @@ func (s *Service) EnsureAdmin(ctx context.Context, email, password, name string)
 }
 
 func (s *Service) createMember(ctx context.Context, p user.Profile, email, password string, role user.Role, country string, ipHash []byte) (user.User, error) {
-	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	hash, err := hashPassword(password)
 	if err != nil {
-		return user.User{}, fmt.Errorf("hash password: %w", err)
+		return user.User{}, err
 	}
-	hashStr := string(hash)
 	return s.users.Create(ctx, user.User{
 		Kind:         user.KindMember,
 		Role:         role,
 		Profile:      p,
 		Country:      country,
 		Email:        &email,
-		PasswordHash: &hashStr,
+		PasswordHash: &hash,
 		IPHash:       ipHash,
 	})
 }

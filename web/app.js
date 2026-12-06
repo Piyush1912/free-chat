@@ -20,11 +20,13 @@ import { conn, screen, state } from './core/state.js';
 import { t } from './core/words.js';
 import { redrawChatsSoon } from './room/chats.js';
 import { saveArchive } from './room/convos.js';
-import { isRoomVisible, isViewing, renderMobileTabs } from './room/layout.js';
-import { hasStalePeople, refreshPerson, startHerePills } from './room/people.js';
+import { wearLook } from './ui/look.js';
+import { isRoomVisible, isViewing, renderTabs } from './room/layout.js';
+import { hasStalePeople, refreshHereCount, refreshPerson } from './room/people.js';
 import { renderSide } from './room/shell.js';
 
-registerDrawers({ renderEnter, renderSignedIn, renderSide, redrawChatsSoon, refreshPerson });
+wearLook();
+registerDrawers({ renderEnter, renderSignedIn, renderSide, redrawChatsSoon, refreshPerson, refreshHereCount });
 
 onRefusal((move) => toast(t('stateBug', { move }), true));
 conn.watch(showConnection);
@@ -34,14 +36,13 @@ tabChannel?.addEventListener('message', (e) => {
   else if (e.data === 'left' && state.token) endSession(t('leftRoom'));
 });
 
-startHerePills();
 window.addEventListener('pagehide', saveArchive);
 
 // Coming back to the tab clears the mentions you can now see.
 document.addEventListener('visibilitychange', () => {
   if (isRoomVisible() && state.mentions) {
     state.mentions = 0;
-    renderMobileTabs();
+    renderTabs();
   }
 });
 

@@ -15,7 +15,7 @@ func TestParseCommand(t *testing.T) {
 		{`{"type":"join","room_id":1}`, joinCmd{room: 1}, nil},
 		{`{"type":"leave","room_id":2}`, leaveCmd{room: 2}, nil},
 		{`{"type":"chat","room_id":1,"content":"hi"}`, roomSendCmd{room: 1, content: "hi"}, nil},
-		{`{"type":"media","room_id":1,"media_id":9}`, roomSendCmd{room: 1, mediaID: 9}, nil},
+		{`{"type":"media","room_id":1,"media_id":9}`, nil, errRoomText},
 		{`{"type":"dm","to":5,"content":"hey"}`, dmCmd{to: 5, content: "hey"}, nil},
 		{`{"type":"block","user_id":5}`, blockCmd{user: 5}, nil},
 		{`{"type":"unblock","user_id":5}`, unblockCmd{user: 5}, nil},
@@ -23,7 +23,8 @@ func TestParseCommand(t *testing.T) {
 		{`{"type":"dm","content":"hey"}`, nil, errTarget},
 		{`{"type":"dm","to":5}`, nil, errEmpty},
 		{`{"type":"dm","to":5,"media_id":9,"view_once":true}`, dmCmd{to: 5, mediaID: 9, once: true}, nil},
-		{`{"type":"chat","room_id":1,"media_id":9,"view_once":true}`, roomSendCmd{room: 1, mediaID: 9, once: true}, nil},
+		{`{"type":"chat","room_id":1,"media_id":9,"view_once":true}`, nil, errRoomText},
+		{`{"type":"chat","room_id":1,"content":"look","media_id":9}`, nil, errRoomText},
 		{`{"type":"dm","to":5,"content":"hi","view_once":true}`, nil, errOnce},
 		{`{"type":"join"}`, nil, errRoom},
 		{`{"type":"block"}`, nil, errTarget},
@@ -59,6 +60,12 @@ func TestCompactCard(t *testing.T) {
 	admin.Role, admin.Location = user.RoleAdmin, "Goa"
 	if got, want := string(compactCard(admin)), `[8,"kit","",30,0,8,null,"","Goa"]`; got != want {
 		t.Errorf("a field after empty ones keeps its place\n got %s\nwant %s", got, want)
+	}
+
+	city := plain
+	city.City = "Mumbai"
+	if got, want := string(compactCard(city)), `[8,"kit","",30,0,0,null,"","","","","Mumbai"]`; got != want {
+		t.Errorf("the city comes last, after an empty knocks_from\n got %s\nwant %s", got, want)
 	}
 
 	if full, short := len(encode(full)), len(compactCard(full)); short*2 > full {

@@ -79,7 +79,8 @@ func (h handler) serveWS(w http.ResponseWriter, r *http.Request, ipOf httpx.IPRe
 		}
 	}
 
-	places := h.hub.placeRoomsFor(r.Context(), ipOf(r))
+	place := h.hub.placeOf(ipOf(r))
+	places := h.hub.placeRoomsFor(r.Context(), place, u.Settings.HideCity)
 	tagRooms := h.hub.tagRoomsFor(r.Context(), u.Profile.Tags)
 
 	conn, err := upgrader.Upgrade(w, r, nil)
@@ -93,7 +94,7 @@ func (h handler) serveWS(w http.ResponseWriter, r *http.Request, ipOf httpx.IPRe
 		}
 		return
 	}
-	c := newClient(u, blocked, conn, &h.hub.stats)
+	c := newClient(u, blocked, conn, &h.hub.stats, cityRoomName(place))
 	c.places, c.tagRooms = places, tagRooms
 	fanned := c.attachFanout(h.hub.sender, conn, r)
 	h.hub.register(c)
@@ -128,7 +129,7 @@ func isOwnHandshake(r *http.Request) bool {
 // me answers from the row the bearer check just read: reading it again was
 // a third of GET /me's database round trips.
 func (h handler) me(w http.ResponseWriter, _ *http.Request, id auth.Identity) {
-	httpx.JSON(w, http.StatusOK, user.ToSelf(id.User))
+	httpx.JSON(w, http.StatusOK, h.hub.selfOf(id.User))
 }
 
 // cardUpdate is a partial update: an absent field keeps its value. PhotoID
@@ -140,6 +141,7 @@ type cardUpdate struct {
 	PhotoID    json.RawMessage `json:"photo_id"`
 	KnocksFrom *string         `json:"knocks_from"`
 	HideGender *bool           `json:"hide_gender"`
+	HideCity   *bool           `json:"hide_city"`
 }
 
 // changesCard reports whether the update touches the card itself, so
@@ -151,7 +153,7 @@ func (req cardUpdate) changesCard() bool {
 // changesSettings reports whether the update touches any setting, so a
 // plain card edit costs no extra write.
 func (req cardUpdate) changesSettings() bool {
-	return req.KnocksFrom != nil || req.HideGender != nil
+	return req.KnocksFrom != nil || req.HideGender != nil || req.HideCity != nil
 }
 
 // applySettings merges the update into the current settings, parsing each
@@ -165,6 +167,9 @@ func (req cardUpdate) applySettings(s user.Settings) (user.Settings, error) {
 	}
 	if req.HideGender != nil {
 		s.HideGender = *req.HideGender
+	}
+	if req.HideCity != nil {
+		s.HideCity = *req.HideCity
 	}
 	return s, nil
 }
@@ -278,5 +283,5 @@ func (h handler) updateMe(w http.ResponseWriter, r *http.Request, id auth.Identi
 		return
 	}
 	h.hub.UpdateUser(fresh)
-	httpx.JSON(w, http.StatusOK, user.ToSelf(fresh))
+	httpx.JSON(w, http.StatusOK, h.hub.selfOf(fresh))
 }

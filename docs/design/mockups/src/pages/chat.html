@@ -1,0 +1,101 @@
+<!-- Drift mono: private chat -->
+<style>
+.chat-grid { flex: 1; min-height: 0; display: flex; }
+.convo-list { width: 300px; border-right: 1px solid var(--hairline); overflow-y: auto; }
+.convo { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.panic { font-size: var(--t-sm); padding: 0 var(--s3); }
+.state-phone .convo-head { gap: var(--s2); padding-left: var(--s1); }
+.state-phone .open-only { display: none; }
+@media (min-width: 1024px) {
+  .state-phone { display: none; }
+}
+@media (max-width: 1023px) {
+  .state-desk { display: none; }
+  .convo-list { display: none; }
+}
+</style>
+<body>
+<div class="app">
+  <header class="top desk-only">
+    <span class="brand">Drift.</span>
+    <div class="right"><span class="small muted">142 here now</span><button class="icon-btn ring" aria-label="Your card"><img class="face" src="{{f:silk_and_ash}}" alt="" width="32" height="32"></button></div>
+  </header>
+  <div class="chat-grid">
+    <ul class="list convo-list">
+      <li class="row-item" aria-current="true"><img class="face" src="{{f:maya}}" alt=""><div class="t"><b>maya</b><small class="muted">Photo, view once</small></div></li>
+      <li class="row-item unread"><img class="face" src="{{f:leo}}" alt=""><div class="t"><b>leo <span class="meta">knocked</span></b><small>Rain, wine and a terrible film. You?</small></div><span class="count">1</span></li>
+      <li class="row-item"><img class="face" src="{{f:amara}}" alt=""><div class="t"><b>amara</b><small class="muted">You: Same time tomorrow?</small></div></li>
+      <li class="row-item gone"><img class="face gone" src="{{f:noah}}" alt=""><div class="t"><b>noah <span class="meta">left</span></b><small>This chat has ended.</small></div></li>
+    </ul>
+
+    <!-- Phone: talking, and maya asks to get closer. -->
+    <section class="convo state-phone">
+      <div class="convo-head">
+        <button class="icon-btn" aria-label="Back to chats">{{i:back}}</button>
+        <img class="face" src="{{f:maya}}" alt="" width="36" height="36">
+        <div class="id"><b>maya</b><span class="meta">Woman, 29 · here</span></div>
+        <button class="btn panic" aria-label="Leave and block maya">{{i:door sm}} Leave</button>
+        <button class="icon-btn" aria-label="More: report, block, note">{{i:more}}</button>
+      </div>
+      <div class="ladder" aria-label="Getting closer">
+        <ol class="steps">
+          <li class="step done"><span class="dot">{{i:check sm}}</span>Face</li><li class="join" aria-hidden="true"></li>
+          <li class="step now"><span class="dot"></span>Talk</li><li class="join" aria-hidden="true"></li>
+          <li class="step"><span class="dot">{{i:lock sm}}</span>Photos</li>
+        </ol>
+      </div>
+      <div class="scroll"><div class="bubbles" role="log">
+        <span class="day">Tonight</span>
+        <div class="msg mine first"><div class="bubble">Something stronger. And a good opening line.</div></div>
+        <div class="msg first"><div class="bubble">Talk me up, then. What is your line?</div></div>
+        <div class="msg"><div class="bubble">Make it better than "you up?"</div><span class="stamp">22:41</span></div>
+        <div class="msg mine first"><div class="bubble">I was going to ask what kept you up, but I think I know: you like trouble.</div><span class="stamp">22:42</span></div>
+        <div class="inline-card" role="status">
+          <div class="row">{{i:lock}}<p><b>maya wants to get closer</b><br><span class="small muted">Photos open for both of you only if you say yes too. Her ask stays until you answer.</span></p></div>
+          <button class="btn primary wide">Get closer too</button>
+        </div>
+      </div></div>
+      <form class="composer"><button type="button" class="icon-btn" aria-label="Record a voice note">{{i:mic}}</button><input class="input" placeholder="Message..."><button class="send" aria-label="Send">{{i:send}}</button></form>
+    </section>
+
+    <!-- Desktop: close, photos open, view-once photo. -->
+    <section class="convo state-desk">
+      <div class="convo-head">
+        <img class="face" src="{{f:maya}}" alt="" width="44" height="44">
+        <div class="id"><b>maya</b><span class="meta">Woman, 29 · London · here</span></div>
+        <button class="btn panic">{{i:door sm}} Leave and block</button>
+        <button class="icon-btn" aria-label="Report maya">{{i:flag}}</button>
+        <button class="icon-btn" aria-label="More">{{i:more}}</button>
+      </div>
+      <div class="ladder" aria-label="Getting closer">
+        <ol class="steps">
+          <li class="step done"><span class="dot">{{i:check sm}}</span>Face</li><li class="join" aria-hidden="true"></li>
+          <li class="step done"><span class="dot">{{i:check sm}}</span>Talk</li><li class="join" aria-hidden="true"></li>
+          <li class="step done"><span class="dot">{{i:check sm}}</span>Photos</li>
+        </ol>
+        <span class="small t2">You both chose to get closer. Photos are open.</span>
+      </div>
+      <div class="scroll"><div class="bubbles" role="log">
+        <span class="day">Tonight</span>
+        <div class="msg first"><div class="bubble">Talk me up, then. What is your line?</div></div>
+        <div class="msg mine first"><div class="bubble">I was going to ask what kept you up, but I think I know: you like trouble.</div><span class="stamp">22:42</span></div>
+        <div class="msg first"><div class="bubble">Guilty. Okay, you earned this.</div></div>
+        <div class="msg">
+          <button class="sealed" aria-label="Photo from maya, view once. Tap to open.">
+            {{i:eye}}
+            <b>Photo, view once</b>
+            <span class="small muted">Tap to open. Marked with your name.</span>
+          </button>
+          <span class="stamp">22:45</span>
+        </div>
+        <div class="msg mine first">
+          <div class="sealed opened">{{i:eyeoff sm}}<span class="small">Your photo, view once · Opened</span></div>
+          <span class="stamp">22:47</span>
+        </div>
+        <div class="msg first"><div class="bubble">Pick this up tomorrow?</div><span class="stamp">22:50</span></div>
+      </div></div>
+      <form class="composer"><button type="button" class="icon-btn" aria-label="Send a photo">{{i:image}}</button><button type="button" class="icon-btn" aria-label="Record a voice note">{{i:mic}}</button><input class="input" placeholder="Message..."><button class="send" aria-label="Send">{{i:send}}</button></form>
+    </section>
+  </div>
+</div>
+</body>

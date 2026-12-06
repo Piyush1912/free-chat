@@ -32,6 +32,7 @@ func (h *Hub) block(c *Client, target uint64) error {
 	}
 	_, hadDoor := h.doors[k]
 	delete(h.doors, k)
+	h.forgetEndedLocked(c.id(), target)
 	h.mu.Unlock()
 
 	c.deliver(presenceFrame("leave", target, nil))

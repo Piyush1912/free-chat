@@ -43,7 +43,7 @@ export function renderDesk() {
   const nav = h('nav', { 'aria-label': t('desk') }, deskTabs().map(([key, label]) => h('button', {
     type: 'button', 'data-tab': key, 'aria-current': deskTab === key ? 'page' : null, onclick: () => openDeskTab(key),
   }, label)));
-  $('#app').replaceChildren(h('div', { class: 'shell' }, topbar(back), h('div', { class: 'desk' }, nav, h('main', { id: 'desk-main' }))));
+  $('#app').replaceChildren(h('div', { class: 'shell' }, topbar({ extra: back }), h('div', { class: 'desk' }, nav, h('main', { id: 'desk-main' }))));
   showDeskPage();
 }
 

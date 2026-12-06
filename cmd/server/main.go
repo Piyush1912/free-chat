@@ -21,6 +21,7 @@ import (
 	"github.com/v3danth/free-chat/internal/auth"
 	"github.com/v3danth/free-chat/internal/avatar"
 	"github.com/v3danth/free-chat/internal/block"
+	"github.com/v3danth/free-chat/internal/busy"
 	"github.com/v3danth/free-chat/internal/capacity"
 	"github.com/v3danth/free-chat/internal/chat"
 	"github.com/v3danth/free-chat/internal/config"
@@ -177,6 +178,9 @@ func run() error {
 	hub.KarmaTimeUnit = cfg.KarmaTimeUnit
 	hub.Place, hub.PlaceRooms = places.Place, roomStore
 	go hub.RunPlaceSweep(ctx, time.Minute)
+	go hub.RunEndedSweep(ctx, 10*time.Minute)
+	// Checked every 5 minutes, sampled once an hour (internal/busy).
+	go busy.Run(ctx, busy.NewStore(db), hub, 5*time.Minute)
 
 	modSvc := moderation.NewService(moderation.Deps{
 		Store: ipBans, Users: users, Messages: messages, Writer: writer, Images: mediaSvc,
@@ -215,6 +219,7 @@ func run() error {
 	mux.HandleFunc("GET /faces", func(w http.ResponseWriter, r *http.Request) { http.ServeFile(w, r, "./web/faces.html") })
 	avatar.Routes(mux, cfg.AvatarStyle)
 	auth.Routes(mux, authSvc, ipOf)
+	auth.AccountRoutes(mux, authSvc, janitor.Accounts{Store: janitor.NewSQLiteStore(db), Files: mediaSvc, Live: hub}, ipOf)
 	media.Routes(mux, mediaSvc, authSvc, ipOf, media.RoutesConfig{
 		MaxUpload: cfg.MediaMaxUploadSize, Views: hub, Audit: auditImageOpen(modStore),
 	})
@@ -314,7 +319,7 @@ func newHub(ctx context.Context, cfg config.Config, roomStore *rooms.SQLiteStore
 // anonymizer lists load from disk at once, so a restart blocks from its
 // first request, then refresh in the background.
 func entryGuards(ctx context.Context, cfg config.Config) auth.Guards {
-	var g auth.Guards
+	g := auth.Guards{EmailDomains: auth.NewEmailDomains(cfg.ExtraEmailDomains), CalmSignups: cfg.CalmSignups}
 	if cfg.PowDifficulty > 0 {
 		key := sha256.Sum256([]byte("pow:" + cfg.JWTSecret))
 		g.Proofs = pow.NewIssuer(key[:], cfg.PowDifficulty, 10*time.Minute)

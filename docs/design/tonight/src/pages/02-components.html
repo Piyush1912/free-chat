@@ -1,0 +1,145 @@
+<!-- Drift Tonight / Components -->
+<style>
+.comp { display: flex; flex-direction: column; gap: var(--space-16); padding-bottom: var(--space-32); border-bottom: var(--line-1) solid var(--color-line-hairline); }
+.comp > p { max-width: 60em; }
+.variants { display: flex; flex-wrap: wrap; gap: var(--space-24) var(--space-24); align-items: flex-start; }
+.v { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-8); min-width: 0; max-width: 100%; }
+.v--w > *, .v--card > * { align-self: stretch; }
+.v > code { font-size: 11px; color: var(--color-text-muted); font-family: ui-monospace, monospace; }
+.v--w { width: 343px; max-width: 100%; }
+.v--card { width: 164px; }
+.v .bubble, .v .bubble--sealed { max-width: 260px; }
+.boxed { border: var(--line-1) solid var(--color-line-hairline); border-radius: var(--radius-16); overflow: hidden; }
+.v .sheet { position: static; border-radius: var(--radius-20); border: var(--line-1) solid var(--color-line-edge); max-height: none; width: 343px; max-width: 100%; transform: none; padding: var(--space-8) var(--space-24) var(--space-24); }
+.v .sheet__grab { display: block; }
+</style>
+<body>
+<main class="board">
+  <header class="board__title"><h1 class="text-heading-l">02 Components</h1><p class="note">Each label is the Figma name: <code>Component/Property=Value</code>. All are auto layout: a flex row or column with a gap from space/*. Few components on purpose: only what the screens use.</p></header>
+
+  <section class="comp"><h2 class="text-heading-m">Button</h2><p class="note">Words only. One Primary per screen. Off shows the reason as its label.</p>
+    <div class="variants">
+      <div class="v"><code>Variant=Primary, State=Default</code><button class="button button--primary">Knock</button></div>
+      <div class="v"><code>Variant=Primary, State=Hover</code><button class="button button--primary is-hover">Knock</button></div>
+      <div class="v"><code>Variant=Primary, State=Pressed</code><button class="button button--primary is-pressed">Knock</button></div>
+      <div class="v"><code>Variant=Primary, State=Focus</code><button class="button button--primary is-focus">Knock</button></div>
+      <div class="v"><code>Variant=Primary, State=Loading</code><button class="button button--primary is-loading"><span class="spinner"></span> Sending...</button></div>
+      <div class="v"><code>Variant=Primary, State=Disabled</code><button class="button button--primary is-disabled">Send knock in 4 min</button></div>
+    </div>
+    <div class="variants">
+      <div class="v"><code>Variant=Secondary, State=Default</code><button class="button">Leave</button></div>
+      <div class="v"><code>Variant=Secondary, State=Hover</code><button class="button is-hover">Leave</button></div>
+      <div class="v"><code>Variant=Secondary, State=Pressed</code><button class="button is-pressed">Leave</button></div>
+      <div class="v"><code>Variant=Secondary, State=Focus</code><button class="button is-focus">Leave</button></div>
+      <div class="v"><code>Variant=Secondary, State=Disabled</code><button class="button is-disabled">Knock</button></div>
+    </div>
+    <div class="variants">
+      <div class="v"><code>Variant=Quiet</code><button class="button button--quiet">Report</button></div>
+      <div class="v"><code>Variant=Done</code><button class="button button--done">{{i:check 16}} Knocked</button></div>
+      <div class="v v--card"><code>Variant=Off</code><button class="button button--s button--off">Takes knocks from members</button></div>
+      <div class="v"><code>Size=S</code><button class="button button--s">Change</button></div>
+    </div>
+  </section>
+
+  <section class="comp"><h2 class="text-heading-m">Icon button</h2><p class="note">Only back, close and send.</p>
+    <div class="variants">
+      <div class="v"><code>Icon=Back</code><button class="icon-button" aria-label="Back">{{i:back}}</button></div>
+      <div class="v"><code>Icon=Close</code><button class="icon-button" aria-label="Close">{{i:close}}</button></div>
+      <div class="v"><code>Icon=Send, State=Empty</code><button class="icon-button icon-button--ring" aria-label="Send">{{i:send}}</button></div>
+      <div class="v"><code>Icon=Send, State=Ready</code><button class="icon-button icon-button--filled" aria-label="Send">{{i:send}}</button></div>
+      <div class="v"><code>Icon=Send, State=Locked</code><button class="icon-button icon-button--locked" aria-label="Send" disabled>{{i:send}}</button></div>
+    </div>
+  </section>
+
+  <section class="comp"><h2 class="text-heading-m">Input</h2>
+    <div class="variants">
+      <div class="v v--w"><code>State=Default</code><label class="field"><span class="text-label">Name</span><input class="input" placeholder="What should people call you?"></label></div>
+      <div class="v v--w"><code>State=Focus</code><label class="field"><span class="text-label">Name</span><input class="input is-focus" value="silk_and_ash"></label></div>
+      <div class="v v--w"><code>State=Error</code><label class="field"><span class="text-label">Age</span><input class="input is-error" value="17"></label><p class="field__error">{{i:alert 16}} You must be 18 or older.</p></div>
+      <div class="v v--w"><code>State=Disabled</code><input class="input is-disabled" value="Muted until 23:40" disabled></div>
+    </div>
+  </section>
+
+  <section class="comp"><h2 class="text-heading-m">Chip, Option row, Switch</h2>
+    <div class="variants">
+      <div class="v"><code>Chip/Selected=On</code><button class="chip" aria-checked="true" role="radio">{{i:check 16}} Woman</button></div>
+      <div class="v"><code>Chip/Selected=Off</code><button class="chip" aria-checked="false" role="radio">Man</button></div>
+      <div class="v v--w"><code>Option row/Selected=On</code><ul class="option-list"><li><button class="option-row" role="radio" aria-checked="true"><span class="option-row__radio"></span><span class="option-row__text"><b>Anyone</b></span></button></li></ul></div>
+      <div class="v v--w"><code>Option row/Selected=Off, Hint=Yes</code><ul class="option-list"><li><button class="option-row" role="radio" aria-checked="false"><span class="option-row__radio"></span><span class="option-row__text"><b>Nobody right now</b><span>You are hidden from Tonight.</span></span></button></li></ul></div>
+      <div class="v"><code>Switch/Value=On</code><span class="switch switch--on"><span class="switch__track"></span>On</span></div>
+      <div class="v"><code>Switch/Value=Off</code><span class="switch"><span class="switch__track"></span>Off</span></div>
+    </div>
+  </section>
+
+  <section class="comp"><h2 class="text-heading-m">Count and Mask</h2>
+    <div class="variants">
+      <div class="v"><code>Count/Value=1</code><span class="count">1</span></div>
+      <div class="v"><code>Count/Value=12</code><span class="count">12</span></div>
+      <div class="v"><code>Mask/Size=24</code>{{m:leo 24}}</div>
+      <div class="v"><code>Mask/Size=32</code>{{m:leo 32}}</div>
+      <div class="v"><code>Mask/Size=40</code>{{m:leo 40}}</div>
+      <div class="v"><code>Mask/Size=48</code>{{m:leo 48}}</div>
+      <div class="v"><code>Mask/Size=64, Shape=Square</code>{{m:leo 64 square}}</div>
+      <div class="v"><code>Mask/State=Gone</code><img class="mask mask--48 mask--gone" src="{{f:leo}}" alt=""></div>
+    </div>
+  </section>
+
+  <section class="comp"><h2 class="text-heading-m">Person card</h2><p class="note">Face (tap opens the card), name, gender and age as words, one line, one button. Nothing else.</p>
+    <div class="variants">
+      <div class="v v--card"><code>Action=Knock</code>{{pc:amara}}</div>
+      <div class="v v--card"><code>Action=Knocked</code>{{pc:kenji knocked}}</div>
+      <div class="v v--card"><code>Action=Open</code>{{pc:zara open}}</div>
+      <div class="v v--card"><code>Action=Off</code>{{pc:yuki members}}</div>
+    </div>
+  </section>
+
+  <section class="comp"><h2 class="text-heading-m">Bars</h2>
+    <div class="variants">
+      <div class="v v--w"><code>Reach bar/Value=Anyone</code><div class="boxed">{{reach:anyone}}</div></div>
+      <div class="v v--w"><code>Reach bar/Value=Nobody</code><div class="boxed">{{reach:nobody}}</div></div>
+      <div class="v v--w"><code>Closer bar/Step=Talk</code><div class="boxed"><div class="closer-bar"><p>Photos open when you both tap Get closer.</p><button class="button button--s">Get closer</button></div></div></div>
+      <div class="v v--w"><code>Closer bar/Step=Asked</code><div class="boxed"><div class="closer-bar"><p>{{i:clock 16}} Waiting for amara to get closer too.</p></div></div></div>
+      <div class="v v--w"><code>Closer bar/Step=Asked you</code><div class="boxed"><div class="closer-bar"><p><span><b>amara wants to get closer.</b> Yes opens photos for you both.</span></p><button class="button button--s button--primary">Get closer</button></div></div></div>
+      <div class="v v--w"><code>Closer bar/Step=Close</code><div class="boxed"><div class="closer-bar closer-bar--close"><p>{{i:check 16}} Close. Photos and voice notes are open.</p></div></div></div>
+      <div class="v v--w"><code>Banner/Variant=Offline</code><div class="boxed"><div class="banner">{{i:wifi}}<span>No connection. Trying again...</span><button class="button button--s">Try now</button></div></div></div>
+      <div class="v v--w"><code>Top bar/Platform=Phone</code><div class="boxed">{{top:none}}</div></div>
+      <div class="v v--w"><code>Tab bar/Tab=Tonight</code><div class="boxed"><nav class="tab-bar" style="display:flex"><a aria-current="page" href="#">Tonight</a><a href="#">Lounge</a><a href="#">Chats <span class="count">2</span></a></nav></div></div>
+    </div>
+  </section>
+
+  <section class="comp"><h2 class="text-heading-m">Chat row</h2>
+    <div class="variants">
+      <div class="v v--w"><code>State=Knock</code><div class="boxed">{{row:leo|knock|Saw you are a night owl.|2 min|1|}}</div></div>
+      <div class="v v--w"><code>State=Unread</code><div class="boxed">{{row:amara|unread|I want to get closer|now|1|}}</div></div>
+      <div class="v v--w"><code>State=Read, Selected=On</code><div class="boxed">{{row:zara|read|You: ha, same|12 min||current}}</div></div>
+      <div class="v v--w"><code>State=Waiting</code><div class="boxed">{{row:kenji|waiting|You: Which bookshop?|20 min||}}</div></div>
+      <div class="v v--w"><code>State=Ended</code><div class="boxed">{{row:noah|ended|This chat has ended|1 h||}}</div></div>
+    </div>
+  </section>
+
+  <section class="comp"><h2 class="text-heading-m">Bubble and Lounge line</h2>
+    <div class="variants">
+      <div class="v"><code>Bubble/Variant=Theirs</code><p class="bubble">The people, mostly.</p></div>
+      <div class="v"><code>Bubble/Variant=Mine</code><div class="message message--mine" style="max-width:none"><p class="bubble">Cold pizza.</p></div></div>
+      <div class="v"><code>Bubble/Variant=Knock</code><div class="message" style="max-width:none"><span class="bubble__label">leo knocked</span><p class="bubble bubble--knock">Best thing to eat at 2am, go.</p></div></div>
+      <div class="v"><code>Bubble/Variant=Sealed</code><button class="bubble--sealed">{{i:eye 24}}<b>Photo from amara</b><span class="meta">Tap to open. Once only.</span></button></div>
+      <div class="v"><code>Bubble/Variant=Opened</code><span class="bubble--opened">{{i:check 16}} Opened</span></div>
+      <div class="v"><code>Bubble/Variant=Voice</code><div class="bubble bubble--voice"><button class="icon-button icon-button--ring" aria-label="Play voice note">{{i:play 16}}</button><span class="voice-wave" aria-hidden="true"><i style="height:40%"></i><i style="height:80%"></i><i style="height:55%"></i><i style="height:90%"></i><i style="height:35%"></i><i style="height:70%"></i></span><span class="meta">0:12</span></div></div>
+      <div class="v v--w"><code>Line/Mention=Other</code><div class="line">{{m:zara 40}}<div class="line__body"><p class="line__head"><span class="line__name">zara</span><span class="meta">{{ga:zara}}</span></p><p class="line__text"><span class="mention">@maya</span> respect.</p></div></div></div>
+      <div class="v v--w"><code>Line/Mention=Me</code><div class="line line--at-me">{{m:mateo 40}}<div class="line__body"><p class="line__head"><span class="line__name">mateo</span><span class="meta">{{ga:mateo}}</span></p><p class="line__text"><span class="mention mention--me">@silk_and_ash</span> worst date, go.</p></div></div></div>
+    </div>
+  </section>
+
+  <section class="comp"><h2 class="text-heading-m">Sheet, Toast, Empty state, Composer</h2>
+    <div class="variants">
+      <div class="v"><code>Sheet/Platform=Phone</code><div class="sheet"><span class="sheet__grab"></span><div class="sheet__head"><h2 class="text-heading-m">Title</h2><button class="icon-button" aria-label="Close">{{i:close}}</button></div><p class="text-secondary">One job. One primary button.</p><button class="button button--primary button--wide">Main action</button><div class="sheet__quiet"><button class="button button--quiet">Quiet action</button></div></div></div>
+      <div class="v v--w"><code>Toast/Variant=Undo</code><div class="toast"><span>leo is blocked.</span><button class="button button--s button--quiet">Undo</button></div></div>
+      <div class="v v--w"><code>Toast/Variant=Knock</code><div class="toast">{{m:leo 32}}<span><b>leo knocked.</b></span><button class="button button--s">See</button></div></div>
+      <div class="v v--w"><code>Empty state</code><div class="boxed"><div class="empty-state"><h3>No chats yet</h3><p>Knock on someone in Tonight.</p><button class="button button--primary">Go to Tonight</button></div></div></div>
+      <div class="v v--w"><code>Composer/State=Empty</code><div class="boxed"><form class="composer"><input class="input" placeholder="Message amara"><button class="icon-button icon-button--ring" type="button" aria-label="Send">{{i:send}}</button></form></div></div>
+      <div class="v v--w"><code>Composer/State=Typed, Share=On</code><div class="boxed"><form class="composer"><button class="button button--s" type="button">Share</button><input class="input" value="On my way"><button class="icon-button icon-button--filled" type="button" aria-label="Send">{{i:send}}</button></form></div></div>
+      <div class="v v--w"><code>Composer/State=Locked</code><div class="boxed"><form class="composer composer--locked"><input class="input" placeholder="Wait for amara" disabled><button class="icon-button icon-button--locked" type="button" aria-label="Send" disabled>{{i:send}}</button></form></div></div>
+    </div>
+  </section>
+</main>
+</body>

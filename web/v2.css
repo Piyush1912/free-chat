@@ -1,0 +1,315 @@
+/* Drift UI v2, "Drift mono" (docs/design/README.md): black, white and
+   grey, 1px lines, no halos, glows, shadows or gradients. It loads after
+   style.css and only overrides it, so v1 stays whole and either look can
+   be picked (web/ui/look.js). Meaning is never carried by colour: gender
+   and states are already words on cards and lines; here they get shapes
+   and line styles (solid = real or done, dashed = not yet or not
+   possible). Colour is kept for people: their masks, photos and GIFs.
+   One red accent marks what needs you: the brand dot, unread counts and
+   lines that mention you. */
+
+:root {
+  --bg: #000000;
+  --panel: #000000;
+  --card: #000000;
+  --raise: #0A0A0A;
+  --hover: rgba(255, 255, 255, 0.06);
+  --line: rgba(255, 255, 255, 0.14);
+  --line-2: #6B6B6B;
+  --text: #FFFFFF;
+  --text-2: #B3B3B3;
+  --muted: #8F8F8F;
+  --amber: #FFFFFF;
+  --amber-hi: #D9D9D9;
+  --amber-ink: #000000;
+  --amber-soft: #000000;
+  --danger: #FFFFFF;
+  --danger-soft: #000000;
+  --ok: #FFFFFF;
+  --warn-line: #6B6B6B;
+  --g-male: #FFFFFF;
+  --g-female: #FFFFFF;
+  --g-non-binary: #FFFFFF;
+  --g-femboy: #FFFFFF;
+  --g-couple: #FFFFFF;
+  --g-other: #FFFFFF;
+  --staff: #FFFFFF;
+  --staff-soft: #000000;
+  --ember: #B3B3B3;
+  --rose: #B3B3B3;
+  --peach: #B3B3B3;
+  --radius: 12px;
+  /* The one accent: 5.6:1 on black, and black text on it is 3.8:1, so it
+     carries bold numbers only, never body text. */
+  --accent: #FF453A;
+  --r-pill: 999px;
+}
+
+body { font-size: 16px; }
+a, a:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+a.btn, a.btn:hover { text-decoration: none; }
+:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+
+/* ---------- Faces and flags ---------- */
+.avatar { background-color: var(--raise); }
+.flag { filter: grayscale(1); box-shadow: none; outline: 1px solid var(--line); }
+/* No halo of any kind: not round faces, cards, lines or bubbles. */
+.avatar[data-halo]:not([data-halo=""]) { box-shadow: none; overflow: hidden; }
+.avatar[data-halo]:not([data-halo=""])::after { content: none; }
+.sheet-photo[data-halo]:not([data-halo=""]) { box-shadow: none; }
+.line[data-halo] { margin: 0; padding: 0; box-shadow: none; background: none; }
+.msg[data-halo] .bubble:not(.media-only), .msg.mine[data-halo] .bubble:not(.media-only) { background: transparent; }
+
+/* ---------- Buttons and fields ---------- */
+/* White fill means "the one thing to do"; everything else is an outline. */
+.btn:hover, .icon-btn:hover { background: var(--hover); }
+.btn.primary:hover { background: var(--amber-hi); }
+.btn.outline { border-color: var(--text); color: var(--text); }
+.btn.outline:hover { background: var(--hover); }
+.btn.danger { border-color: var(--line-2); color: var(--text); }
+.btn:disabled { opacity: 1; border-style: dashed; color: var(--muted); }
+.icon-btn { background: transparent; }
+.icon-btn:disabled { opacity: 1; color: var(--muted); border-style: dashed; }
+/* Send is an outline until there is something to send, then fills. */
+.icon-btn.send { background: transparent; color: var(--text); border-color: var(--text); }
+.has-text .icon-btn.send { background: var(--text); color: var(--amber-ink); }
+.input { background: transparent; }
+.input:focus { border-color: var(--text); }
+.input::placeholder { color: var(--muted); }
+.chip { background: transparent; color: var(--text-2); }
+.chip:hover { background: var(--hover); }
+.chip:disabled { opacity: 1; border-style: dashed; color: var(--muted); }
+/* Selected: a check, a white edge and bold text, never a tint alone. */
+.chip[aria-pressed="true"] { background: transparent; border-color: var(--text); color: var(--text); font-weight: 600; }
+.chip[aria-pressed="true"]::before {
+  content: ""; display: inline-block; width: 9px; height: 5px; margin: 0 7px 0 0; vertical-align: 3px;
+  border-left: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg);
+}
+.tag-chip { background: transparent; border: 1px solid var(--line-2); color: var(--text); }
+.tag-chip button:hover { background: var(--hover); }
+.error-text { color: var(--text); }
+
+/* ---------- Top bar ---------- */
+.live-dot::before { content: none; }
+.me-pill { background: transparent; }
+
+/* ---------- Enter ---------- */
+.make-card { background: transparent; border-color: var(--line); }
+
+/* ---------- Room ---------- */
+/* My lines are marked by the word "you"; a line aimed at me by a 1px white
+   rule down the left and heavier text. No bands, no fills. */
+.line.mine { background: none; box-shadow: none; }
+.line.at-me { background: none; box-shadow: inset 2px 0 0 var(--accent); }
+.line.at-me + .line.at-me.cont, .line.at-me:has(+ .line.at-me.cont) { box-shadow: inset 2px 0 0 var(--accent); }
+/* A mention is highlighted like a marker pen; a mention of me in red. */
+.mention { color: var(--text); font-weight: 600; background: rgba(255, 255, 255, 0.14); border-radius: 4px; padding: 0 3px; }
+.mention.me { color: var(--text); font-weight: 700; background: color-mix(in srgb, var(--accent) 35%, transparent); padding: 0 3px; }
+.shot { border-color: var(--line); }
+.gif-tag { background: rgba(0, 0, 0, 0.75); }
+.composer.ended { background: var(--bg); border-color: var(--line); }
+.mention-pop { background: var(--bg); border-color: var(--line-2); box-shadow: none; }
+.mention-opt[aria-selected="true"], .mention-opt:hover { background: var(--hover); }
+.jump { background: var(--bg); border: 1px solid var(--text); color: var(--text); box-shadow: none; }
+
+/* ---------- Here now ---------- */
+.pcard { background: transparent; border-color: var(--line); }
+.pcard:hover { transform: none; border-color: var(--text); }
+.pcard .pill { background: rgba(0, 0, 0, 0.78); }
+.pcard .pill.staff { background: var(--bg); border: 1px solid var(--text); }
+.pcard .pill.promise { color: var(--text-2); }
+
+/* ---------- Tabs and counts ---------- */
+.tab { border-radius: 0; }
+.tab[aria-selected="true"] { background: transparent; color: var(--text); font-weight: 600; box-shadow: inset 0 -1px 0 var(--text); }
+.badge { background: var(--accent); color: var(--amber-ink); font-weight: 700; }
+
+/* ---------- Chats ---------- */
+.convo-item:hover { background: var(--hover); }
+.convo-item[aria-current="true"] { background: var(--hover); box-shadow: inset 1px 0 0 var(--text); }
+.convo-item.knock-in .t small { color: var(--text); }
+.convo-head .who-btn:hover { background: var(--hover); }
+.bubble { background: transparent; border: 1px solid var(--line); }
+.msg.mine .bubble { background: transparent; border-color: var(--line-2); }
+.bubble.media-only { border: none; }
+.msg-act:hover { color: var(--text); }
+.knock-msg { background: transparent; border: 1px solid var(--line); }
+.knock-msg.mine { background: transparent; border-color: var(--line-2); }
+.knock-quote { background: transparent; border: 1px solid var(--line); }
+.door-banner { background: none; border-color: var(--line); }
+.door-banner.fresh .avatar { animation: none; }
+.letters-item .letters-icon { color: var(--text); background: transparent; border: 1px solid var(--line); }
+.letter { background: transparent; }
+.letter.unread { border-color: var(--text); }
+
+/* ---------- Knocks ---------- */
+.face-stack .avatar { border-color: var(--bg); }
+
+/* ---------- Dialogs and sheets ---------- */
+dialog { background: var(--bg); border-color: var(--line-2); }
+dialog::backdrop { background: rgba(0, 0, 0, 0.72); }
+.sheet-photo { background-color: var(--raise); }
+.fact { background: transparent; border-color: var(--line); }
+.sheet-item:hover { background: var(--hover); }
+.blocked-row { background: transparent; border-color: var(--line); }
+.sample { background: transparent; }
+.sample:hover { border-color: var(--text); color: var(--text); }
+/* Switch: off is a grey knob in an outline, on is a white knob and edge. */
+.switch { background: transparent; box-shadow: inset 0 0 0 1px var(--line-2); }
+.switch::after { background: var(--muted); }
+.switch:checked { background: transparent; box-shadow: inset 0 0 0 1px var(--text); }
+.switch:checked::after { background: var(--text); }
+.switch:disabled { opacity: 1; box-shadow: none; outline: 1px dashed var(--line-2); outline-offset: -1px; }
+
+/* ---------- Toasts and bars ---------- */
+.toast { background: var(--bg); border-color: var(--line-2); }
+.toast.bad { border-color: var(--text); }
+.offline-bar { background: var(--bg); border-color: var(--line-2); box-shadow: none; }
+
+/* ---------- Private photos and voice ---------- */
+canvas.shot, canvas.shot.broken, .viewer-photo, .viewer-stage, .send-preview { background: var(--raise); }
+.viewer-count { border-width: 1px; }
+.once-bubble { background: transparent; }
+.once-bubble.done { background: transparent; border-color: var(--line); }
+.voice-clip { background: transparent; border-color: var(--line); }
+.voice-clip.once { background: transparent; }
+.voice-play:disabled { background: transparent; box-shadow: inset 0 0 0 1px var(--line-2); }
+.voice-bar { background: var(--line); }
+
+/* ---------- Moderators' desk ---------- */
+.desk nav button:hover { background: var(--hover); }
+.desk nav button[aria-current="page"] { background: var(--hover); box-shadow: inset 1px 0 0 var(--text); }
+.tile, .panel-card, .report { background: transparent; }
+.tile.alert, .report.hot { border-color: var(--text); }
+.tile.alert .tile-value { color: var(--text); }
+/* Room vs private on the chart: solid vs outline. */
+.legend i.private, .stack .private { background: transparent; box-shadow: inset 0 0 0 1px var(--text); }
+.stack, .rk-bar { background: var(--raise); }
+.reason { background: transparent; border: 1px solid var(--line-2); color: var(--text); }
+.evidence { border: 1px solid var(--line); }
+.evidence .quoted { background: transparent; border: 1px solid var(--line-2); }
+.table > div { background: transparent; }
+.tag { background: transparent; border: 1px solid var(--line); }
+.tag.block, .tag.staff { background: transparent; border-color: var(--text); color: var(--text); }
+.error-state { background: transparent; border-color: var(--text); }
+.evasion { background: transparent; border-color: var(--text); }
+.karma-tag.low { border-style: dashed; }
+
+@media (max-width: 960px) {
+  .desk nav button[aria-current="page"] { box-shadow: inset 0 -1px 0 var(--text); }
+}
+
+/* ==========================================================================
+   Components, redrawn (docs/design/mockups/src/base.css). Pills for every
+   button, round icon buttons, open cards with no box, underlined tabs and
+   list rows split by hairlines.
+   ========================================================================== */
+
+.brand b { color: var(--accent); }
+
+/* ---------- Buttons ---------- */
+.btn { border-radius: var(--r-pill); padding: 0 22px; border-color: var(--line-2); font-weight: 500; }
+.btn.sm { border-radius: var(--r-pill); padding: 0 16px; }
+.btn.ghost { border-color: transparent; color: var(--text-2); }
+.btn.knock-off:disabled, .btn.knock-off:disabled:hover { border-radius: var(--r-pill); }
+.icon-btn { border-radius: 50%; border-color: transparent; color: var(--text); }
+.icon-btn.bare { border-radius: 50%; }
+.icon-btn.send { border-color: var(--line-2); }
+.has-text .icon-btn.send { border-color: var(--text); }
+
+/* ---------- Fields and chips ---------- */
+.input { border-color: var(--line-2); }
+.chip { border-color: var(--line); height: 36px; }
+.chip.sm { height: 30px; }
+.tag-chip { border-color: var(--line); }
+.field > span { color: var(--text-2); }
+
+/* ---------- Top bar ---------- */
+.topbar { border-bottom-color: var(--line); }
+.topbar .brand { font-size: 24px; }
+/* How many are here is the room's pulse: white and bold, not grey. */
+.live-dot { color: var(--text); font-weight: 600; }
+.me-pill { border-color: var(--line); }
+
+/* ---------- Room ---------- */
+.composer { border-top: 1px solid var(--line); padding-top: 12px; padding-bottom: 12px; }
+.composer .input { border-radius: var(--r-pill); padding: 0 20px; }
+.feed { gap: 18px; }
+.line .avatar { width: 36px; height: 36px; }
+.avatar-gap { width: 36px; }
+.line .meta button { color: var(--text); }
+.pane-head h2 { font-size: 20px; }
+
+/* ---------- Here now: open cards, the face is the card ---------- */
+.strip { gap: 24px 16px; }
+.pcard { background: none; border: none; border-radius: 0; overflow: visible; gap: 0; }
+.pcard .photo { border-radius: 16px; border: 1px solid var(--line); overflow: hidden; }
+.pcard:hover .photo, .pcard:focus-within .photo { border-color: var(--text); }
+.pcard .info { padding: 10px 2px 0; }
+.pcard .name { font-size: 15px; }
+/* Knock is the reason to open Here now, so it gets the white edge. */
+.pcard .btn:not(:disabled) { border-color: var(--text); }
+
+/* ---------- Tabs ---------- */
+.tabs { gap: 24px; border-bottom: 1px solid var(--line); padding-bottom: 0; }
+.tab { padding: 0; height: 44px; }
+.tab[aria-selected="true"] { box-shadow: inset 0 -1px 0 var(--text); }
+.phone-tabs .tab { height: 52px; }
+.phone-tabs .tab[aria-selected="true"] { box-shadow: inset 0 1px 0 var(--text); }
+
+/* ---------- Chats: rows split by hairlines ---------- */
+.convo-list { padding: 0; gap: 0; border-right-color: var(--line); }
+.convo-item { border-radius: 0; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.convo-item .avatar { width: 44px; height: 44px; }
+.convo-head { border-bottom-color: var(--line); min-height: 64px; }
+.convo-head .who-btn { border-radius: var(--r-pill); }
+.bubble, .msg.first .bubble, .msg.last .bubble, .msg.mine .bubble, .msg.mine.first .bubble, .msg.mine.last .bubble { border-radius: 18px; }
+.knock-msg, .knock-msg.mine { border-radius: 18px; }
+
+/* ---------- Dialogs and sheets ---------- */
+dialog { border-radius: 20px; }
+.sheet-item { border-radius: 0; border-bottom: 1px solid var(--line); }
+.sheet-item:last-child { border-bottom: none; }
+.sheet-head { border-bottom-color: var(--line); }
+@media (max-width: 960px) {
+  dialog.sheet { border: none; border-top: 1px solid var(--line-2); }
+  .topbar { height: 56px; }
+  .topbar .brand { font-size: 20px; }
+}
+
+/* ---------- Enter: the whole guest card fits one screen ---------- */
+/* The pitch sits level with the card's middle, not stranded at its top. */
+.hero h1 { color: var(--text); }
+.enter-main { padding-top: 32px; padding-bottom: 32px; gap: 64px; align-items: center; }
+.hero { position: static; padding-top: 0; }
+.make-card { padding: 18px 24px; gap: 10px; border-radius: 20px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.make-card > * { grid-column: 1 / -1; }
+/* Location and About are short and optional: side by side. */
+.make-card > .field:has(input[name="location"]), .make-card > .field:has(input[name="about"]) { grid-column: auto; }
+.make-card h2 { font-size: 22px; }
+.make-card .fine { font-size: 13px; }
+.make-card .field { gap: 4px; }
+.make-card .input { height: 40px; }
+/* The face preview speaks for itself; its caption is in the help page. */
+.make-card .chip { height: 32px; padding: 0 12px; font-size: 14px; }
+.make-card .tag-chip.small, .make-card .tag-ideas .chip { height: 28px; }
+.make-card .tag-editor { gap: 6px; }
+.make-card .btn.primary { height: 48px !important; }
+.make-card { padding: 20px 24px; gap: 12px; }
+@media (max-width: 960px) {
+  /* On a phone the card comes first; the pitch is the title and one line,
+     lined up with the card's edge. */
+  .enter-main { padding: 12px 16px 24px; gap: 12px; align-items: start; }
+  .hero h1 { font-size: 26px; margin: 0; }
+  .hero h1 br { display: none; }
+  .hero p, .hero ul { display: none; }
+  .make-card { padding: 0; gap: 10px; border: none; }
+  .make-card .input { height: 40px; }
+  .make-card h2 { display: none; }
+}
+.top-tabs { gap: 24px; }
+/* Desk menu: square rows, so the thin line marking the open page stays
+   straight; the open page is also bold, not marked by the line alone. */
+.desk nav button { border-radius: 0; }
+.desk nav button[aria-current="page"] { background: none; font-weight: 600; box-shadow: inset 2px 0 0 var(--text); }
+@media (max-width: 960px) { .desk nav button[aria-current="page"] { box-shadow: inset 0 -2px 0 var(--text); } }

@@ -383,3 +383,5 @@ Checked and not changed:
    cards only for people on screen.
 2. Run the soak test again on Linux, the production OS.
 3. io_uring writes, but only if one server is still not enough.
+- [static-files.md](static-files.md): web files served from memory, the disk looked at once a second at most.
+- [ui-tonight.md](ui-tonight.md): the Tonight screens measured; a chat burst 137 ms -> 32 ms.

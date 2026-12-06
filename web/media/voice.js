@@ -48,19 +48,11 @@ function uploadVoice(blob, durationMS) {
 
 // voiceButton is the composer's microphone button. onSend gets the
 // uploaded note ({ id, duration_ms }) and the send options ({ once }).
-export function voiceButton(onSend, title) {
-  if (!canRecord()) return null;
-  return h('button', {
-    class: 'icon-btn voice-btn', type: 'button', title: t('recordVoice'), 'aria-label': t('recordVoice'),
-    onclick: () => openRecorder(onSend, title),
-  }, icon('mic'));
-}
-
-// openRecorder records one note in a sheet: Stop ends it (or the
+// recordVoice records one note in a sheet: Stop ends it (or the
 // 60-second limit does), then the sender listens back, chooses play once
 // or not, and sends. Closing the sheet at any point sends nothing and
 // lets go of the microphone.
-async function openRecorder(onSend, title) {
+export async function recordVoice(onSend, title) {
   let stream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: SPEECH });

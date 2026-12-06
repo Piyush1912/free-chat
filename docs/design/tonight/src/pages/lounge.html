@@ -1,0 +1,25 @@
+<!-- Lounge -->
+<style>
+.lounge-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-12); padding: var(--space-16) var(--space-16) var(--space-8); border-bottom: var(--line-1) solid var(--color-line-hairline); }
+.lounge-head h2 { font-size: var(--type-20); }
+@media (min-width: 1024px) { .lounge-head { padding-left: var(--space-24); padding-right: var(--space-24); } .feed { max-width: 760px; } }
+</style>
+<body>
+<div class="app">
+  {{top:lounge}}
+  <div class="app__body"><main class="app__main">
+    <div class="lounge-head"><h2>London lounge</h2><span class="meta">38 here, public</span></div>
+    <div class="scroll"><div class="feed">
+      <p class="text-caption text-muted" style="text-align:center">Everyone in London can read this. Only the last 20 lines are kept.</p>
+      <div class="line">{{m:leo 40}}<div class="line__body"><p class="line__head"><span class="line__name">leo</span><span class="meta">{{ga:leo}} <span class="dot-sep"></span>4 min</span></p><p class="line__text">Anyone else up because the rain is loud?</p></div></div>
+      <div class="line">{{m:maya 40}}<div class="line__body"><p class="line__head"><span class="line__name">maya</span><span class="meta">{{ga:maya}} <span class="dot-sep"></span>3 min</span></p><p class="line__text">Up because I chose chaos and an espresso at 9pm.</p></div></div>
+      <div class="line">{{m:zara 40}}<div class="line__body"><p class="line__head"><span class="line__name">zara</span><span class="meta">{{ga:zara}} <span class="dot-sep"></span>2 min</span></p><p class="line__text"><span class="mention">@maya</span> respect. Tea, coffee or something stronger tonight?</p></div></div>
+      <div class="line line--at-me">{{m:mateo 40}}<div class="line__body"><p class="line__head"><span class="line__name">mateo</span><span class="meta">{{ga:mateo}} <span class="dot-sep"></span>1 min</span></p><p class="line__text"><span class="mention mention--me">@silk_and_ash</span> night owls unite. Worst date story, go.</p></div></div>
+      <div class="line">{{m:sofia 40}}<div class="line__body"><p class="line__head"><span class="line__name">sofia</span><span class="meta">{{ga:sofia}} <span class="dot-sep"></span>now</span></p><p class="line__text">Mine involved a pigeon. Not elaborating.</p></div></div>
+      <div class="line line--cont"><p class="line__text">Fine, I will elaborate later.</p></div>
+    </div></div>
+    <form class="composer"><input class="input" placeholder="Say something to London" aria-label="Message the London lounge"><button class="icon-button icon-button--ring" type="button" aria-label="Send">{{i:send}}</button></form>
+  </main></div>
+  {{tabs:lounge}}
+</div>
+</body>

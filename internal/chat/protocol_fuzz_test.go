@@ -45,7 +45,7 @@ func FuzzParseCommand(f *testing.F) {
 			nonZero(t, "room", c.room)
 		case roomSendCmd:
 			nonZero(t, "room", c.room)
-			hasBody(t, c.content, c.mediaID, c.once)
+			hasBody(t, c.content, 0, false) // rooms are text only
 		case dmCmd:
 			nonZero(t, "to", c.to)
 			hasBody(t, c.content, c.mediaID, c.once)

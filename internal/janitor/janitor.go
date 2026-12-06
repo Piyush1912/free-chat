@@ -5,6 +5,7 @@ package janitor
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -126,6 +127,33 @@ func Sweep(ctx context.Context, store Store, files Files, online Live, retention
 	}
 }
 
+// UserStore deletes one account (SQLiteStore).
+type UserStore interface {
+	DeleteUser(ctx context.Context, userID uint64) (keys []string, err error)
+}
+
+// Accounts removes an account at its owner's request (auth.AccountRemover)
+// the way the sweep removes a guest who left long ago: the row and all
+// that cascades from it, the image files, and their lines in the rooms'
+// in-memory history.
+type Accounts struct {
+	Store UserStore
+	Files Files
+	Live  Live
+}
+
+func (a Accounts) Remove(ctx context.Context, userID uint64) error {
+	keys, err := a.Store.DeleteUser(ctx, userID)
+	if err != nil {
+		return fmt.Errorf("delete user %d: %w", userID, err)
+	}
+	for _, k := range keys {
+		a.Files.DeleteFiles(k)
+	}
+	a.Live.Forget(0, []uint64{userID})
+	return nil
+}
+
 // SQLiteStore implements Store.
 type SQLiteStore struct {
 	db *sql.DB
@@ -137,8 +165,8 @@ func (s *SQLiteStore) PurgeMessages(ctx context.Context, cutoff uint64, batch in
 	return database.Affected(s.db.ExecContext(ctx, `DELETE FROM messages WHERE id IN (SELECT id FROM messages WHERE id < ? ORDER BY id LIMIT ?)`, cutoff, batch))
 }
 
-// ExpireGuests reads the image keys and deletes the users in one
-// transaction, which holds the write lock from the start, so no key is lost to the cascade.
+// ExpireGuests finds guests gone past cutoff and deletes them with
+// deleteUsers, in one transaction.
 func (s *SQLiteStore) ExpireGuests(ctx context.Context, cutoff time.Time, online []uint64) ([]uint64, []string, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -158,15 +186,41 @@ func (s *SQLiteStore) ExpireGuests(ctx context.Context, cutoff time.Time, online
 		return nil, nil, err
 	}
 
-	in, ids := database.In(guests)
-	keys, err := database.Collect[string](ctx, tx, `SELECT file_key FROM media WHERE owner_id IN `+in, ids...)
+	keys, err := deleteUsers(ctx, tx, guests)
 	if err != nil {
 		return nil, nil, err
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM users WHERE id IN `+in, ids...); err != nil {
-		return nil, nil, err
-	}
 	return guests, keys, tx.Commit()
+}
+
+// DeleteUser deletes one account, as ExpireGuests deletes old guests, and
+// returns the file keys of its images.
+func (s *SQLiteStore) DeleteUser(ctx context.Context, userID uint64) ([]string, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	keys, err := deleteUsers(ctx, tx, []uint64{userID})
+	if err != nil {
+		return nil, err
+	}
+	return keys, tx.Commit()
+}
+
+// deleteUsers reads the image keys of users and deletes the users inside
+// tx, which holds the write lock from the start, so no key is lost to the
+// cascade that takes their media rows, messages, letters and blocks.
+func deleteUsers(ctx context.Context, tx *sql.Tx, users []uint64) ([]string, error) {
+	in, ids := database.In(users)
+	keys, err := database.Collect[string](ctx, tx, `SELECT file_key FROM media WHERE owner_id IN `+in, ids...)
+	if err != nil {
+		return nil, fmt.Errorf("read image keys: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM users WHERE id IN `+in, ids...); err != nil {
+		return nil, fmt.Errorf("delete users: %w", err)
+	}
+	return keys, nil
 }
 
 func (s *SQLiteStore) PurgeLetters(ctx context.Context, cutoff uint64) (int64, error) {

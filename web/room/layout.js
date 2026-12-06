@@ -1,30 +1,26 @@
-// Drift: which part of the room is on screen. Phones show one of room,
-// people or chats at a time, larger screens show the room beside one side
-// pane; this module moves between them and answers "is X showing?". It
-// asks for the side pane through redraw.js, since the panes import it.
+// Drift: which tab is on screen: Tonight (the people pane, the home tab),
+// the Lounge (the public room) or Chats. One tab shows at a time on every
+// screen size (docs/design/tonight/README.md); this module moves between
+// them and answers "is X showing?". It asks for the side pane through
+// redraw.js, since the panes import it.
 
+import { pushLayer } from '../core/back.js';
 import { tabButton } from '../ui/controls.js';
-import { $, h } from '../core/dom.js';
-import { renderSide } from '../core/redraw.js';
+import { $ } from '../core/dom.js';
+import { refreshHereCount, renderSide } from '../core/redraw.js';
 import { screen, state } from '../core/state.js';
-import { refreshHereCount } from '../ui/topbar.js';
 import { t } from '../core/words.js';
 import { convo } from './convos.js';
 
 const BASE_TITLE = document.title;
 
-// One query list, read on every message: matchMedia builds a new one per call.
-const PHONE_QUERY = matchMedia('(max-width: 960px)');
-const isPhone = () => PHONE_QUERY.matches;
-
-// isRoomVisible: the room feed is on screen (on phones, its tab is showing).
+// isRoomVisible: the Lounge tab is on screen.
 export function isRoomVisible() {
-  return screen.is('room') && document.visibilityState === 'visible' && (state.view === 'room' || !isPhone());
+  return screen.is('room') && document.visibilityState === 'visible' && state.view === 'room';
 }
 
-// isSideShowing: pane ('people' or 'chats') is the side pane, and on phones
-// its tab is the one showing.
-export const isSideShowing = (pane) => state.side === pane && (state.view === pane || !isPhone());
+// isSideShowing: pane ('people' or 'chats') is the tab showing.
+export const isSideShowing = (pane) => state.side === pane && state.view === pane;
 
 // isPeopleShowing: the people pane is on screen right now.
 export function isPeopleShowing() {
@@ -48,21 +44,25 @@ function updateTitle() {
   document.title = n ? `(${n}) ${BASE_TITLE}` : BASE_TITLE;
 }
 
-export function renderMobileTabs() {
+// unseenCount is the red count on the Chats tab: chats with unread
+// messages or a knock not looked at yet.
+function unseenCount() {
+  return unreadTotal() || null;
+}
+
+// renderTabs draws the three tabs: in the top bar on a wide screen, along
+// the bottom on a phone. Both are the same buttons; CSS shows one.
+export function renderTabs() {
   updateTitle();
-  const nav = $('#mobile-tabs');
-  if (!nav) return;
+  for (const nav of document.querySelectorAll('.main-tabs')) nav.replaceChildren(...mainTabs());
+}
+
+function mainTabs() {
   const tab = (view, label, badge) => tabButton(label, state.view === view, () => showView(view), badge);
-  nav.replaceChildren(tab('room', t('room'), state.mentions ? `@${state.mentions}` : null), tab('people', t('people'), null), tab('chats', t('chats'), unreadTotal() || null));
+  return [tab('people', t('tonight')), tab('room', t('lounge'), state.mentions ? `@${state.mentions}` : null), tab('chats', t('chats'), unseenCount())];
 }
 
-// sideTabs switches the side pane between people and chats.
-export function sideTabs() {
-  const tab = (key, label, badge) => tabButton(label, state.side === key, () => { state.side = key; renderSide(); }, badge);
-  return h('div', { class: 'tabs', role: 'tablist' }, tab('people', t('people')), tab('chats', t('chats'), unreadTotal() || null));
-}
-
-// showView switches the phone layout to room, people or chats.
+// showView switches to the Tonight (people), Lounge (room) or Chats tab.
 export function showView(view) {
   state.view = view;
   if (view !== 'room') state.side = view;
@@ -72,15 +72,17 @@ export function showView(view) {
   const stage = $('#stage');
   if (stage) stage.dataset.view = view;
   renderSide();
-  renderMobileTabs();
+  renderTabs();
 }
 
 export function refreshCounts() {
   refreshHereCount();
-  renderMobileTabs();
+  renderTabs();
 }
 
 export function showChat(peerId) {
+  // Back closes an open chat, back to the list, like any chat app.
+  if (state.active == null) pushLayer(() => { state.active = null; renderSide(); }, () => state.active != null);
   state.active = peerId;
   const c = state.convos.get(peerId);
   if (c) c.knockSeen = true;
@@ -97,7 +99,7 @@ export function openChat(peerId) {
 
 // mentionInRoom starts a room message addressed to name.
 export function mentionInRoom(name) {
-  if (isPhone() && state.view !== 'room') showView('room');
+  if (state.view !== 'room') showView('room');
   const input = $('#room-input');
   if (!input) return;
   const lead = input.value && !input.value.endsWith(' ') ? ' ' : '';

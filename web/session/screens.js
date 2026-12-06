@@ -5,27 +5,22 @@
 import { $, h } from '../core/dom.js';
 import { renderDesk } from '../desk/desk.js';
 import { handleFrame } from './frames.js';
-import { blockedKey, lettersKey, notesKey, promisesKey } from '../core/keys.js';
+import { blockedKey, lettersKey } from '../core/keys.js';
 import { endSession, tabChannel } from './session.js';
 import { closeSocket, connect } from '../core/socket.js';
 import { isStaff, screen, state } from '../core/state.js';
 import { readJSON } from '../core/store.js';
 import { brand } from '../ui/topbar.js';
 import { t } from '../core/words.js';
-import { livePromises } from '../room/closeness.js';
-import { isMessage, storedArchive } from '../room/convos.js';
+import { storedArchive } from '../room/convos.js';
 import { renderRoom } from '../room/shell.js';
 
 // startRoom loads what this device kept for the account, takes the
 // connection from any other tab, and joins.
 export function startRoom() {
   state.archive = storedArchive(state.me.id);
-  state.metBefore = new Map([...state.archive].map(([id, chat]) => [id, { ts: chat.ts, count: chat.msgs.filter(isMessage).length }]));
-  state.promises = livePromises(readJSON(promisesKey(state.me.id)) || [], Date.now());
   state.letters = readJSON(lettersKey(state.me.id)) || [];
-  state.notes = readJSON(notesKey(state.me.id)) || {};
   state.blocked = readJSON(blockedKey(state.me.id)) || [];
-  state.greeted = new Set();
   tabChannel?.postMessage('connected');
   renderSignedIn();
   connect(handleFrame, endSession);

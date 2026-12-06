@@ -5,7 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Drift - chat with strangers, no sign-up</title>
 <meta name="description" content="Drift is a free chat room for meeting strangers. Make a card, walk in and talk. No sign-up, no app, gone when you leave.">
-<meta name="theme-color" content="#0E0F13">
+<!-- Drift is for adults: this lets SafeSearch file it correctly instead of
+     guessing (docs/marketing/seo-leak.md, section 5). -->
+<meta name="rating" content="adult">
+<meta name="theme-color" content="#000000">
 <link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -17,10 +20,14 @@
 <meta name="twitter:card" content="summary">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Drift","applicationCategory":"SocialNetworkingApplication","operatingSystem":"Any","browserRequirements":"Requires a modern web browser","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"description":"A free chat room for meeting strangers. Make a card, walk in and talk. Adults 18+."}</script>
 <link rel="stylesheet" href="/style.css">
+<!-- UI v2 (black and white), switched on by web/ui/look.js. -->
+<link rel="stylesheet" href="/v2.css" id="ui-v2" disabled>
 <!-- Every module app.js loads at startup, so the browser fetches them all
      at once. With BUNDLE_WEB on, the server removes these lines and serves
      one bundled app.js instead. -->
 <link rel="modulepreload" href="/core/machine.js">
+<link rel="modulepreload" href="/core/forms.js">
+<link rel="modulepreload" href="/core/back.js">
 <link rel="modulepreload" href="/core/keys.js">
 <link rel="modulepreload" href="/media/private-image.js">
 <link rel="modulepreload" href="/core/store.js">
@@ -30,6 +37,7 @@
 <link rel="modulepreload" href="/core/dom.js">
 <link rel="modulepreload" href="/core/words.js">
 <link rel="modulepreload" href="/ui/controls.js">
+<link rel="modulepreload" href="/ui/look.js">
 <link rel="modulepreload" href="/core/redraw.js">
 <link rel="modulepreload" href="/ui/person.js">
 <link rel="modulepreload" href="/session/pow.js">
@@ -48,10 +56,11 @@
 <link rel="modulepreload" href="/desk/desk.js">
 <link rel="modulepreload" href="/ui/mentions.js">
 <link rel="modulepreload" href="/room/convos.js">
-<link rel="modulepreload" href="/room/closeness.js">
 <link rel="modulepreload" href="/core/features.js">
 <link rel="modulepreload" href="/ui/report.js">
 <link rel="modulepreload" href="/room/layout.js">
+<link rel="modulepreload" href="/room/tonight.js">
+<link rel="modulepreload" href="/ui/reach.js">
 <link rel="modulepreload" href="/room/people.js">
 <link rel="modulepreload" href="/room/feed.js">
 <link rel="modulepreload" href="/room/knocks.js">
@@ -62,6 +71,7 @@
 <link rel="modulepreload" href="/session/frames.js">
 <link rel="modulepreload" href="/room/shell.js">
 <link rel="modulepreload" href="/session/screens.js">
+<link rel="modulepreload" href="/session/entrycheck.js">
 <link rel="modulepreload" href="/session/enter.js">
 </head>
 <body>

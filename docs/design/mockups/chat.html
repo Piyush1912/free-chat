@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Drift mono: private chat</title>
+<style>
+@font-face { font-family: 'Bricolage Grotesque'; font-weight: 500 700; font-display: swap; src: url('../../../web/fonts/bricolage-grotesque-latin.woff2') format('woff2'); }
+@font-face { font-family: 'Instrument Sans'; font-weight: 400 600; font-display: swap; src: url('../../../web/fonts/instrument-sans-latin.woff2') format('woff2'); }
+
+/* Drift mono: black, white, greys. Hairlines and space make the structure.
+   The only filled shape is the one primary button per screen. */
+:root {
+  --bg: #000000;
+  --raise: #0A0A0A;
+  --text: #FFFFFF;
+  --text-2: #B3B3B3;
+  --muted: #8F8F8F;
+  --hairline: rgba(255, 255, 255, 0.14);
+  --edge: #6B6B6B;
+  --scrim: rgba(0, 0, 0, 0.72);
+  --ink: #000000;
+
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px; --s8: 64px;
+  --r-sm: 8px; --r-md: 12px; --r-lg: 16px; --r-pill: 999px;
+  --t-xs: 12px; --t-sm: 14px; --t-md: 16px; --t-lg: 20px; --t-xl: 24px; --t-2xl: 32px; --t-3xl: 48px;
+  --stroke: 1.5;
+  --display: 'Bricolage Grotesque', system-ui, sans-serif;
+  --body: 'Instrument Sans', system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--body); font-size: var(--t-md); line-height: 1.5; -webkit-font-smoothing: antialiased; }
+button, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+p { margin: 0; }
+h1, h2, h3 { margin: 0; font-family: var(--display); font-weight: 600; line-height: 1.15; letter-spacing: -0.01em; }
+:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+.focus-demo { outline: 2px solid var(--text); outline-offset: 3px; }
+svg.i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: var(--stroke); stroke-linecap: round; stroke-linejoin: round; }
+svg.i.sm { width: 16px; height: 16px; }
+.muted { color: var(--muted); }
+.t2 { color: var(--text-2); }
+.small { font-size: var(--t-sm); }
+.xs { font-size: var(--t-xs); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+.brand { font-family: var(--display); font-weight: 700; font-size: var(--t-lg); letter-spacing: -0.02em; }
+
+/* Buttons: hairline pill; primary is the one white fill on the screen. */
+.btn { min-height: 44px; padding: 0 var(--s5); border-radius: var(--r-pill); border: 1px solid var(--edge); background: transparent; color: var(--text); font-size: var(--t-md); font-weight: 500; display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); white-space: nowrap; text-decoration: none; }
+.btn.primary { background: var(--text); border-color: var(--text); color: var(--ink); font-weight: 600; }
+.btn.quiet { border-color: transparent; color: var(--text-2); padding: 0 var(--s3); }
+.btn.wide { width: 100%; }
+.btn.done { border-style: dashed; color: var(--text-2); }
+.btn.off { border-style: dashed; color: var(--muted); cursor: not-allowed; font-weight: 400; white-space: normal; text-align: center; line-height: 1.25; }
+.icon-btn { width: 44px; height: 44px; border-radius: var(--r-pill); border: 1px solid transparent; background: transparent; color: var(--text); display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.icon-btn.ring { border-color: var(--edge); }
+
+.field { display: flex; flex-direction: column; gap: var(--s2); }
+.label { font-size: var(--t-sm); color: var(--text-2); }
+.input { height: 48px; padding: 0 var(--s4); border-radius: var(--r-md); border: 1px solid var(--edge); background: transparent; color: var(--text); width: 100%; min-width: 0; font-size: var(--t-md); }
+.input::placeholder { color: var(--muted); }
+textarea.input { height: auto; padding: var(--s3) var(--s4); resize: none; }
+.input.err { border-color: var(--text); }
+.err-text { display: flex; gap: var(--s2); align-items: flex-start; font-size: var(--t-sm); color: var(--text); }
+
+/* Chips: selected adds a check, white edge and weight; never a fill. */
+.chips { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.chip { min-height: 44px; padding: 0 var(--s4); border-radius: var(--r-pill); border: 1px solid var(--hairline); background: transparent; color: var(--text-2); font-size: var(--t-sm); display: inline-flex; align-items: center; gap: 6px; text-align: left; padding-top: 6px; padding-bottom: 6px; }
+.chip[aria-pressed="true"], .chip[aria-checked="true"] { border-color: var(--text); color: var(--text); font-weight: 600; }
+.chip.small { min-height: 36px; padding: 0 var(--s3); }
+
+/* Switch: the knob moves and fills when on, and the word says it. */
+.switch-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); min-height: 44px; }
+.switch { display: inline-flex; align-items: center; gap: var(--s2); font-size: var(--t-sm); color: var(--text-2); }
+.track { width: 44px; height: 26px; border-radius: var(--r-pill); border: 1px solid var(--edge); position: relative; }
+.track::after { content: ""; position: absolute; top: 4px; left: 4px; width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--text); }
+.switch.on .track { border-color: var(--text); }
+.switch.on .track::after { left: 22px; background: var(--text); }
+
+/* Faces are drawn in grey. The mask colour no longer carries gender; the word does. */
+.face { display: block; flex: none; border-radius: 50%; filter: grayscale(1) contrast(1.08); background: var(--raise); object-fit: cover; }
+.face.sq { border-radius: var(--r-lg); }
+.face.gone { opacity: 0.4; }
+
+.who { font-weight: 600; }
+.meta { color: var(--muted); font-size: var(--t-sm); font-weight: 400; }
+.badge-staff { margin-left: 4px; display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border: 1px solid var(--text); border-radius: var(--r-pill); font-size: var(--t-xs); font-weight: 600; color: var(--text); vertical-align: 1px; }
+.count { min-width: 22px; height: 22px; padding: 0 7px; border-radius: var(--r-pill); border: 1px solid var(--text); font-size: var(--t-xs); font-weight: 600; display: inline-flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
+.tagword { color: var(--text-2); font-size: var(--t-sm); }
+.hr { height: 1px; background: var(--hairline); border: 0; margin: 0; }
+
+/* Top bar */
+.top { height: 56px; display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding: 0 var(--s4); border-bottom: 1px solid var(--hairline); }
+.top .right { display: flex; align-items: center; gap: var(--s2); }
+.room-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 var(--s2); border: 0; background: transparent; font-weight: 600; }
+
+/* Bottom tabs on phones; the selected tab is underlined and bold. */
+.tabbar { display: flex; border-top: 1px solid var(--hairline); padding-bottom: env(safe-area-inset-bottom); }
+.tabbar button { flex: 1; min-height: 56px; border: 0; background: transparent; color: var(--muted); font-size: var(--t-xs); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; position: relative; }
+.tabbar button[aria-selected="true"] { color: var(--text); font-weight: 600; }
+.tabbar button[aria-selected="true"]::before { content: ""; position: absolute; top: -1px; left: 30%; right: 30%; height: 1px; background: var(--text); }
+.tabs { display: flex; gap: var(--s5); padding: 0 var(--s5); border-bottom: 1px solid var(--hairline); }
+.tabs button { min-height: 48px; border: 0; background: transparent; color: var(--muted); font-size: var(--t-md); display: inline-flex; align-items: center; gap: var(--s2); position: relative; padding: 0; }
+.tabs button[aria-selected="true"] { color: var(--text); font-weight: 600; }
+.tabs button[aria-selected="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: var(--text); }
+
+/* Room feed */
+.feed { display: flex; flex-direction: column; gap: var(--s5); padding: var(--s5) var(--s4); }
+.line { display: flex; gap: var(--s3); }
+.line .face { width: 36px; height: 36px; margin-top: 2px; }
+.line .body { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.line .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--s2); }
+.line .txt { overflow-wrap: anywhere; }
+.line.cont { margin-top: calc(var(--s4) * -1); }
+.line.cont .face { visibility: hidden; height: 0; }
+.mention { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.me-line .txt::before { content: ""; }
+.composer { display: flex; gap: var(--s2); align-items: center; padding: var(--s3) var(--s4); border-top: 1px solid var(--hairline); }
+.composer .input { border-radius: var(--r-pill); border-color: var(--edge); }
+/* Send is a hairline ring while the box is empty and fills once there is something to send. */
+.send { width: 44px; height: 44px; border-radius: 50%; background: transparent; color: var(--text); border: 1px solid var(--edge); display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.notice { text-align: center; color: var(--muted); font-size: var(--t-xs); }
+
+/* Private chat */
+.convo-head { display: flex; align-items: center; gap: var(--s3); padding: var(--s2) var(--s3); border-bottom: 1px solid var(--hairline); min-height: 64px; }
+.convo-head .id { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.convo-head .id b { font-size: var(--t-md); }
+.convo-head .id > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ladder { display: flex; align-items: center; gap: var(--s3); padding: var(--s3) var(--s4); border-bottom: 1px solid var(--hairline); flex-wrap: wrap; }
+.steps { display: flex; align-items: center; gap: var(--s2); list-style: none; margin: 0; padding: 0; flex: 1; min-width: 220px; }
+.step { display: inline-flex; align-items: center; gap: 6px; font-size: var(--t-sm); color: var(--muted); white-space: nowrap; }
+.step .dot { width: 18px; height: 18px; border-radius: 50%; border: 1px dashed var(--edge); display: inline-flex; align-items: center; justify-content: center; }
+.step.done { color: var(--text); }
+.step.done .dot { border: 1px solid var(--text); }
+.step.now { color: var(--text); font-weight: 600; }
+.step.now .dot { border: 1px solid var(--text); }
+.step.now .dot::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--text); }
+.steps .join { flex: 1; max-width: 32px; height: 1px; background: var(--hairline); }
+.bubbles { display: flex; flex-direction: column; gap: var(--s1); padding: var(--s5) var(--s4); }
+.msg { max-width: min(80%, 560px); align-self: flex-start; display: flex; flex-direction: column; }
+.msg.mine { align-self: flex-end; align-items: flex-end; }
+.msg + .msg.first { margin-top: var(--s3); }
+.bubble { padding: 10px 14px; border-radius: 18px; border: 1px solid var(--hairline); overflow-wrap: anywhere; }
+.msg.mine .bubble { border-color: var(--edge); }
+.stamp { font-size: var(--t-xs); color: var(--muted); padding: 4px 6px 0; }
+.day { align-self: center; font-size: var(--t-xs); color: var(--muted); padding: var(--s3) 0; }
+.inline-card { align-self: stretch; border: 1px solid var(--hairline); border-radius: var(--r-lg); padding: var(--s4); display: flex; flex-direction: column; gap: var(--s3); margin: var(--s3) 0; }
+.inline-card .row { display: flex; align-items: center; gap: var(--s3); }
+.sealed { width: 200px; aspect-ratio: 1; border: 1px dashed var(--edge); border-radius: var(--r-lg); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s2); text-align: center; padding: var(--s4); background: transparent; }
+.sealed.opened { aspect-ratio: auto; width: auto; flex-direction: row; padding: var(--s2) var(--s4); border-style: solid; border-color: var(--hairline); color: var(--muted); }
+
+/* Sheets and dialogs */
+.scrim { position: fixed; inset: 0; background: var(--scrim); }
+.sheet { position: fixed; left: 0; right: 0; bottom: 0; background: var(--bg); border-top: 1px solid var(--edge); border-radius: 20px 20px 0 0; padding: var(--s3) var(--s5) var(--s6); display: flex; flex-direction: column; gap: var(--s5); max-height: 92vh; overflow: auto; }
+.grab { width: 36px; height: 4px; border-radius: 2px; border: 1px solid var(--edge); align-self: center; }
+.facts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.facts li { display: flex; gap: var(--s3); align-items: center; padding: var(--s3) 0; border-bottom: 1px solid var(--hairline); color: var(--text-2); font-size: var(--t-sm); }
+.facts li:last-child { border-bottom: 0; }
+
+/* People grid */
+.pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--s5) var(--s4); }
+.pcard { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }
+.pcard .face { width: 100%; height: auto; aspect-ratio: 1; border: 1px solid var(--hairline); }
+.pcard .nm { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; gap: 6px; }
+.pcard .sub { color: var(--muted); font-size: var(--t-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pcard .btn { min-height: 44px; font-size: var(--t-sm); padding: 0 var(--s3); }
+
+/* Lists */
+.list { list-style: none; margin: 0; padding: 0; }
+.row-item { display: flex; align-items: center; gap: var(--s3); min-height: 64px; padding: var(--s2) var(--s4); border-bottom: 1px solid var(--hairline); }
+.row-item .t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.row-item .t > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row-item.unread .t b { font-weight: 700; }
+.row-item.unread .t small { color: var(--text); }
+.row-item { border-left: 1px solid transparent; }
+.row-item[aria-current="true"] { border-left-color: var(--text); }
+.row-item .face { width: 44px; height: 44px; }
+.row-item.gone { color: var(--muted); }
+
+.tray { display: flex; align-items: center; gap: var(--s3); padding: var(--s2) var(--s4); border-bottom: 1px solid var(--hairline); min-height: 56px; }
+.tray .stack { display: flex; }
+.tray .stack .face { width: 28px; height: 28px; border: 1px solid var(--bg); margin-left: -8px; }
+.tray .stack .face:first-child { margin-left: 0; }
+
+.empty { display: flex; flex-direction: column; align-items: center; gap: var(--s3); text-align: center; padding: var(--s7) var(--s5); color: var(--text-2); }
+.skel { border: 1px solid var(--hairline); border-radius: var(--r-md); }
+@media (prefers-reduced-motion: no-preference) { .skel { animation: breathe 1.6s ease-in-out infinite; } }
+@keyframes breathe { 50% { border-color: rgba(255, 255, 255, 0.28); } }
+
+/* Mockup chrome: a label naming the state, not part of the design. */
+.mock-label { font-family: var(--body); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding: var(--s2) 0; }
+
+/* App shell: one column on phones, two panes from 1024px. */
+.app { height: 100vh; display: flex; flex-direction: column; }
+.stage { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.pane { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
+.scroll { flex: 1; min-height: 0; overflow-y: auto; }
+.pane-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s3); padding: var(--s4) var(--s4) var(--s2); }
+.pane-head h2 { font-size: var(--t-lg); }
+@media (max-width: 1023px) { .desk-only { display: none !important; } }
+@media (min-width: 1024px) {
+  .stage { display: grid; grid-template-columns: minmax(380px, 520px) minmax(0, 1fr); }
+  .pane + .pane { border-left: 1px solid var(--hairline); }
+  .phone-only { display: none !important; }
+  .top { padding: 0 var(--s5); height: 64px; }
+  .feed, .bubbles { padding-left: var(--s5); padding-right: var(--s5); }
+  .composer { padding: var(--s4) var(--s5); }
+}
+.tabbar .count { min-width: 18px; height: 18px; padding: 0 5px; font-size: 11px; margin-left: 2px; }
+.send.ready { background: var(--text); color: var(--ink); border-color: var(--text); }
+
+
+.chat-grid { flex: 1; min-height: 0; display: flex; }
+.convo-list { width: 300px; border-right: 1px solid var(--hairline); overflow-y: auto; }
+.convo { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.panic { font-size: var(--t-sm); padding: 0 var(--s3); }
+.state-phone .convo-head { gap: var(--s2); padding-left: var(--s1); }
+.state-phone .open-only { display: none; }
+@media (min-width: 1024px) {
+  .state-phone { display: none; }
+}
+@media (max-width: 1023px) {
+  .state-desk { display: none; }
+  .convo-list { display: none; }
+}
+
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top desk-only">
+    <span class="brand">Drift.</span>
+    <div class="right"><span class="small muted">142 here now</span><button class="icon-btn ring" aria-label="Your card"><img class="face" src="faces/silk_and_ash.svg" alt="" width="32" height="32"></button></div>
+  </header>
+  <div class="chat-grid">
+    <ul class="list convo-list">
+      <li class="row-item" aria-current="true"><img class="face" src="faces/maya.svg" alt=""><div class="t"><b>maya</b><small class="muted">Photo, view once</small></div></li>
+      <li class="row-item unread"><img class="face" src="faces/leo.svg" alt=""><div class="t"><b>leo <span class="meta">knocked</span></b><small>Rain, wine and a terrible film. You?</small></div><span class="count">1</span></li>
+      <li class="row-item"><img class="face" src="faces/amara.svg" alt=""><div class="t"><b>amara</b><small class="muted">You: Same time tomorrow?</small></div></li>
+      <li class="row-item gone"><img class="face gone" src="faces/noah.svg" alt=""><div class="t"><b>noah <span class="meta">left</span></b><small>This chat has ended.</small></div></li>
+    </ul>
+
+    <!-- Phone: talking, and maya asks to get closer. -->
+    <section class="convo state-phone">
+      <div class="convo-head">
+        <button class="icon-btn" aria-label="Back to chats"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <img class="face" src="faces/maya.svg" alt="" width="36" height="36">
+        <div class="id"><b>maya</b><span class="meta">Woman, 29 · here</span></div>
+        <button class="btn panic" aria-label="Leave and block maya"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 4.5H6.5v15H13M10 12h10M16.5 8.5L20 12l-3.5 3.5"/></svg> Leave</button>
+        <button class="icon-btn" aria-label="More: report, block, note"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button>
+      </div>
+      <div class="ladder" aria-label="Getting closer">
+        <ol class="steps">
+          <li class="step done"><span class="dot"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>Face</li><li class="join" aria-hidden="true"></li>
+          <li class="step now"><span class="dot"></span>Talk</li><li class="join" aria-hidden="true"></li>
+          <li class="step"><span class="dot"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 018 0v2.5"/></svg></span>Photos</li>
+        </ol>
+      </div>
+      <div class="scroll"><div class="bubbles" role="log">
+        <span class="day">Tonight</span>
+        <div class="msg mine first"><div class="bubble">Something stronger. And a good opening line.</div></div>
+        <div class="msg first"><div class="bubble">Talk me up, then. What is your line?</div></div>
+        <div class="msg"><div class="bubble">Make it better than "you up?"</div><span class="stamp">22:41</span></div>
+        <div class="msg mine first"><div class="bubble">I was going to ask what kept you up, but I think I know: you like trouble.</div><span class="stamp">22:42</span></div>
+        <div class="inline-card" role="status">
+          <div class="row"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 018 0v2.5"/></svg><p><b>maya wants to get closer</b><br><span class="small muted">Photos open for both of you only if you say yes too. Her ask stays until you answer.</span></p></div>
+          <button class="btn primary wide">Get closer too</button>
+        </div>
+      </div></div>
+      <form class="composer"><button type="button" class="icon-btn" aria-label="Record a voice note"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0013 0M12 17.5V21"/></svg></button><input class="input" placeholder="Message..."><button class="send" aria-label="Send"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg></button></form>
+    </section>
+
+    <!-- Desktop: close, photos open, view-once photo. -->
+    <section class="convo state-desk">
+      <div class="convo-head">
+        <img class="face" src="faces/maya.svg" alt="" width="44" height="44">
+        <div class="id"><b>maya</b><span class="meta">Woman, 29 · London · here</span></div>
+        <button class="btn panic"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 4.5H6.5v15H13M10 12h10M16.5 8.5L20 12l-3.5 3.5"/></svg> Leave and block</button>
+        <button class="icon-btn" aria-label="Report maya"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4.5M6 5h10.5l-2 4 2 4H6"/></svg></button>
+        <button class="icon-btn" aria-label="More"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button>
+      </div>
+      <div class="ladder" aria-label="Getting closer">
+        <ol class="steps">
+          <li class="step done"><span class="dot"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>Face</li><li class="join" aria-hidden="true"></li>
+          <li class="step done"><span class="dot"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>Talk</li><li class="join" aria-hidden="true"></li>
+          <li class="step done"><span class="dot"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>Photos</li>
+        </ol>
+        <span class="small t2">You both chose to get closer. Photos are open.</span>
+      </div>
+      <div class="scroll"><div class="bubbles" role="log">
+        <span class="day">Tonight</span>
+        <div class="msg first"><div class="bubble">Talk me up, then. What is your line?</div></div>
+        <div class="msg mine first"><div class="bubble">I was going to ask what kept you up, but I think I know: you like trouble.</div><span class="stamp">22:42</span></div>
+        <div class="msg first"><div class="bubble">Guilty. Okay, you earned this.</div></div>
+        <div class="msg">
+          <button class="sealed" aria-label="Photo from maya, view once. Tap to open.">
+            <svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>
+            <b>Photo, view once</b>
+            <span class="small muted">Tap to open. Marked with your name.</span>
+          </button>
+          <span class="stamp">22:45</span>
+        </div>
+        <div class="msg mine first">
+          <div class="sealed opened"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l16 16M10 6c.6-.1 1.3-.2 2-.2 6 0 9.5 6.2 9.5 6.2a17 17 0 01-2.7 3.4M6.6 7.4A16 16 0 002.5 12S6 18.5 12 18.5c1.6 0 3-.4 4.2-1"/></svg><span class="small">Your photo, view once · Opened</span></div>
+          <span class="stamp">22:47</span>
+        </div>
+        <div class="msg first"><div class="bubble">Pick this up tomorrow?</div><span class="stamp">22:50</span></div>
+      </div></div>
+      <form class="composer"><button type="button" class="icon-btn" aria-label="Send a photo"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4.5 4 3.5 3-2.5 4 3.5"/></svg></button><button type="button" class="icon-btn" aria-label="Record a voice note"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0013 0M12 17.5V21"/></svg></button><input class="input" placeholder="Message..."><button class="send" aria-label="Send"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg></button></form>
+    </section>
+  </div>
+</div>
+</body>
+
+</html>

@@ -59,3 +59,31 @@ func TestStoreSQL(t *testing.T) {
 		t.Fatalf("PurgeExpiredIPBans = %d, %v", n, err)
 	}
 }
+
+// DeleteUser removes one account with everything that points at it, and
+// hands back its image keys for the files on disk; nobody else is touched.
+func TestDeleteUserSQL(t *testing.T) {
+	ctx := context.Background()
+	db := dbtest.Open(t)
+	s := NewSQLiteStore(db)
+	leaving, staying := dbtest.Guest(t, db, "leaving", 0), dbtest.Guest(t, db, "staying", 0)
+	for _, q := range []string{
+		`INSERT INTO media (owner_id, file_key, sha256, width, height, bytes) VALUES (?, 'k-leaving', x'00', 1, 1, 1)`,
+		`INSERT INTO messages (id, room_id, sender_id, sender_name, body) VALUES (1, 1, ?, 'leaving', 'hi')`,
+	} {
+		if _, err := db.ExecContext(ctx, q, leaving); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	keys, err := s.DeleteUser(ctx, leaving)
+	if err != nil || len(keys) != 1 || keys[0] != "k-leaving" {
+		t.Fatalf("DeleteUser = %v, %v", keys, err)
+	}
+	var users, msgs int
+	if err := db.QueryRowContext(ctx, `SELECT (SELECT COUNT(*) FROM users WHERE id = ?), (SELECT COUNT(*) FROM messages)`, staying).Scan(&users, &msgs); err != nil {
+		t.Fatal(err)
+	}
+	if users != 1 || msgs != 0 {
+		t.Fatalf("after delete: other user %d (want 1), messages %d (want 0)", users, msgs)
+	}
+}

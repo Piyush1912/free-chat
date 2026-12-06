@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/v3danth/free-chat/internal/fanout"
-	"github.com/v3danth/free-chat/internal/karma"
 	"github.com/v3danth/free-chat/internal/message"
 	"github.com/v3danth/free-chat/internal/rooms"
 )
@@ -83,13 +82,12 @@ func (h *Hub) sendRoom(c *Client, cmd roomSendCmd) error {
 		return errNotInRoom
 	}
 
-	out, err := h.prepare(c, cmd.content, cmd.mediaID, cmd.confirm, destination{room: cmd.room})
+	out, err := h.prepare(c, cmd.content, 0, cmd.confirm, destination{room: cmd.room})
 	if err != nil {
 		return err
 	}
-	m := message.NewRoom(h.IDs.Next(), cmd.room, c.id(), out.name, out.body, out.att.ID)
-	m.ViewOnce = cmd.once
-	ev := roomEvent(m, h.roomImage(m, out.att), out.filtered)
+	m := message.NewRoom(h.IDs.Next(), cmd.room, c.id(), out.name, out.body, 0)
+	ev := roomEvent(m, nil, out.filtered)
 	frame := roomLineFrame(ev)
 
 	h.mu.Lock()
@@ -98,10 +96,6 @@ func (h *Hub) sendRoom(c *Client, cmd roomSendCmd) error {
 		h.broadcastRoomLocked(r, frame, c)
 	}
 	h.mu.Unlock()
-
-	if out.att.ID != 0 {
-		h.karma(c.id(), karma.ImageShared)
-	}
 	h.store(m)
 	return nil
 }

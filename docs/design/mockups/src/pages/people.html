@@ -1,0 +1,74 @@
+<!-- Drift mono: here now -->
+<style>
+.controls { display: flex; flex-direction: column; gap: var(--s3); padding: 0 var(--s4) var(--s4); }
+.ctl { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
+.ctl > span { font-size: var(--t-sm); color: var(--muted); width: 48px; }
+.people { padding: var(--s2) var(--s4) var(--s6); }
+.tray .t { flex: 1; min-width: 0; font-size: var(--t-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (min-width: 1024px) {
+  .controls { flex-direction: row; gap: var(--s5); padding: var(--s4) var(--s5); }
+  .people { padding: var(--s2) var(--s5) var(--s6); }
+  .pgrid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .tray { padding: var(--s2) var(--s5); }
+}
+</style>
+<body>
+<div class="app">
+  <header class="top">
+    <span class="brand">Drift.</span>
+    <div class="right"><span class="small muted desk-only">142 here now</span><button class="icon-btn ring" aria-label="Your card"><img class="face" src="{{f:silk_and_ash}}" alt="" width="32" height="32"></button></div>
+  </header>
+  <div class="tray" role="status">
+    <div class="stack"><img class="face" src="{{f:leo}}" alt=""><img class="face" src="{{f:mateo}}" alt=""></div>
+    <p class="t"><b>2 knocks<span class="desk-only"> waiting</span></b><span class="muted desk-only"> · leo, mateo</span></p>
+    <button class="btn quiet desk-only">See all</button>
+    <button class="btn">Answer<span class="desk-only">newest</span></button>
+  </div>
+  <div class="stage">
+    <section class="pane desk-only">
+      <div class="pane-head"><button class="room-btn">London {{i:chevron sm}}</button><span class="small muted">38 here</span></div>
+      <div class="scroll"><div class="feed">
+        <div class="line"><img class="face" src="{{f:leo}}" alt=""><div class="body"><div class="head"><span class="who">leo</span><span class="meta">Man, 31 · 4 min</span></div><p class="txt">Anyone else up because the rain is loud?</p></div></div>
+        <div class="line"><img class="face" src="{{f:maya}}" alt=""><div class="body"><div class="head"><span class="who">maya</span><span class="meta">Woman, 29 · 3 min</span></div><p class="txt">Up because I chose chaos and an espresso at 9pm.</p></div></div>
+        <div class="line"><img class="face" src="{{f:zara}}" alt=""><div class="body"><div class="head"><span class="who">zara</span><span class="meta">Non-binary, 26 · 1 min</span></div><p class="txt">Tea, coffee or something stronger tonight?</p></div></div>
+      </div></div>
+      <form class="composer"><button type="button" class="icon-btn" aria-label="Send a photo or GIF">{{i:image}}</button><input class="input" placeholder="Message the room"><button class="send" aria-label="Send">{{i:send}}</button></form>
+    </section>
+    <section class="pane">
+      <div class="tabs desk-only" role="tablist">
+        <button role="tab" aria-selected="true">Here now <span class="muted small">38</span></button>
+        <button role="tab" aria-selected="false">Chats <span class="count">2</span></button>
+      </div>
+      <div class="pane-head phone-only"><h2>Here now</h2><span class="small muted">38 in London</span></div>
+      <div class="scroll">
+        <div class="controls">
+          <div class="ctl" role="radiogroup" aria-label="Show"><span>Show</span>
+            <button class="chip small" role="radio" aria-checked="true">{{i:check sm}} Everyone</button>
+            <button class="chip small" role="radio" aria-checked="false">Women</button>
+            <button class="chip small" role="radio" aria-checked="false">Men</button>
+          </div>
+          <div class="ctl" role="radiogroup" aria-label="Order"><span>Order</span>
+            <button class="chip small" role="radio" aria-checked="true">{{i:check sm}} Longest here</button>
+            <button class="chip small" role="radio" aria-checked="false">A-Z</button>
+          </div>
+        </div>
+        <div class="people"><div class="pgrid">
+          <article class="pcard"><img class="face sq" src="{{f:maya}}" alt="maya's face"><div><p class="nm"><span>maya</span></p><p class="sub">Woman, 29 · London</p><p class="sub">flirt, night owls</p></div><button class="btn">{{i:knock sm}} Knock</button></article>
+          <article class="pcard"><img class="face sq" src="{{f:kenji}}" alt="kenji's face"><div><p class="nm"><span>kenji</span></p><p class="sub">Man, 34 · London</p><p class="sub">dates</p></div><button class="btn done" aria-disabled="true">{{i:check sm}} Knocked</button></article>
+          <article class="pcard"><img class="face sq" src="{{f:amara}}" alt="amara's face"><div><p class="nm"><span>amara</span> {{i:lock sm}}</p><p class="sub">Woman, 32 · London</p><p class="sub">fwb, sexting</p></div><button class="btn">{{i:chat sm}} Open chat</button></article>
+          <article class="pcard"><img class="face sq" src="{{f:yuki}}" alt="yuki's face"><div><p class="nm"><span>yuki</span></p><p class="sub">27 · London</p><p class="sub">night owls</p></div><button class="btn off" aria-disabled="true">Takes knocks from members</button></article>
+          <article class="pcard"><img class="face sq" src="{{f:velvet_rope}}" alt="velvet_rope's face"><div><p class="nm"><span>velvet_rope</span></p><p class="sub">Couple, 30 · London</p><p class="sub">fwb</p></div><button class="btn">{{i:knock sm}} Knock</button></article>
+          <article class="pcard"><img class="face sq" src="{{f:quiet_dom}}" alt="quiet_dom's face"><div><p class="nm"><span>quiet_dom</span> <span class="badge-staff">{{i:shield sm}} Mod</span></p><p class="sub">Man, 38 · London</p><p class="sub">&nbsp;</p></div><button class="btn off" aria-disabled="true">Not taking knocks</button></article>
+          <article class="pcard"><img class="face sq" src="{{f:lantern_eyes}}" alt="lantern_eyes's face"><div><p class="nm"><span>lantern_eyes</span></p><p class="sub">Woman, 24 · London</p><p class="sub">dates, flirt</p></div><button class="btn">{{i:knock sm}} Knock</button></article>
+          <article class="pcard"><img class="face sq" src="{{f:noah}}" alt="noah's face"><div><p class="nm"><span>noah</span></p><p class="sub">Man, 29 · London</p><p class="sub">sexting</p></div><button class="btn">{{i:knock sm}} Knock</button></article>
+        </div></div>
+      </div>
+    </section>
+  </div>
+  <nav class="tabbar phone-only" role="tablist">
+    <button role="tab" aria-selected="false">{{i:room}}Room</button>
+    <button role="tab" aria-selected="true">{{i:people}}Here now</button>
+    <button role="tab" aria-selected="false">{{i:chat}}<span>Chats <span class="count">2</span></span></button>
+  </nav>
+</div>
+</body>

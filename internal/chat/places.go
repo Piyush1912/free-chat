@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/v3danth/free-chat/internal/geo"
 	"github.com/v3danth/free-chat/internal/rooms"
 	"github.com/v3danth/free-chat/internal/text"
 )
@@ -39,20 +40,37 @@ const (
 	maxRoomName = 64
 )
 
-// placeRoomsFor is the place rooms for someone connecting from ip, the
-// most specific first (city, then country), opened if need be. It reads
-// the database only for a place with no open room, outside the hub lock.
-func (h *Hub) placeRoomsFor(ctx context.Context, ip string) []uint64 {
-	if h.Place == nil || h.PlaceRooms == nil {
+// placeOf is where a socket connecting from ip is, or nowhere when the
+// server has no place lookup.
+func (h *Hub) placeOf(ip string) geo.Place {
+	if h.Place == nil {
+		return geo.Place{}
+	}
+	return h.Place(ip)
+}
+
+// cityRoomName is the name of the city room for p, "" when p has no city
+// room. The card shows it as the city, so a card and the city entry in
+// that person's hello.places always say the same thing.
+func cityRoomName(p geo.Place) string {
+	if p.Country == "" || p.City == "" {
+		return ""
+	}
+	return text.Truncate(p.City, maxRoomName)
+}
+
+// placeRoomsFor is the place rooms for someone at p, the most specific
+// first (city, then country), opened if need be. hideCity leaves the city
+// room out: a person who hides their city is placed by country only. It
+// reads the database only for a place with no open room, outside the hub
+// lock.
+func (h *Hub) placeRoomsFor(ctx context.Context, p geo.Place, hideCity bool) []uint64 {
+	if h.PlaceRooms == nil || p.Country == "" {
 		return nil
 	}
-	p := h.Place(ip)
-	if p.Country == "" {
-		return nil
-	}
-	var ids []uint64
-	if p.City != "" {
-		if id, ok := h.placeRoom(ctx, p.Country+"/"+p.City, p.City); ok {
+	ids := make([]uint64, 0, 2)
+	if city := cityRoomName(p); city != "" && !hideCity {
+		if id, ok := h.placeRoom(ctx, p.Country+"/"+p.City, city); ok {
 			ids = append(ids, id)
 		}
 	}

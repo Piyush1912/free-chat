@@ -112,9 +112,11 @@ const (
 	maxTag      = 20
 )
 
-// Names allow any script's letters and combining marks (Devanagari matras
-// are marks, not letters), digits, underscores and single inner spaces.
-var namePattern = regexp.MustCompile(`^[\p{L}\p{M}\p{N}_]+( [\p{L}\p{M}\p{N}_]+)*$`)
+// Names are plain ASCII letters, digits, dots, underscores and hyphens,
+// with no spaces: easy to type into an @mention, impossible to dress up
+// as someone else with look-alike letters. web/session/entrycheck.js
+// holds the same rule.
+var namePattern = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 
 // Locations also allow common punctuation: "Delhi NCR", "St. John's, NL".
 var locationPattern = regexp.MustCompile(`^[\p{L}\p{M}\p{N} .,'()-]*$`)
@@ -123,7 +125,7 @@ var locationPattern = regexp.MustCompile(`^[\p{L}\p{M}\p{N} .,'()-]*$`)
 var reserved = []string{"admin", "moderator", "official", "staff", "support", "system"}
 
 var (
-	errName     = apperr.New(apperr.Invalid, "name must be 2-32 letters or numbers")
+	errName     = apperr.New(apperr.Invalid, "name must be 2-32 letters, numbers, dots, dashes or underscores, with no spaces")
 	errReserved = apperr.New(apperr.Invalid, "that name is reserved")
 	errGender   = apperr.New(apperr.Invalid, "gender must be one of male, female, non-binary, femboy, other, couple")
 	errAge      = apperr.New(apperr.Invalid, "you must be 18 or older")
@@ -132,35 +134,17 @@ var (
 	errLocation = apperr.New(apperr.Invalid, "location must be at most 40 letters")
 )
 
-// ParseName validates a display name; collapses runs of spaces first.
+// ParseName validates a display name. Spaces around it are a slip of the
+// keyboard and are dropped; a space inside is refused.
 func ParseName(raw string) (string, error) {
-	name := text.SingleSpaced(raw)
-	if n := utf8.RuneCountInString(name); n < 2 || n > maxName || !namePattern.MatchString(name) || hasStackedMarks(name) {
+	name := strings.TrimSpace(raw)
+	if n := len(name); n < 2 || n > maxName || !namePattern.MatchString(name) {
 		return "", errName
 	}
 	if isReserved(name) {
 		return "", errReserved
 	}
 	return name, nil
-}
-
-// maxMarks caps the combining marks on one letter. Real names need at most
-// three (a Hindi letter with a dot, a vowel sign and a nasal mark); more
-// only pile up into tall smears that cover other people's lines.
-const maxMarks = 3
-
-func hasStackedMarks(name string) bool {
-	marks := 0
-	for _, r := range name {
-		if !unicode.IsMark(r) {
-			marks = 0
-			continue
-		}
-		if marks++; marks > maxMarks {
-			return true
-		}
-	}
-	return false
 }
 
 // isReserved reports whether name spells a staff word, compared by

@@ -42,8 +42,6 @@ type (
 	roomSendCmd struct {
 		room    uint64
 		content string
-		mediaID uint64
-		once    bool
 		confirm bool
 	}
 	dmCmd struct {
@@ -84,6 +82,10 @@ var (
 	errUnknown = apperr.New(apperr.Invalid, "unknown message type")
 	errNoText  = apperr.New(apperr.Invalid, "a letter needs words")
 	errOnce    = apperr.New(apperr.Invalid, "view once needs a photo")
+	// errRoomText keeps photos, GIFs and voice notes out of the public
+	// rooms: a stranger should never see a picture they did not ask for.
+	// Private chats still take them once both choose to get closer.
+	errRoomText = apperr.New(apperr.Unsupported, "rooms are text only; send photos in a private chat")
 )
 
 func parseCommand(raw []byte) (command, error) {
@@ -109,10 +111,12 @@ func parseCommand(raw []byte) (command, error) {
 		switch {
 		case in.RoomID == 0:
 			return nil, errRoom
+		case in.MediaID != 0:
+			return nil, errRoomText
 		case !hasBody:
 			return nil, errEmpty
 		}
-		return roomSendCmd{room: in.RoomID, content: in.Content, mediaID: in.MediaID, once: in.ViewOnce, confirm: in.Confirm}, nil
+		return roomSendCmd{room: in.RoomID, content: in.Content, confirm: in.Confirm}, nil
 	case "dm":
 		switch {
 		case in.To == 0:
@@ -241,6 +245,28 @@ type helloEvent struct {
 	Places    []roomView `json:"places,omitempty"`
 	TagRooms  []roomView `json:"tag_rooms,omitempty"`
 	FirstRoom uint64     `json:"first_room"`
+	// LetterTo are the members whose chat with this user ended less than
+	// a day ago, who may still get one letter (ended.go).
+	LetterTo []letterToView `json:"letter_to,omitempty"`
+	// Busy is when the first of Places with enough samples is busiest.
+	Busy *busyView `json:"busy,omitempty"`
+}
+
+// letterToView is someone a letter may still go to after a chat ended,
+// until Until (Unix seconds).
+type letterToView struct {
+	ID    uint64 `json:"id"`
+	Name  string `json:"name"`
+	Until int64  `json:"until"`
+}
+
+// busyView is the busiest hours of place room PlaceID, as UTC hours of
+// the day: from FromUTC up to, not including, ToUTC (which may wrap past
+// midnight).
+type busyView struct {
+	PlaceID uint64 `json:"place_id"`
+	FromUTC int    `json:"from_utc"`
+	ToUTC   int    `json:"to_utc"`
 }
 
 type doorView struct {
@@ -284,11 +310,14 @@ type closerEvent struct {
 
 // doorClosedEvent ends a door. Reason is "declined" for a knock turned
 // down, or "left" when the other person did not come back in time.
+// LetterUntil (Unix seconds) is set when a letter may still follow the
+// ended chat, until then.
 type doorClosedEvent struct {
-	Type   string `json:"type"`
-	With   uint64 `json:"with"`
-	Reason string `json:"reason"`
-	ByMe   bool   `json:"by_me,omitempty"`
+	Type        string `json:"type"`
+	With        uint64 `json:"with"`
+	Reason      string `json:"reason"`
+	ByMe        bool   `json:"by_me,omitempty"`
+	LetterUntil int64  `json:"letter_until,omitempty"`
 }
 
 type tomorrowEvent struct {
@@ -419,8 +448,9 @@ const (
 
 // compactCard is a Card as the people list and presence notices send it:
 // a JSON array in a fixed order, [id, name, gender, age, online_since,
-// flags, tags, about, location, country, knocks_from], with empty fields
-// at the end left off and the kind, role and photo packed into flags. A
+// flags, tags, about, location, country, knocks_from, city], with empty
+// fields at the end left off and the kind, role and photo packed into
+// flags. An empty field before a set one keeps its place ("" or null). A
 // newcomer gets everyone's card and every notice goes to everyone; at
 // 12,000 people the objects were 1.5 MB per join, and the keys were most
 // of it. There is no face address: the browser draws faces from the name
@@ -441,7 +471,7 @@ func compactCard(c user.Card) []byte {
 		flags |= cardAdmin
 	}
 	fields := []any{c.ID, c.Name, c.Gender, c.Age, c.OnlineSince, flags,
-		c.Tags, c.About, c.Location, c.Country, c.KnocksFrom}
+		c.Tags, c.About, c.Location, c.Country, c.KnocksFrom, c.City}
 	last := len(fields)
 	for last > 6 && isEmptyField(fields[last-1]) {
 		last--

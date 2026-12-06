@@ -9,11 +9,9 @@ import { avatar, whoName } from '../ui/person.js';
 import { renderSide } from '../core/redraw.js';
 import { state } from '../core/state.js';
 import { t } from '../core/words.js';
-import { glowOf, heartFor } from './closeness.js';
 import { isEnded, isMessage, isStarted, lastTs, pastConvo, pastConvos } from './convos.js';
 import { GROUP_SECONDS } from './feed.js';
-import { renderKnockTray } from './knocks.js';
-import { openChat, renderMobileTabs, showChat, sideTabs } from './layout.js';
+import { openChat, renderTabs, showChat, showView } from './layout.js';
 import { openLetters } from './letters.js';
 import { bubbleRow, convoView, markerText } from './thread.js';
 
@@ -22,16 +20,16 @@ function convoPreview(c) {
   if (c.phase === 'declined') return t('declined', { name: c.peer.name });
   if (c.phase === 'incoming') return `${t('knocked')}: ${c.msgs[0]?.content || ''}`;
   const last = c.msgs[c.msgs.length - 1];
-  return !last ? '' : isMessage(last) ? last.content || 'Photo' : markerText(last, c.peer);
+  return !last ? '' : isMessage(last) ? last.content || 'Photo' : markerText(last);
 }
 
-function convoItem(id, c, glow) {
+function convoItem(id, c) {
   return h('button', {
     class: `convo-item${isEnded(c) ? ' gone' : ''}${c.phase === 'incoming' ? ' knock-in' : ''}`, type: 'button',
     'aria-current': String(state.active === id), 'data-peer': id,
     onclick: () => (c.phase === 'past' ? showChat(id) : openChat(id)),
   }, avatar(c.peer, 40),
-  h('span', { class: 't' }, h('b', {}, whoName(c.peer), heartFor(glow)), h('small', {}, convoPreview(c))),
+  h('span', { class: 't' }, h('b', {}, whoName(c.peer)), h('small', {}, convoPreview(c))),
   c.unread ? h('span', { class: 'badge' }, c.unread) : null);
 }
 
@@ -39,20 +37,20 @@ export function chatsPane() {
   // Knocks wait at the top: they ask for a decision, messages do not.
   const items = [...[...state.convos.entries()].filter(([id, c]) => isStarted(c) || id === state.active), ...pastConvos()]
     .sort((a, b) => (b[1].phase === 'incoming') - (a[1].phase === 'incoming') || lastTs(b[1]) - lastTs(a[1]));
-  if (!items.length) return h('div', { class: 'people' }, h('div', { class: 'empty' }, t('noChats')));
-  // Closeness scans every message, so it is worked out once per chat per draw.
-  const glows = new Map(items.map(([id, c]) => [id, glowOf(id, c)]));
+  if (!items.length && !state.letters.length) {
+    return h('div', { class: 'people' }, h('div', { class: 'empty' }, h('p', {}, t('noChats')),
+      h('button', { class: 'btn primary', type: 'button', onclick: () => showView('people') }, t('goTonight'))));
+  }
 
   const unreadLetters = state.letters.filter((l) => !l.read).length;
   const list = h('div', { class: 'convo-list' },
     state.letters.length ? h('button', { class: 'convo-item letters-item', type: 'button', onclick: openLetters },
       h('span', { class: 'letters-icon' }, icon('letter', 20)), h('span', { class: 't' }, h('b', {}, t('letters')), h('small', {}, state.letters[0].name)),
       unreadLetters ? h('span', { class: 'badge' }, unreadLetters) : null) : null,
-    items.map(([id, c]) => convoItem(id, c, glows.get(id))));
+    items.map(([id, c]) => convoItem(id, c)));
   const shown = state.active == null ? null : state.convos.get(state.active) ?? pastConvo(state.active);
-  const glow = shown ? glows.get(state.active) : null;
-  return h('div', { class: 'chats', 'data-open': String(Boolean(shown)), 'data-glow': glow },
-    list, shown ? convoView(state.active, shown, glow) : h('div', { class: 'convo' }, h('div', { class: 'empty', style: { margin: 'auto' } }, t('pickChat'))));
+  return h('div', { class: 'chats', 'data-open': String(Boolean(shown)) },
+    list, shown ? convoView(state.active, shown) : h('div', { class: 'convo' }, h('div', { class: 'empty', style: { margin: 'auto' } }, t('pickChat'))));
 }
 
 // redrawChatsSoon redraws the chats pane at most once a frame, so a burst
@@ -67,20 +65,18 @@ export function redrawChatsSoon() {
 // stay as they are. Anything it cannot place exactly falls back to a redraw.
 export function showNewMessage(peerId, c, m) {
   const list = $('#side .convo-list');
-  const glow = glowOf(peerId, c);
   const view = $(`#side .convo[data-peer="${peerId}"]`);
-  if (chatsFrame || state.side !== 'chats' || !list || (view && (view.dataset.glow ?? null) !== glow)) {
+  if (chatsFrame || state.side !== 'chats' || !list) {
     redrawChatsSoon();
     return;
   }
   const bubbles = view?.querySelector('.bubbles');
-  const atBottom = bubbles ? isNearBottom(bubbles) : false; // read layout before any write
-  renderMobileTabs();
-  $('#side .tabs')?.replaceWith(sideTabs());
+  const atBottom = bubbles ? wasAtBottom(bubbles) : false;
+  renderTabs();
   const row = list.querySelector(`.convo-item[data-peer="${peerId}"]`);
   row?.remove();
   const newest = list.querySelector('.convo-item:not(.knock-in):not(.letters-item)');
-  list.insertBefore(convoItem(peerId, c, glow), newest);
+  list.insertBefore(convoItem(peerId, c), newest);
   if (!bubbles) return;
   const mine = m.from === state.me.id;
   const prev = c.msgs[c.msgs.length - 2];
@@ -91,18 +87,41 @@ export function showNewMessage(peerId, c, m) {
     prevRow.querySelector('.stamp')?.remove();
   }
   bubbles.append(bubbleRow(m, prev, undefined, mine));
-  if (atBottom || mine) bubbles.scrollTop = bubbles.scrollHeight;
+  if (atBottom || mine) scrollToEndSoon(bubbles);
+}
+
+// A burst of messages (a reconnect, a fast chat) arrives in one task.
+// Reading the scroll position after each appended bubble forced a fresh
+// layout per message: 200 messages spent 400 ms in layout on a phone. So
+// the position is read once per frame, before the first write, and the
+// scroll to the end happens once, in the next frame.
+let bottomRead = null; // { bubbles, atBottom } for the current frame
+let scrollFrame = 0;
+let scrollTarget = null;
+
+function wasAtBottom(bubbles) {
+  if (bottomRead?.bubbles !== bubbles) {
+    bottomRead = { bubbles, atBottom: scrollTarget === bubbles || isNearBottom(bubbles) };
+    requestAnimationFrame(() => { bottomRead = null; });
+  }
+  return bottomRead.atBottom;
+}
+
+function scrollToEndSoon(bubbles) {
+  scrollTarget = bubbles;
+  if (scrollFrame) return;
+  scrollFrame = requestAnimationFrame(() => {
+    scrollFrame = 0;
+    scrollTarget.scrollTop = scrollTarget.scrollHeight;
+    scrollTarget = null;
+  });
 }
 
 // redrawChats brings everything that counts chats up to date, and the
 // pane itself when it is the one showing, keeping the half-typed message.
 function redrawChats() {
-  renderMobileTabs();
-  renderKnockTray();
-  if (state.side !== 'chats') {
-    $('#side .tabs')?.replaceWith(sideTabs()); // only the unread badge changed
-    return;
-  }
+  renderTabs();
+  if (state.side !== 'chats') return; // only the count on the tab changed
   const focused = document.activeElement?.id === 'dm-input';
   const draft = $('#dm-input')?.value || '';
   renderSide();

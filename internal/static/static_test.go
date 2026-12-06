@@ -151,3 +151,40 @@ func TestVendorServesOnlyKnownFiles(t *testing.T) {
 		}
 	}
 }
+
+// A live site trusts its last look at the disk for a second, so a hot
+// file and a made-up path both cost no disk call per request.
+func TestLiveSiteTrustsRecentLookAtDisk(t *testing.T) {
+	root, s := newSite(t)
+	s.recheck = time.Hour
+	if rec := get(s, "/app.js", nil); rec.Code != http.StatusOK {
+		t.Fatalf("first get: %d", rec.Code)
+	}
+	if rec := get(s, "/later.js", nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("missing: %d", rec.Code)
+	}
+	if err := os.Remove(filepath.Join(root, "app.js")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "later.js"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if rec := get(s, "/app.js", nil); rec.Code != http.StatusOK {
+		t.Fatalf("cached file went to disk: %d", rec.Code)
+	}
+	if rec := get(s, "/later.js", nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("missing path went to disk: %d", rec.Code)
+	}
+}
+
+// Development looks at the disk every time, so an edit shows at once.
+func TestDevelopmentLooksAtDiskEveryTime(t *testing.T) {
+	root, s := newSite(t)
+	get(s, "/app.js", nil)
+	if err := os.Remove(filepath.Join(root, "app.js")); err != nil {
+		t.Fatal(err)
+	}
+	if rec := get(s, "/app.js", nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("deleted file still served: %d", rec.Code)
+	}
+}

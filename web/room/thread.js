@@ -1,49 +1,50 @@
-// Drift: one private chat on screen: its header, the knock panel or the
-// thread of bubbles and markers, the reveal ladder, and the composer or
-// the bar that replaces it once the chat has ended.
+// Drift: one private chat on screen: its header with Leave, the knock
+// panel or the thread of bubbles and markers, the closer bar (one
+// sentence, at most one button), and the composer or the bar that
+// replaces it once the chat has ended.
 
-import { fillText, sheet, submitText, trackTyping } from '../ui/controls.js';
+import { sheet, submitText, trackTyping } from '../ui/controls.js';
 import { append, h, icon } from '../core/dom.js';
-import { mediaButtons } from '../media/media.js';
+import { shareButton } from '../media/media.js';
 import { richText } from '../ui/mentions.js';
-import { avatar, flag, messageHalo, whoName } from '../ui/person.js';
+import { avatar, messageHalo, whoName } from '../ui/person.js';
 import { renderSide } from '../core/redraw.js';
 import { openPhotoReport, openReport } from '../ui/report.js';
 import { attachment } from '../media/attachment.js';
 import { send } from '../core/socket.js';
 import { state } from '../core/state.js';
 import { clock } from '../core/time.js';
-import { genderLabel, t } from '../core/words.js';
-import { heartFor, isPromised, memoryCard, openNote, opener, promiseTomorrow, setPlain } from './closeness.js';
+import { genderAge, t } from '../core/words.js';
 import { isEnded, isMessage, pastConvo, takeFreshMarker } from './convos.js';
 import { GROUP_SECONDS } from './feed.js';
 import { declineKnock } from './knocks.js';
 import { openChat } from './layout.js';
-import { composeLetter } from './letters.js';
-import { blockPerson, openPerson, panicBlock } from './people.js';
+import { canLetterAfter, composeLetter } from './letters.js';
+import { blockPerson, leaveAndBlock, openPerson } from './people.js';
 import { guarded } from './sendguard.js';
 
 // markerText is what a marker says, in the thread and in the chat list.
-export function markerText(m, peer) {
+// Chats kept from before may hold "pick this up tomorrow" markers, which
+// say nothing now.
+export function markerText(m) {
   if (m.door) return t('doorOpen');
   if (m.ladder) return t('closeBanner');
-  return m.tomorrow === 'me' ? t('tomorrowMine') : t('tomorrowTheirs', { name: peer.name });
+  return '';
 }
 
-export function convoView(peerId, c, glow) {
+export function convoView(peerId, c) {
   const peer = c.peer;
-  const meta = [genderLabel(peer.gender), peer.age, peer.location].filter(Boolean).join(' · ');
+  const meta = [genderAge(peer), t('here')].join(' · ');
 
   const gone = isEnded(c);
-  // Report and block live in one menu, as in every messenger: two text
-  // buttons in the header crowded the name off a phone screen.
+  // Leave is a word, always in the header: the way out is never hidden
+  // behind an icon or a menu.
   const head = h('div', { class: `convo-head${gone ? ' gone' : ''}` },
     h('button', { class: 'icon-btn bare', type: 'button', 'aria-label': t('back'), onclick: () => { state.active = null; renderSide(); } }, icon('back')),
     h('button', { class: 'who-btn', type: 'button', onclick: () => openPerson(peerId, peer.name), 'aria-label': `${t('viewCard')}: ${peer.name}` },
       avatar(peer, 44),
-      h('span', { class: 'who' }, h('b', {}, whoName(peer), ' ', flag(peer.country), heartFor(glow)), h('small', {}, c.phase === 'past' ? t('pastChat') : gone ? t('ended', { name: peer.name }) : meta))),
-    h('button', { class: 'icon-btn bare panic-btn', type: 'button', 'aria-label': t('panic'), title: t('panic'), onclick: () => panicBlock(peerId) }, icon('shield')),
-    h('button', { class: 'icon-btn bare', type: 'button', 'aria-label': t('more'), title: t('more'), onclick: () => openChatMenu(peerId) }, icon('more')));
+      h('span', { class: 'who' }, h('b', {}, whoName(peer)), h('small', {}, c.phase === 'past' ? t('pastChat') : gone ? t('ended', { name: peer.name }) : meta))),
+    h('button', { class: 'btn sm', type: 'button', 'data-key': `leave-${peerId}`, onclick: () => openLeave(peerId) }, t('leave')));
 
   const bubbles = h('div', { class: 'bubbles', id: 'bubbles' });
   const myId = state.me.id;
@@ -60,20 +61,18 @@ export function convoView(peerId, c, glow) {
       avatar(peer, 96),
       h('h3', {}, t('knockTitle', { name: peer.name })),
       peer.about ? h('div', { class: 'knock-quote' }, peer.about) : null,
-      memoryCard(peer),
       h('p', {}, t('knockHelp'))));
   } else {
-    if (c.phase === 'open') append(bubbles, [memoryCard(peer)]);
-    c.msgs.forEach((m, i) => bubbles.append(isMessage(m)
+    c.msgs.forEach((m, i) => append(bubbles, [isMessage(m)
       ? bubbleRow(m, c.msgs[i - 1], c.msgs[i + 1], m.from === myId)
-      : markerBanner(m, peerId, peer)));
+      : markerBanner(m, peer)]));
   }
 
   const footer = c.phase === 'past' ? pastBar(peerId)
     : c.phase === 'declined' ? endedBar(t('declined', { name: peer.name }))
-      : gone ? endedBar(t('ended', { name: peer.name })) : dmComposer(peerId, c);
-  const view = h('div', { class: 'convo', 'data-phase': c.phase, 'data-glow': glow, 'data-peer': peerId },
-    head, c.phase === 'open' ? ladderBar(peerId, c) : null,
+      : gone ? endedBar(t('ended', { name: peer.name }), letterButton(peerId)) : dmComposer(peerId, c);
+  const view = h('div', { class: 'convo', 'data-phase': c.phase, 'data-peer': peerId },
+    head, c.phase === 'open' ? closerBar(peerId, c) : null,
     h('div', { class: 'bubbles-wrap', 'data-curtain': t('curtain') }, bubbles), footer);
   setTimeout(() => { bubbles.scrollTop = bubbles.scrollHeight; });
   return view;
@@ -94,20 +93,12 @@ function knockPanel(peerId, peer, c) {
       avatar(peer, 56),
       h('div', {},
         h('b', {}, incoming ? t('knockIn', { name: peer.name }) : t('knockSentTo', { name: peer.name })),
-        knock ? h('small', {}, clock(knock.ts)) : null,
-        memoryLine(peer))),
+        knock ? h('small', {}, clock(knock.ts)) : null)),
     knock ? h('div', { class: `knock-msg${incoming ? '' : ' mine'}` }, knock.content) : null,
     h('p', { class: 'knock-hint' }, incoming ? t('knockInHelp') : t('knockWait', { name: peer.name })),
     incoming ? h('div', { class: 'actions' },
       h('button', { class: 'btn sm', type: 'button', onclick: () => declineKnock(peerId) }, t('decline')),
       h('button', { class: 'btn sm ghost', type: 'button', onclick: () => blockPerson(peerId) }, t('blockName', { name: peer.name }))) : null);
-}
-
-// memoryLine is memoryCard reduced to one quiet line for the knock header.
-function memoryLine(peer) {
-  const card = memoryCard(peer);
-  card?.classList.add('memory-line');
-  return card;
 }
 
 export function bubbleRow(m, prev, next, mine) {
@@ -121,29 +112,30 @@ export function bubbleRow(m, prev, next, mine) {
     last ? h('span', { class: 'stamp' }, clock(m.ts)) : null);
 }
 
-// markerBanner draws a moment in the chat that is not a message. The chat
-// is redrawn on every message, so the reveal animation plays only the first
-// time a marker from this visit is drawn.
-function markerBanner(m, peerId, peer) {
-  const theirPromise = m.tomorrow === 'them' && !isPromised(peerId) && state.convos.get(peerId)?.phase === 'open';
+// markerBanner draws a moment in the chat that is not a message, or
+// nothing for a marker that says nothing now. The chat is redrawn on every
+// message, so the reveal animation plays only the first time a marker from
+// this visit is drawn.
+function markerBanner(m, peer) {
+  const text = markerText(m);
+  if (!text) return null;
   const fresh = takeFreshMarker(m);
-  return h('div', { class: `door-banner${fresh ? ' fresh' : ''}` }, m.door ? avatar(peer, 56) : icon(m.ladder ? 'photo' : 'heart', 22),
-    h('span', {}, markerText(m, peer)),
-    theirPromise ? h('button', { class: 'btn sm', type: 'button', onclick: () => promiseTomorrow(peerId) }, t('meToo')) : null);
+  return h('div', { class: `door-banner${fresh ? ' fresh' : ''}` }, m.door ? avatar(peer, 56) : icon('photo', 22), h('span', {}, text));
 }
 
-// ladderBar is the reveal ladder of an open chat: face, then talk, then
-// photos once both people choose to get closer.
-function ladderBar(peerId, c) {
-  const step = (label, done) => h('span', { class: `step${done ? ' done' : ''}` }, label);
-  const action = c.ladder === 'close' ? h('span', { class: 'ladder-note' }, t('closeDone'))
-    : c.ladder === 'asked' ? h('span', { class: 'ladder-note' }, t('closerWaiting', { name: c.peer.name }))
-      : h('button', { class: 'btn sm primary', type: 'button', onclick: () => send({ type: 'closer', user_id: peerId }) },
-        c.ladder === 'invited' ? t('closerAccept') : t('closer'));
-  return h('div', { class: 'ladder', role: 'group', 'aria-label': t('ladder') },
-    h('span', { class: 'steps' }, step(t('stepFace'), true), step(t('stepTalk'), true), step(t('stepPhotos'), c.ladder === 'close')),
-    c.ladder === 'invited' ? h('span', { class: 'ladder-note' }, t('closerAsked', { name: c.peer.name })) : null,
-    action);
+// closerBar is getting closer in an open chat: one sentence and at most
+// one button. Close opens photos and voice notes for both, only when both
+// say yes.
+function closerBar(peerId, c) {
+  const name = c.peer.name;
+  const ask = (label) => h('button', { class: 'btn sm primary', type: 'button', onclick: () => send({ type: 'closer', user_id: peerId }) }, label);
+  const bar = (sentence, button = null) => h('div', { class: `closer-bar closer-${c.ladder}`, role: 'group', 'aria-label': t('ladder') }, h('p', {}, sentence), button);
+  switch (c.ladder) {
+    case 'close': return bar(t('closeDone'));
+    case 'asked': return bar(t('closerWaiting', { name }));
+    case 'invited': return bar([h('b', {}, t('closerAsked', { name })), ' ', t('closerYes')], ask(t('closer')));
+    default: return bar(t('closerFace'), ask(t('closer')));
+  }
 }
 
 // endedBar replaces the composer once the chat can no longer reach anyone:
@@ -153,10 +145,17 @@ function endedBar(text, action = null) {
 }
 
 // pastBar closes a kept chat the same way. If they are here again, a new
-// knock starts a new chat: a door never reopens on its own.
+// knock starts a new chat: a door never reopens on its own. If not, a
+// member may still have a letter to write.
 function pastBar(peerId) {
   return endedBar(t('pastEnded'),
-    state.online.has(peerId) ? h('button', { class: 'btn sm', type: 'button', onclick: () => openChat(peerId) }, t('knockAgain')) : null);
+    state.online.has(peerId) ? h('button', { class: 'btn sm', type: 'button', onclick: () => openChat(peerId) }, t('knockAgain')) : letterButton(peerId));
+}
+
+// letterButton offers the one letter after a chat ended, while it may
+// still be written.
+function letterButton(peerId) {
+  return canLetterAfter(peerId) ? h('button', { class: 'btn sm', type: 'button', onclick: () => composeLetter(peerId) }, t('letter')) : null;
 }
 
 function dmComposer(peerId, c) {
@@ -168,34 +167,27 @@ function dmComposer(peerId, c) {
   });
   const form = h('form', { class: 'composer', onsubmit: submitText(input, guarded(`dm${peerId}`, (content) => send({ type: 'dm', to: peerId, content }))) },
     // A knock must be words; photos and GIFs wait until both get closer.
-    phase === 'open' && c.ladder === 'close' ? mediaButtons('dm', (m, opts = {}) => send({ type: 'dm', to: peerId, media_id: m.id, view_once: !!opts.once }), t('sendTo', { name: c.peer.name })) : null,
-    canSend ? h('button', {
-      class: 'icon-btn bare', type: 'button', title: t('opener'), 'aria-label': t('opener'),
-      onclick: () => {
-        fillText(input, opener(c.peer, Date.now()));
-        input.focus();
-      },
-    }, icon('spark')) : null,
+    phase === 'open' && c.ladder === 'close' ? shareButton((m, opts = {}) => send({ type: 'dm', to: peerId, media_id: m.id, view_once: !!opts.once }), t('sendTo', { name: c.peer.name })) : null,
     input,
     h('button', { class: 'icon-btn send', type: 'submit', disabled: !canSend, 'aria-label': t('send') }, icon('send')));
   trackTyping(form, input);
   return form;
 }
 
-// openChatMenu is the sheet behind a chat's "more" button.
-function openChatMenu(peerId) {
+// openLeave is the sheet behind Leave: the way out spelled out. The white
+// button blocks and ends the chat at once, with Undo for a slip; report
+// sits apart below it.
+function openLeave(peerId) {
   const peer = (state.convos.get(peerId) ?? pastConvo(peerId)).peer;
   const item = (label, onPick, cls = '') => h('button', { class: `sheet-item ${cls}`, type: 'button', onclick: () => { d.close(); onPick(); } }, label);
   const open = state.convos.get(peerId)?.phase === 'open';
-  const letters = open && state.me.kind === 'member' && state.online.get(peerId)?.kind === 'member';
-  const d = sheet(h('div', { class: 'sheet-list' },
-    h('div', { class: 'sheet-head' }, avatar(peer, 36), whoName(peer, 'b')),
-    state.online.has(peerId) ? item(t('viewCard'), () => openPerson(peerId, peer.name)) : null,
-    open && !isPromised(peerId) ? item(t('tomorrow'), () => promiseTomorrow(peerId)) : null,
-    letters ? item(t('letter'), () => composeLetter(peerId)) : null,
-    item(t('selfNote'), () => openNote(peer)),
-    open ? item(state.plain ? t('glowOn') : t('plain'), () => setPlain(!state.plain)) : null,
-    item(t('report'), () => openReport('user', peerId), 'danger'),
-    item(t('block'), () => blockPerson(peerId), 'danger'),
-    item(t('close'), () => {}, 'muted')));
+  const letters = (open && state.me.kind === 'member' && state.online.get(peerId)?.kind === 'member') || canLetterAfter(peerId);
+  const d = sheet(h('div', { class: 'dlg leave-sheet' },
+    h('h3', {}, t('leaveChat')),
+    h('p', { class: 'fine' }, t('leaveHelp')),
+    h('button', { class: 'btn primary wide', type: 'button', onclick: () => { d.close(); leaveAndBlock(peerId); } }, t('leaveAndBlock', { name: peer.name })),
+    h('div', { class: 'sheet-list' },
+      letters ? item(t('letter'), () => composeLetter(peerId)) : null,
+      item(t('reportName', { name: peer.name }), () => openReport('user', peerId), 'danger'),
+      item(t('cancel'), () => {}, 'muted'))));
 }

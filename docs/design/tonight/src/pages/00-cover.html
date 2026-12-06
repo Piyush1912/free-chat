@@ -1,0 +1,39 @@
+<!-- Drift Tonight / Cover -->
+<style>
+.cover { min-height: 100vh; display: flex; flex-direction: column; justify-content: space-between; padding: var(--space-32) var(--space-16); gap: var(--space-48); max-width: 1180px; margin: 0 auto; }
+.cover h1 { font-size: var(--type-40); }
+.cover__faces { display: flex; gap: var(--space-8); flex-wrap: wrap; }
+.cover__pages { display: grid; grid-template-columns: 1fr; border-top: var(--line-1) solid var(--color-line-hairline); }
+.cover__pages a { display: flex; justify-content: space-between; gap: var(--space-16); padding: var(--space-12) 0; border-bottom: var(--line-1) solid var(--color-line-hairline); text-decoration: none; min-height: var(--size-touch); align-items: center; }
+.cover__pages span { color: var(--color-text-muted); font-size: var(--type-14); text-align: right; }
+@media (min-width: 1024px) { .cover { padding: var(--space-64) var(--space-48); } .cover h1 { font-size: var(--type-64); } .cover__pages { grid-template-columns: 1fr 1fr; column-gap: var(--space-48); } }
+</style>
+<body>
+<main class="cover">
+  <div class="brand">Drift<b>.</b></div>
+  <section>
+    <p class="text-muted">Design file, 5 December 2026. Proposal, not built.</p>
+    <h1 class="text-hero">Tonight</h1>
+    <p class="text-secondary" style="max-width:34em;margin-top:var(--space-16)">Drift starts on the people in your city right now. You choose who can knock. One job per screen, plain words on every button.</p>
+  </section>
+  <div class="cover__faces">{{m:silk_and_ash 64 square}}{{m:leo 64 square}}{{m:amara 64 square}}{{m:zara 64 square}}{{m:velvet_rope 64 square}}{{m:june_bug 64 square}}{{m:night_owl 64 square}}</div>
+  <nav class="cover__pages" aria-label="Pages">
+    <a href="01-foundations.html">01 Foundations <span>colour, type, space, radius, line, icon</span></a>
+    <a href="02-components.html">02 Components <span>every variant and state</span></a>
+    <a href="enter.html">03 Screens: Enter <span>guest card</span></a>
+    <a href="tonight.html">03 Screens: Tonight <span>closed, open, quiet</span></a>
+    <a href="person.html">03 Screens: Person <span>card sheet</span></a>
+    <a href="knock.html">03 Screens: Knock <span>write, wait, answer, pass</span></a>
+    <a href="chats.html">03 Screens: Chats <span>list</span></a>
+    <a href="chat.html">03 Screens: Chat <span>get closer</span></a>
+    <a href="lounge.html">03 Screens: Lounge <span>the city room</span></a>
+    <a href="panels-me.html">04 Panels: Me <span>card, reach, sounds, blocked, letter</span></a>
+    <a href="panels-safety.html">04 Panels: Safety <span>leave, block, report</span></a>
+    <a href="panels-photos.html">04 Panels: Photos <span>share, view once, voice</span></a>
+    <a href="panels-account.html">04 Panels: Account <span>sign in, save, delete, leave</span></a>
+    <a href="states.html">05 States <span>loading, offline, errors, ended</span></a>
+    <a href="flows.html">06 Flows <span>prototype board</span></a>
+    <a href="redlines.html">07 Redlines <span>Tonight and Chat</span></a>
+  </nav>
+</main>
+</body>

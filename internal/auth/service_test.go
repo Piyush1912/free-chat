@@ -38,6 +38,7 @@ func (f fakePresence) IsNameOnline(name string) bool { return f[strings.ToLower(
 
 func (fakePresence) OnlineUser(uint64) (user.User, bool) { return user.User{}, false }
 func (fakePresence) SignOut(uint64)                      {}
+func (fakePresence) UpdateUser(user.User)                {}
 
 func newService() (*auth.Service, *usertest.Memory, fakeIPBans) {
 	return newServiceWith(fakePresence{})
@@ -216,7 +217,7 @@ func TestGuestEndpointContract(t *testing.T) {
 		return rec
 	}
 
-	rec := post(`{"name":"राहुल","gender":"male","age":30,"intent":"night_owl","location":"Delhi","accept_terms":true}`)
+	rec := post(`{"name":"rahul.k","gender":"male","age":30,"intent":"night_owl","location":"Delhi","accept_terms":true}`)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body)
 	}
@@ -227,7 +228,7 @@ func TestGuestEndpointContract(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	if got.Token == "" || got.User["name"] != "राहुल" || got.User["country"] != "IN" || got.User["location"] != "Delhi" {
+	if got.Token == "" || got.User["name"] != "rahul.k" || got.User["country"] != "IN" || got.User["location"] != "Delhi" {
 		t.Fatalf("unexpected session view: %s", rec.Body)
 	}
 	for _, leaked := range []string{"password_hash", "ip_hash", "token_version"} {

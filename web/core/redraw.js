@@ -18,3 +18,4 @@ export const renderSignedIn = () => drawers.renderSignedIn();
 export const renderSide = () => drawers.renderSide();
 export const redrawChatsSoon = () => drawers.redrawChatsSoon();
 export const refreshPerson = (id) => drawers.refreshPerson(id);
+export const refreshHereCount = () => drawers.refreshHereCount();

@@ -8,7 +8,7 @@ import (
 
 // cardFields names the short card's places (compactCard), as the web
 // client reads them (web/core/cards.js).
-var cardFields = []string{"id", "name", "gender", "age", "online_since", "flags", "tags", "about", "location", "country", "knocks_from"}
+var cardFields = []string{"id", "name", "gender", "age", "online_since", "flags", "tags", "about", "location", "country", "knocks_from", "city"}
 
 // decodeFrame reads a frame the way the web client does: a short room line
 // becomes the chat object, and a presence notice's short card gets its

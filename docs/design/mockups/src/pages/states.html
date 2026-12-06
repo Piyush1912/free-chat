@@ -1,0 +1,128 @@
+<!-- Drift mono: states -->
+<style>
+.board { max-width: 1180px; margin: 0 auto; padding: var(--s5) var(--s4) var(--s7); display: grid; gap: var(--s6); }
+.board > * { min-width: 0; }
+.blk { display: flex; flex-direction: column; gap: var(--s3); padding-top: var(--s4); border-top: 1px solid var(--hairline); }
+.blk h2 { font-size: var(--t-lg); }
+.blk > p { font-size: var(--t-sm); color: var(--muted); }
+.demo { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: center; }
+.col { display: flex; flex-direction: column; gap: var(--s3); }
+.swatch { display: flex; align-items: center; gap: var(--s3); font-size: var(--t-sm); }
+.swatch i { width: 40px; height: 40px; border-radius: var(--r-sm); border: 1px solid var(--hairline); display: block; }
+.toast { border: 1px solid var(--edge); border-radius: var(--r-md); padding: var(--s3) var(--s4); display: flex; gap: var(--s3); align-items: flex-start; font-size: var(--t-sm); max-width: 360px; background: var(--bg); }
+.offline { display: flex; align-items: center; gap: var(--s3); border-top: 1px solid var(--hairline); border-bottom: 1px solid var(--hairline); padding: var(--s2) var(--s4); font-size: var(--t-sm); }
+.loadrow { display: flex; gap: var(--s3); align-items: center; }
+.ladders { display: flex; flex-direction: column; gap: var(--s2); }
+.ladders .steps { min-width: 0; }
+@media (min-width: 1024px) { .board { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s6) var(--s7); padding: var(--s6) var(--s5); } }
+</style>
+<body>
+<header class="top"><span class="brand">Drift.</span><span class="small muted">States without colour</span></header>
+<main class="board">
+  <section class="blk">
+    <h2>Palette</h2>
+    <p>Black, white and four greys. Contrast is against #000.</p>
+    <div class="col">
+      <div class="swatch"><i style="background:#000000"></i><span><b>bg #000000</b> · the page, everywhere</span></div>
+      <div class="swatch"><i style="background:#FFFFFF"></i><span><b>text #FFFFFF</b> · 21:1</span></div>
+      <div class="swatch"><i style="background:#B3B3B3"></i><span><b>text-2 #B3B3B3</b> · 10.0:1</span></div>
+      <div class="swatch"><i style="background:#8F8F8F"></i><span><b>muted #8F8F8F</b> · 6.5:1</span></div>
+      <div class="swatch"><i style="background:#6B6B6B"></i><span><b>edge #6B6B6B</b> · 3.9:1, borders only</span></div>
+      <div class="swatch"><i style="background:rgba(255,255,255,.14)"></i><span><b>hairline</b> white 14% · dividers only</span></div>
+    </div>
+  </section>
+
+  <section class="blk">
+    <h2>Gender</h2>
+    <p>Always a word next to the age. Hidden gender shows the age alone. No colour, no symbol.</p>
+    <div class="col">
+      <span><span class="who">maya</span> <span class="meta">Woman, 29</span></span>
+      <span><span class="who">leo</span> <span class="meta">Man, 31</span></span>
+      <span><span class="who">velvet_rope</span> <span class="meta">Couple, 30</span></span>
+      <span><span class="who">yuki</span> <span class="meta">27</span> <span class="xs muted">(gender hidden from strangers)</span></span>
+    </div>
+  </section>
+
+  <section class="blk">
+    <h2>Unread and mentions</h2>
+    <p>Bold name, white preview text, a number in a ring. Read rows go grey.</p>
+    <ul class="list" style="border-top:1px solid var(--hairline)">
+      <li class="row-item unread"><img class="face" src="{{f:maya}}" alt=""><div class="t"><b>maya</b><small>Talk me up, then.</small></div><span class="count">2</span></li>
+      <li class="row-item"><img class="face" src="{{f:amara}}" alt=""><div class="t"><b>amara</b><small class="muted">You: Same time tomorrow?</small></div><span class="xs muted">22:14</span></li>
+      <li class="row-item unread"><div class="t"><b>Night owls</b><small>12 here, you were mentioned</small></div><span class="count">@</span></li>
+    </ul>
+  </section>
+
+  <section class="blk">
+    <h2>Here and left</h2>
+    <p>Everyone in Here now is here, so there is no online dot. In chats, the word says it; a person who left fades to 40%.</p>
+    <ul class="list">
+      <li class="row-item"><img class="face" src="{{f:leo}}" alt=""><div class="t"><b>leo</b><small class="muted">Man, 31 · here</small></div></li>
+      <li class="row-item gone"><img class="face gone" src="{{f:noah}}" alt=""><div class="t"><b>noah <span class="meta">left</span></b><small>This chat has ended.</small></div><button class="btn">Knock again</button></li>
+    </ul>
+  </section>
+
+  <section class="blk">
+    <h2>Knock button</h2>
+    <p>Solid hairline: you can press it. Dashed: done, or closed by their setting, with the reason as the label.</p>
+    <div class="demo">
+      <button class="btn">{{i:knock sm}} Knock</button>
+      <button class="btn done">{{i:check sm}} Knocked</button>
+      <button class="btn">{{i:chat sm}} Open chat</button>
+      <button class="btn off">Takes knocks from members</button>
+      <button class="btn off">Not taking knocks</button>
+    </div>
+  </section>
+
+  <section class="blk">
+    <h2>Getting closer</h2>
+    <p>Three steps, always labelled. Check: done. Filled centre: where you are. Dashed with a lock: not yet.</p>
+    <div class="ladders">
+      <ol class="steps"><li class="step done"><span class="dot">{{i:check sm}}</span>Face</li><li class="join"></li><li class="step now"><span class="dot"></span>Talk</li><li class="join"></li><li class="step"><span class="dot">{{i:lock sm}}</span>Photos</li></ol>
+      <p class="small muted">{{i:clock sm}} Waiting for maya. Your ask stays until she answers.</p>
+      <ol class="steps"><li class="step done"><span class="dot">{{i:check sm}}</span>Face</li><li class="join"></li><li class="step done"><span class="dot">{{i:check sm}}</span>Talk</li><li class="join"></li><li class="step done"><span class="dot">{{i:check sm}}</span>Photos</li></ol>
+    </div>
+  </section>
+
+  <section class="blk">
+    <h2>View-once photo</h2>
+    <p>Dashed frame: sealed, not yet seen. Solid hairline with a crossed eye: opened, gone.</p>
+    <div class="demo" style="align-items:flex-start">
+      <button class="sealed" style="width:160px">{{i:eye}}<b class="small">Photo, view once</b><span class="xs muted">Tap to open</span></button>
+      <div class="col" style="align-items:flex-start">
+        <div class="sealed opened">{{i:eyeoff sm}}<span class="small">Opened</span></div>
+        <div class="sealed opened">{{i:check sm}}<span class="small">Sent, not opened yet</span></div>
+        <div class="toast" role="alert">{{i:alert}}<span>maya may have taken a screenshot of your photo. It carries her name.</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="blk">
+    <h2>Staff</h2>
+    <p>A shield and the role word in a hairline ring. Never a colour.</p>
+    <div class="demo"><span><span class="who">quiet_dom</span> <span class="badge-staff">{{i:shield sm}} Moderator</span></span><span class="badge-staff">{{i:shield sm}} Admin</span></div>
+  </section>
+
+  <section class="blk">
+    <h2>Errors</h2>
+    <p>Icon, words that say what happened and how to fix it, and a white edge on the field. No red.</p>
+    <label class="field"><span class="label">Age</span><input class="input err" value="17" aria-invalid="true" aria-describedby="e1"></label>
+    <p class="err-text" id="e1">{{i:alert sm}} Drift is for adults. You must be 18 or older to enter.</p>
+    <div class="toast" role="alert">{{i:alert}}<span>Your report was not sent. The connection dropped. Your answers are still here. <b style="text-decoration:underline">Try again</b></span></div>
+  </section>
+
+  <section class="blk">
+    <h2>Offline, loading, empty</h2>
+    <p>Loading is hairline outlines that breathe (still with reduced motion). Empty states say what to do next.</p>
+    <div class="offline" role="status">{{i:wifi sm}} <span>Offline. Trying to reconnect...</span><button class="btn quiet" style="margin-left:auto">Try now</button></div>
+    <div class="loadrow"><div class="skel" style="width:36px;height:36px;border-radius:50%"></div><div class="col" style="flex:1;gap:6px"><div class="skel" style="height:12px;width:40%"></div><div class="skel" style="height:12px;width:80%"></div></div></div>
+    <div class="empty" style="padding:var(--s5)"><p>No chats yet.</p><p class="small muted">Knock on someone in Here now to start one.</p><button class="btn">{{i:people sm}} Go to Here now</button></div>
+  </section>
+
+  <section class="blk">
+    <h2>Focus and selection</h2>
+    <p>Keyboard focus is a 2px white ring with a 3px gap. Selected is a check plus a white edge plus bold.</p>
+    <div class="demo"><button class="btn focus-demo">Knock</button><button class="chip" aria-pressed="true">{{i:check sm}} Women</button><button class="chip" aria-pressed="false">Men</button><span class="switch on"><span class="track"></span>On</span><span class="switch"><span class="track"></span>Off</span></div>
+  </section>
+</main>
+</body>

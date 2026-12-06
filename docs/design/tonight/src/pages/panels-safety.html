@@ -1,0 +1,82 @@
+<!-- Panels / Leave, block, report -->
+<style>
+.frame__body { min-height: 560px; justify-content: flex-end; }
+.frame__body > .toast { margin: var(--space-16); }
+.mini-head { display: flex; gap: var(--space-12); align-items: center; }
+</style>
+<body>
+<main class="board">
+  <header class="board__title"><h1 class="text-heading-l">Panels: leave, block, report</h1><p class="note">Leave is always one visible button in a chat. The next sheet makes the choice plain. Blocking is undoable for 10 seconds; leaving the chat with a block never needs a reason.</p></header>
+  <div class="board__frames">
+
+    <section class="frame" data-shot="leave-sheet"><p class="frame__name">Leave / Choose</p>
+      <div class="frame__body"><div class="frame__ghost" style="flex:1"></div>
+        <div class="sheet" role="dialog" aria-labelledby="lv">
+          <span class="sheet__grab" aria-hidden="true"></span>
+          <div class="sheet__head"><h2 id="lv" class="text-heading-m">Leave the chat with leo?</h2><button class="icon-button" type="button" aria-label="Close">{{i:close}}</button></div>
+          <p class="text-secondary">The chat closes for you both. leo sees that you left, nothing more.</p>
+          <div class="sheet__actions">
+            <button class="button button--primary button--wide" type="button">Leave and block leo</button>
+            <button class="button button--wide" type="button">Just leave</button>
+          </div>
+          <div class="sheet__quiet"><button class="button button--quiet" type="button">Report leo</button></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="frame" data-shot="leave-done"><p class="frame__name">Leave / Done, undo</p>
+      <div class="frame__body" style="justify-content:space-between">
+        <div class="section-head"><h2>Chats</h2></div>
+        <div class="empty-state"><h3>You left. leo is blocked.</h3><p>You will not see each other again.</p></div>
+        <div class="toast" role="status"><span>leo is blocked.</span><button class="button button--s button--quiet" type="button">Undo</button></div>
+      </div>
+    </section>
+
+    <section class="frame" data-shot="report"><p class="frame__name">Report / Reason</p>
+      <div class="frame__body">
+        <div class="sheet" role="dialog" aria-labelledby="rp">
+          <span class="sheet__grab" aria-hidden="true"></span>
+          <div class="sheet__head"><h2 id="rp" class="text-heading-m">Report leo</h2><button class="icon-button" type="button" aria-label="Close">{{i:close}}</button></div>
+          <p class="meta">A real moderator sees the messages around it. leo is not told who reported.</p>
+          <ul class="option-list" role="radiogroup" aria-labelledby="rp">
+            <li><button class="option-row" role="radio" aria-checked="false" type="button"><span class="option-row__radio"></span><span class="option-row__text"><b>Harassment</b></span></button></li>
+            <li><button class="option-row" role="radio" aria-checked="true" type="button"><span class="option-row__radio"></span><span class="option-row__text"><b>Photo I did not want</b></span></button></li>
+            <li><button class="option-row" role="radio" aria-checked="false" type="button"><span class="option-row__radio"></span><span class="option-row__text"><b>Spam or scam</b></span></button></li>
+            <li><button class="option-row" role="radio" aria-checked="false" type="button"><span class="option-row__radio"></span><span class="option-row__text"><b>Might be under 18</b></span></button></li>
+            <li><button class="option-row" role="radio" aria-checked="false" type="button"><span class="option-row__radio"></span><span class="option-row__text"><b>Something else</b></span></button></li>
+          </ul>
+          <button class="button button--primary button--wide" type="button">Send report</button>
+          <div class="switch-row"><span>Also block leo</span><span class="switch switch--on"><span class="switch__track"></span>On</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="frame" data-shot="report-sent"><p class="frame__name">Report / Sent</p>
+      <div class="frame__body" style="justify-content:center">
+        <div class="empty-state"><span class="empty-state__icon">{{i:check 24}}</span><h3>Thank you</h3><p>A moderator will look at it. You will hear if they act. leo is blocked.</p><a class="button button--primary" href="tonight.html">Back to Tonight</a></div>
+      </div>
+    </section>
+
+    <section class="frame" data-shot="report-failed"><p class="frame__name">Report / Not sent</p>
+      <div class="frame__body">
+        <div class="sheet">
+          <span class="sheet__grab" aria-hidden="true"></span>
+          <div class="sheet__head"><h2 class="text-heading-m">Report leo</h2><button class="icon-button" type="button" aria-label="Close">{{i:close}}</button></div>
+          <p class="field__error">{{i:alert 16}} Not sent: Drift did not answer. Your choice is still here. Try again.</p>
+          <ul class="option-list"><li><button class="option-row" role="radio" aria-checked="true" type="button"><span class="option-row__radio"></span><span class="option-row__text"><b>Photo I did not want</b></span></button></li></ul>
+          <button class="button button--primary button--wide" type="button">Try again</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="frame" data-shot="block-card"><p class="frame__name">Block / From a card</p>
+      <div class="frame__body" style="justify-content:space-between">
+        <div class="section-head"><h2>Tonight in London</h2></div>
+        <div class="person-grid">{{pc:zara}}{{pc:noah}}</div>
+        <div class="toast" role="status"><span>mateo is blocked. You will not see each other.</span><button class="button button--s button--quiet" type="button">Undo</button></div>
+      </div>
+    </section>
+
+  </div>
+</main>
+</body>

@@ -1,0 +1,97 @@
+<!-- Panels / Account -->
+<style>
+.frame__body { min-height: 560px; justify-content: flex-end; }
+</style>
+<body>
+<main class="board">
+  <header class="board__title"><h1 class="text-heading-l">Panels: account and leaving</h1><p class="note">A guest never needs an account. Making one is offered once, in Me, as "Save my card". Leaving Drift always forgets this device. Deleting an account asks you to type your name.</p></header>
+  <div class="board__frames">
+
+    <section class="frame" data-shot="sign-in"><p class="frame__name">Account / Sign in</p>
+      <div class="frame__body">
+        <div class="sheet">
+          <span class="sheet__grab" aria-hidden="true"></span>
+          <div class="sheet__head"><h2 class="text-heading-m">Sign in</h2><button class="icon-button" type="button" aria-label="Close">{{i:close}}</button></div>
+          <label class="field"><span class="text-label">Email</span><input class="input" type="email" value="ash@example.com"></label>
+          <label class="field"><span class="text-label">Password</span><input class="input" type="password" value="password1"></label>
+          <button class="button button--primary button--wide" type="button">Sign in</button>
+          <p class="meta" style="text-align:center">By signing in you agree to the <a href="#">rules</a>.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="frame" data-shot="sign-in-error"><p class="frame__name">Account / Sign in, wrong password</p>
+      <div class="frame__body">
+        <div class="sheet">
+          <span class="sheet__grab" aria-hidden="true"></span>
+          <div class="sheet__head"><h2 class="text-heading-m">Sign in</h2><button class="icon-button" type="button" aria-label="Close">{{i:close}}</button></div>
+          <label class="field"><span class="text-label">Email</span><input class="input" type="email" value="ash@example.com"></label>
+          <label class="field"><span class="text-label">Password</span><input class="input is-error" type="password" value="password"></label>
+          <p class="field__error">{{i:alert 16}} That email and password do not match. Check them and try again.</p>
+          <button class="button button--primary button--wide" type="button">Sign in</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="frame" data-shot="save-card"><p class="frame__name">Account / Save my card</p>
+      <div class="frame__body">
+        <div class="sheet">
+          <span class="sheet__grab" aria-hidden="true"></span>
+          <div class="sheet__head"><h2 class="text-heading-m">Save my card</h2><button class="icon-button" type="button" aria-label="Close">{{i:close}}</button></div>
+          <p class="text-secondary">Keep the name silk_and_ash, add a photo and write letters. Your chats stay open.</p>
+          <label class="field"><span class="text-label">Email</span><input class="input" type="email" placeholder="you@example.com"></label>
+          <label class="field"><span class="text-label">Password <span class="text-muted">(8 or more characters)</span></span><input class="input" type="password"></label>
+          <button class="button button--primary button--wide" type="button">Save my card</button>
+          <p class="meta" style="text-align:center">We never send email unless you ask to reset your password.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="frame" data-shot="account"><p class="frame__name">Account / Member</p>
+      <div class="frame__body"><div class="frame__ghost" style="flex:1"></div>
+        <div class="sheet">
+          <span class="sheet__grab" aria-hidden="true"></span>
+          <div class="sheet__head"><h2 class="text-heading-m">Account</h2><button class="icon-button" type="button" aria-label="Close">{{i:close}}</button></div>
+          <ul class="menu-list">
+            <li><button type="button">Email <span class="menu-list__value">ash@example.com</span></button></li>
+            <li><button type="button">Change password</button></li>
+          </ul>
+          <div class="sheet__quiet"><button class="button button--quiet" type="button">Delete my account</button></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="frame" data-shot="delete-account"><p class="frame__name">Account / Delete, confirm</p>
+      <div class="frame__body"><div class="frame__ghost" style="flex:1"></div>
+        <div class="sheet" role="alertdialog" aria-labelledby="del">
+          <span class="sheet__grab" aria-hidden="true"></span>
+          <div class="sheet__head"><h2 id="del" class="text-heading-m">Delete your account?</h2><button class="icon-button" type="button" aria-label="Close">{{i:close}}</button></div>
+          <p class="text-secondary">Your name, photo, letters and chats are deleted for good. This can not be undone.</p>
+          <label class="field"><span class="text-label">Type silk_and_ash to confirm</span><input class="input" value="silk_and_a"></label>
+          <button class="button button--wide is-disabled" type="button" aria-disabled="true">Delete my account</button>
+          <div class="sheet__quiet"><button class="button button--quiet" type="button">Keep my account</button></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="frame" data-shot="leave-drift"><p class="frame__name">Leave Drift / Confirm</p>
+      <div class="frame__body"><div class="frame__ghost" style="flex:1"></div>
+        <div class="sheet" role="alertdialog" aria-labelledby="ld">
+          <span class="sheet__grab" aria-hidden="true"></span>
+          <div class="sheet__head"><h2 id="ld" class="text-heading-m">Leave Drift?</h2><button class="icon-button" type="button" aria-label="Close">{{i:close}}</button></div>
+          <p class="text-secondary">Your 3 chats close and this device forgets you. People you talked to see that you left.</p>
+          <button class="button button--primary button--wide" type="button">Leave Drift</button>
+          <div class="sheet__quiet"><button class="button button--quiet" type="button">Stay</button></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="frame" data-shot="left"><p class="frame__name">Leave Drift / Done</p>
+      <div class="frame__body" style="justify-content:center">
+        <div class="empty-state"><span class="brand" style="font-size:var(--type-32)">Drift<b>.</b></span><h3>You left</h3><p>Nothing about you is kept on this device.</p><a class="button" href="enter.html">Come back</a></div>
+      </div>
+    </section>
+
+  </div>
+</main>
+</body>

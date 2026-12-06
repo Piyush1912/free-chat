@@ -50,6 +50,11 @@ type Repository interface {
 	IsGuestNameClaimedSince(ctx context.Context, name string, id uint64) (bool, error)
 	// AcceptTerms records that the user agreed to terms version now.
 	AcceptTerms(ctx context.Context, id uint64, version string) error
+	// UpgradeGuest makes guest id a member with email and passwordHash,
+	// keeping the row; ErrNotFound when id is not a guest.
+	UpgradeGuest(ctx context.Context, id uint64, email, passwordHash string) error
+	// SetPassword replaces a member's password and ends every session.
+	SetPassword(ctx context.Context, id uint64, passwordHash string) error
 }
 
 type SQLiteRepository struct {
@@ -64,7 +69,7 @@ func NewRepository(db *sql.DB) *SQLiteRepository {
 
 const selectUser = `
 	SELECT u.id, u.kind, u.role, u.name, u.gender, u.age, u.tags, u.about, u.location,
-	       u.knocks_from, u.hide_gender, u.country_code, u.photo_media_id, m.file_key, u.email, u.password_hash,
+	       u.knocks_from, u.hide_gender, u.hide_city, u.country_code, u.photo_media_id, m.file_key, u.email, u.password_hash,
 	       u.token_version, u.banned_until, u.muted_until, u.ip_hash, u.terms_version, u.last_seen_at, u.created_at
 	FROM users u
 	LEFT JOIN media m ON m.id = u.photo_media_id AND m.removed_at IS NULL `
@@ -118,8 +123,8 @@ func (r *SQLiteRepository) UpdateCard(ctx context.Context, id uint64, tags []str
 
 func (r *SQLiteRepository) UpdateSettings(ctx context.Context, id uint64, s Settings) error {
 	_, err := r.db.ExecContext(ctx, `
-		UPDATE users SET knocks_from = ?, hide_gender = ? WHERE id = ?`,
-		s.KnocksFrom, s.HideGender, id)
+		UPDATE users SET knocks_from = ?, hide_gender = ?, hide_city = ? WHERE id = ?`,
+		s.KnocksFrom, s.HideGender, s.HideCity, id)
 	return err
 }
 
@@ -190,6 +195,30 @@ func (r *SQLiteRepository) RevokeTokens(ctx context.Context, id uint64) error {
 	return r.exec(ctx, `UPDATE users SET token_version = token_version + 1 WHERE id = ?`, id)
 }
 
+// UpgradeGuest keeps the guest's id, so their card, chats and karma carry
+// over; only the kind and the credentials change. The member name and
+// email indexes refuse a name or email someone else holds, as Create does.
+func (r *SQLiteRepository) UpgradeGuest(ctx context.Context, id uint64, email, passwordHash string) error {
+	err := database.ExecOne(ctx, r.db, ErrNotFound, `
+		UPDATE users SET kind = 'member', email = ?, password_hash = ?
+		WHERE id = ? AND kind = 'guest'`, email, passwordHash, id)
+	switch {
+	case database.IsDuplicateKeyOn(err, memberKeyColumn):
+		return ErrNameTaken
+	case database.IsDuplicateKey(err):
+		return ErrEmailTaken
+	}
+	return err
+}
+
+// SetPassword also raises the token version: someone who learned the old
+// password may hold a session, and a new password must end it.
+func (r *SQLiteRepository) SetPassword(ctx context.Context, id uint64, passwordHash string) error {
+	return r.exec(ctx, `
+		UPDATE users SET password_hash = ?, token_version = token_version + 1
+		WHERE id = ? AND kind = 'member'`, passwordHash, id)
+}
+
 func (r *SQLiteRepository) ListStaff(ctx context.Context) ([]User, error) {
 	rows, err := r.db.QueryContext(ctx, selectUser+`WHERE u.role IN ('admin', 'moderator') ORDER BY u.role = 'admin' DESC, u.id`)
 	if err != nil {
@@ -235,7 +264,7 @@ func scanUser(row interface{ Scan(...any) error }) (User, error) {
 	err := row.Scan(
 		&u.ID, &u.Kind, &u.Role, &u.Profile.Name, &u.Profile.Gender, &u.Profile.Age,
 		&tags, &u.Profile.About, &u.Profile.Location, &u.Settings.KnocksFrom,
-		&u.Settings.HideGender, &country, &u.PhotoID,
+		&u.Settings.HideGender, &u.Settings.HideCity, &country, &u.PhotoID,
 		&u.PhotoKey, &u.Email, &u.PasswordHash, &u.TokenVersion, &banned, &muted,
 		&u.IPHash, &terms, &u.LastSeenAt, &u.CreatedAt,
 	)

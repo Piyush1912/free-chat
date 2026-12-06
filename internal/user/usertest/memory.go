@@ -161,6 +161,42 @@ func (m *Memory) ListStaff(context.Context) ([]user.User, error) {
 	return staff, nil
 }
 
+func (m *Memory) UpgradeGuest(_ context.Context, id uint64, email, passwordHash string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	u, ok := m.byID[id]
+	if !ok || u.Kind != user.KindGuest {
+		return user.ErrNotFound
+	}
+	for other, existing := range m.byID {
+		if other == id {
+			continue
+		}
+		if existing.Email != nil && *existing.Email == email {
+			return user.ErrEmailTaken
+		}
+		if existing.Kind == user.KindMember && user.NameKey(existing.Profile.Name) == user.NameKey(u.Profile.Name) {
+			return user.ErrNameTaken
+		}
+	}
+	u.Kind, u.Email, u.PasswordHash = user.KindMember, &email, &passwordHash
+	m.byID[id] = u
+	return nil
+}
+
+func (m *Memory) SetPassword(_ context.Context, id uint64, passwordHash string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	u, ok := m.byID[id]
+	if !ok || u.Kind != user.KindMember {
+		return user.ErrNotFound
+	}
+	u.PasswordHash = &passwordHash
+	u.TokenVersion++
+	m.byID[id] = u
+	return nil
+}
+
 // Delete simulates retention removing an account.
 func (m *Memory) Delete(id uint64) {
 	m.mu.Lock()

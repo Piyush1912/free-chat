@@ -12,7 +12,7 @@
 // waits (a letter takes a minute or two to arrive).
 
 import { createPerson } from './browser.mjs';
-import { apiFor, createBot, enterWithToken, signUpGuest, signUpMember, uniqueName } from './drift.mjs';
+import { apiFor, createBot, enterWithToken, showSide, signUpGuest, signUpMember, uniqueName } from './drift.mjs';
 
 export function test(name, covers, run, opts = {}) {
   return {
@@ -47,7 +47,9 @@ export function createTestContext({ browser, base }) {
     steps,
     // person makes a test user. kind: 'visitor' (no card yet), 'guest' or
     // 'member'. enter: false makes the card but leaves the page blank.
-    async person({ label, kind = 'guest', phone = false, card = {}, enter = true } = {}) {
+    // tab is the tab to stand on once in: most tests talk in the Lounge,
+    // so that is where they start; the app itself opens on Tonight.
+    async person({ label, kind = 'guest', phone = false, card = {}, enter = true, tab = 'Lounge' } = {}) {
       const name = card.name ?? uniqueName(label.toLowerCase().replace(/[^a-z]/g, '').slice(0, 10) || 'p');
       const p = await createPerson(browser, { base, ip: nextIP(), label: `${label}(${name})`, phone });
       people.push(p);
@@ -62,7 +64,10 @@ export function createTestContext({ browser, base }) {
       p.email = made.email;
       p.password = made.password;
       p.api = apiFor(base, p.ip, made.token);
-      if (enter) await enterWithToken(p.page, p.token);
+      if (enter) {
+        await enterWithToken(p.page, p.token);
+        if (tab !== 'Tonight') await showSide(p.page, tab);
+      }
       return p;
     },
     // bot makes a guest with a socket but no browser (see createBot).

@@ -18,13 +18,12 @@ import { readJSON } from '../core/store.js';
 import { clock } from '../core/time.js';
 import { t } from '../core/words.js';
 import { redrawChatsSoon, showNewMessage } from '../room/chats.js';
-import { greetPromised } from '../room/closeness.js';
 import {
   addMarker, convo, hasDoor, keepMessage, ladderOf, moveChat, revealedPhoto, saveArchive, saveArchiveSoon, syncChat,
 } from '../room/convos.js';
 import { addFeed, redrawFeed } from '../room/feed.js';
-import { renderKnockTray } from '../room/knocks.js';
-import { isRoomVisible, isViewing, refreshCounts, renderMobileTabs } from '../room/layout.js';
+import { announceKnock } from '../room/knocks.js';
+import { isRoomVisible, isViewing, refreshCounts, renderTabs } from '../room/layout.js';
 import { keepLetter } from '../room/letters.js';
 import { markPeopleStale, refreshPerson } from '../room/people.js';
 import { openReconsider } from '../room/reconsider.js';
@@ -73,8 +72,9 @@ const HANDLERS = {
     const cardOf = (id) => state.online.get(id) || doors.get(id)?.card;
     for (const id of doors.keys()) if (cardOf(id)) convo(id);
     for (const [id, c] of state.convos) syncChat(id, c, cardOf(id), doors.get(id));
-    for (const card of state.online.values()) greetPromised(card);
     enterRooms(f);
+    state.busy = f.busy || null;
+    state.letterTo = new Map((f.letter_to || []).map((l) => [l.id, { name: l.name, until: l.until }]));
     if (screen.is('room')) renderSignedIn();
     // The desk is not redrawn on hello: only its people list and the count
     // in its top bar follow the room.
@@ -114,7 +114,7 @@ const HANDLERS = {
     if (!isRoomVisible()) {
       state.mentions++;
       toast(t('mentioned', { name: f.name }), false, 'mention');
-      renderMobileTabs();
+      renderTabs();
     }
   },
 
@@ -140,7 +140,6 @@ const HANDLERS = {
       }
     } else {
       state.online.set(f.user_id, f.user);
-      if (f.event === 'join') greetPromised(f.user);
       if (c) {
         c.away = false;
         // A hidden gender stays known to someone you are talking to.
@@ -160,7 +159,6 @@ const HANDLERS = {
     refreshDeskPeople();
     // A kept chat with them offers Knock again only while they are here.
     if (moved || (!c && state.archive.has(f.user_id))) redrawChatsSoon();
-    renderKnockTray();
   },
 
   dm(f) {
@@ -182,6 +180,7 @@ const HANDLERS = {
       const viewing = isViewing(peerId);
       notify(f.knock ? 'knock' : viewing ? 'tick' : 'dm');
       if (!viewing) c.unread++;
+      if (f.knock && !viewing) announceKnock(peerId, c.peer.name);
     }
     saveArchiveSoon();
     if (move === 'stayed') {
@@ -206,9 +205,10 @@ const HANDLERS = {
     const c = state.convos.get(f.with);
     if (f.reason === 'left') {
       // They did not come back in time; the chat ends as a leave does.
+      // Between members, one letter may still follow for a day.
+      if (f.letter_until && c) state.letterTo.set(f.with, { name: c.peer.name, until: f.letter_until });
       if (c && endLeftChat(f.with, c)) redrawChatsSoon();
       refreshPerson(f.with);
-      renderKnockTray();
       return;
     }
     if (!c || moveChat(f.with, c, f.by_me ? 'decline' : 'declined') === 'refused') return;
@@ -245,14 +245,6 @@ const HANDLERS = {
     }
     saveArchiveSoon();
     redrawChatsSoon();
-  },
-
-  tomorrow(f) {
-    const c = state.convos.get(f.from);
-    if (!c) return;
-    addMarker(c, { tomorrow: 'them' });
-    notify('dm');
-    if (!isViewing(f.from)) toast(t('tomorrowTheirs', { name: c.peer.name }), false, `tomorrow-${f.from}`);
   },
 
   letter(f) {

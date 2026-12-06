@@ -513,6 +513,74 @@ func TestKnockPolicyIsTheRecipientsChoice(t *testing.T) {
 	}
 }
 
+// joinGuest joins a guest with gender g and settings s, for tests that
+// need someone other than the default "other" guest.
+func (h *harness) joinGuest(name string, g user.Gender, s user.Settings) *peer {
+	h.t.Helper()
+	ctx := context.Background()
+	sess, err := h.auth.CreateGuest(ctx, auth.GuestSignup{
+		Profile: user.Profile{Name: name, Gender: g, Age: 30}, Entry: auth.Entry{AcceptTerms: true},
+	})
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	if s.KnocksFrom == "" {
+		s.KnocksFrom = user.KnocksAnyone
+	}
+	if err := h.users.UpdateSettings(ctx, sess.User.ID, s); err != nil {
+		h.t.Fatal(err)
+	}
+	return h.connect(sess.User.ID, sess.Token)
+}
+
+// "Only women" and "only men" check the knocker's stored gender: a man who
+// hides his gender is still a man, and everyone else is refused under both.
+func TestGenderKnockPolicies(t *testing.T) {
+	h := newHarness(t)
+	women := h.joinMember("women", user.Settings{KnocksFrom: user.KnocksWomen})
+	men := h.joinGuest("men", user.GenderFemale, user.Settings{KnocksFrom: user.KnocksMen})
+	hiddenMan := h.joinGuest("hidden", user.GenderMale, user.Settings{HideGender: true})
+	woman := h.joinGuest("woman", user.GenderFemale, user.Settings{})
+	couple := h.joinGuest("pair", user.GenderCouple, user.Settings{})
+
+	hiddenMan.send(map[string]any{"type": "dm", "to": women.id, "content": "hi"})
+	if e := hiddenMan.expect("error"); e["code"] != "FORBIDDEN" || e["error"] != errWomenOnly.Msg {
+		t.Fatalf("a man hiding his gender knocking women-only: %v", e)
+	}
+	couple.send(map[string]any{"type": "dm", "to": women.id, "content": "hi"})
+	couple.expectError("FORBIDDEN")
+	couple.send(map[string]any{"type": "dm", "to": men.id, "content": "hi"})
+	if e := couple.expect("error"); e["error"] != errMenOnly.Msg {
+		t.Fatalf("a couple knocking men-only: %v", e)
+	}
+	woman.send(map[string]any{"type": "dm", "to": women.id, "content": "hi"})
+	if got := women.expect("dm"); got["knock"] != true {
+		t.Fatalf("a woman may knock women-only: %v", got)
+	}
+	hiddenMan.send(map[string]any{"type": "dm", "to": men.id, "content": "hi"})
+	if got := men.expect("dm"); got["knock"] != true {
+		t.Fatalf("a man may knock men-only, hidden gender or not: %v", got)
+	}
+}
+
+// The public rooms are text only: a photo, GIF or voice note sent to one is
+// refused before it is stored or seen.
+func TestRoomsAreTextOnly(t *testing.T) {
+	h := newHarness(t)
+	ravi := h.join("ravi")
+	ravi.send(map[string]any{"type": "chat", "room_id": rooms.Main, "content": "look", "media_id": ravi.id})
+	if e := ravi.expect("error"); e["code"] != "UNSUPPORTED" || e["error"] != errRoomText.Msg {
+		t.Fatalf("an image in a room: %v", e)
+	}
+	h.writer.mu.Lock()
+	defer h.writer.mu.Unlock()
+	for _, m := range h.writer.msgs {
+		if m.MediaID != 0 {
+			t.Fatalf("a room image was stored: %+v", m)
+		}
+	}
+}
+
 func TestKnocksAreRateLimitedPerSender(t *testing.T) {
 	h := newHarness(t)
 	sender := h.join("sender")
@@ -977,5 +1045,56 @@ func TestBlockedPeopleDoNotSeeEachOthersRoomLines(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// A guest who becomes a member is a member on everyone's list at once,
+// without reconnecting.
+func TestUpgradeShowsOnTheCardAtOnce(t *testing.T) {
+	h := newHarness(t)
+	asha := h.join("asha")
+	ravi := h.join("ravi")
+	asha.expect("presence") // ravi arriving
+	ctx := context.Background()
+	u, ok := h.hub.OnlineUser(ravi.id)
+	if !ok {
+		t.Fatal("ravi is not online")
+	}
+	if _, err := h.auth.Upgrade(ctx, auth.IdentityOf(u), auth.Upgrade{Email: "ravi@example.com", Password: "hunter22!"}, auth.Origin{}); err != nil {
+		t.Fatal(err)
+	}
+	ev := asha.expect("presence")
+	if flags := ev["user"].(map[string]any)["flags"].(float64); int(flags)&cardMember == 0 {
+		t.Fatalf("card after upgrade: %v", ev)
+	}
+}
+
+// removeFromMemory deletes accounts from the test users, as
+// janitor.Accounts deletes them from the database.
+type removeFromMemory struct{ users *usertest.Memory }
+
+func (r removeFromMemory) Remove(_ context.Context, id uint64) error {
+	r.users.Delete(id)
+	return nil
+}
+
+// Deleting an account ends the live session: everyone sees them leave and
+// the name is free.
+func TestDeletedAccountLeaves(t *testing.T) {
+	h := newHarness(t)
+	asha := h.join("asha")
+	ravi := h.join("ravi")
+	asha.expect("presence") // ravi arriving
+	u, _ := h.hub.OnlineUser(ravi.id)
+	if err := h.auth.DeleteAccount(context.Background(), auth.IdentityOf(u), "RAVI", removeFromMemory{h.users}); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		if ev := asha.expect("presence"); ev["event"] == "leave" && ev["user_id"] == float64(ravi.id) {
+			break
+		}
+	}
+	for h.hub.IsNameOnline("ravi") {
+		time.Sleep(time.Millisecond)
 	}
 }

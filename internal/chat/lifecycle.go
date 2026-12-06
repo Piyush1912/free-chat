@@ -34,7 +34,7 @@ func (h *Hub) register(c *Client) {
 	// client (a DM, someone else's join) can arrive ahead of it.
 	c.deliver(encode(helloEvent{
 		Type:  "hello",
-		You:   user.ToSelf(c.user),
+		You:   selfWithCity(c.user, c.city),
 		Rooms: h.roomList,
 		RateLimit: rateLimitView{
 			Remaining: h.Limiter.Remaining(c.id()),
@@ -45,6 +45,8 @@ func (h *Hub) register(c *Client) {
 		Places:    h.placeViewsLocked(c.places),
 		TagRooms:  h.placeViewsLocked(c.tagRooms),
 		FirstRoom: h.firstRoomLocked(c.places),
+		LetterTo:  h.letterToLocked(c, time.Now()),
+		Busy:      h.busyLocked(c.places),
 	}))
 	h.mu.Unlock()
 
@@ -149,31 +151,40 @@ func (h *Hub) endAbsence(uid uint64, a *absence) {
 		return
 	}
 	delete(h.absent, uid)
-	peers := h.endChatsLocked(uid)
+	closed := h.endChatsLocked(a.last, time.Now())
 	h.mu.Unlock()
 
-	if len(peers) == 0 {
-		return
-	}
-	frame := encode(doorClosedEvent{Type: "door_closed", With: uid, Reason: "left"})
-	for _, p := range peers {
-		p.deliver(frame)
+	for _, cd := range closed {
+		cd.peer.deliver(encode(doorClosedEvent{Type: "door_closed", With: uid, Reason: "left", LetterUntil: cd.letterUntil}))
 	}
 }
 
-// endChatsLocked removes every door and declined pair of uid and returns
-// the online peers whose door with uid closed, who must be told. The
-// caller holds h.mu.
-func (h *Hub) endChatsLocked(uid uint64) []*Client {
-	var peers []*Client
-	for p := range h.doors {
+// closedDoor is a peer to tell that their chat with someone who left has
+// ended, and until when they may still write them a letter (0: no letter).
+type closedDoor struct {
+	peer        *Client
+	letterUntil int64
+}
+
+// endChatsLocked removes every door and declined pair of leaver, noting
+// each open chat between members so a letter may follow it, and returns
+// the online peers whose door closed, who must be told. The caller holds
+// h.mu.
+func (h *Hub) endChatsLocked(leaver *Client, now time.Time) []closedDoor {
+	uid := leaver.id()
+	var closed []closedDoor
+	for p, d := range h.doors {
 		other, ok := p.other(uid)
 		if !ok {
 			continue
 		}
 		delete(h.doors, p)
+		var until int64
+		if peer := h.presentLocked(other); d.open && peer != nil {
+			until = h.recordEndedLocked(leaver, peer, now)
+		}
 		if peer, online := h.clients[other]; online {
-			peers = append(peers, peer)
+			closed = append(closed, closedDoor{peer: peer, letterUntil: until})
 		}
 	}
 	for p := range h.declined {
@@ -181,7 +192,19 @@ func (h *Hub) endChatsLocked(uid uint64) []*Client {
 			delete(h.declined, p)
 		}
 	}
-	return peers
+	return closed
+}
+
+// presentLocked is uid's live connection, or the last one while they are
+// in their grace period; nil when they are gone. The caller holds h.mu.
+func (h *Hub) presentLocked(uid uint64) *Client {
+	if c, online := h.clients[uid]; online {
+		return c
+	}
+	if a, away := h.absent[uid]; away {
+		return a.last
+	}
+	return nil
 }
 
 // Close disconnects everyone; used on server shutdown.

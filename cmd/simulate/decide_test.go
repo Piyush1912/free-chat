@@ -103,20 +103,13 @@ func TestOwnRoomLinesAreNotReportable(t *testing.T) {
 	}
 }
 
-func TestBotsPostPicturesToTheRoom(t *testing.T) {
-	for _, tc := range []struct {
-		roll int
-		want string
-	}{
-		{roomPictureFrom - 1, "room line"},
-		{85, "room view-once image"}, // 85 % onceEvery == 1
-		{86, "room image"},
-		{93, "room bad image"}, // 93 % badEvery == 3
-		{100 - reportPct, "room line"},
-	} {
-		moves := initiative(world{Me: 1}, "", tc.roll)
-		if len(moves) != 1 || moves[0].Tally != tc.want {
-			t.Errorf("roll %d: got %+v, want %s", tc.roll, moves, tc.want)
+// The rooms are text only, so a bot never posts a picture there.
+func TestBotsKeepTheRoomToWords(t *testing.T) {
+	for roll := reloadPct + leavePct; roll < 100-reportPct; roll++ {
+		for _, m := range initiative(world{Me: 1}, "", roll) {
+			if m.Picture != nil {
+				t.Errorf("roll %d: a picture in the room: %+v", roll, m)
+			}
 		}
 	}
 }
@@ -154,9 +147,9 @@ func TestCloserEventOpensPhotos(t *testing.T) {
 }
 
 func TestPictureFrameNamesItsPlace(t *testing.T) {
-	room := pictureFrame(picture{Once: true}, 9)
-	if room["type"] != "chat" || room["room_id"] != 1 || room["media_id"] != uint64(9) || room["view_once"] != true {
-		t.Errorf("room frame: %v", room)
+	once := pictureFrame(picture{To: 4, Once: true}, 9)
+	if once["type"] != "dm" || once["media_id"] != uint64(9) || once["view_once"] != true {
+		t.Errorf("view-once frame: %v", once)
 	}
 	dm := pictureFrame(picture{To: 4}, 9)
 	if dm["type"] != "dm" || dm["to"] != uint64(4) || dm["view_once"] != false {

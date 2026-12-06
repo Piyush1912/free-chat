@@ -1,0 +1,55 @@
+<!-- Enter / Guest card -->
+<style>
+.enter { flex: 1; display: grid; gap: var(--space-24); padding: var(--space-24) var(--space-16); max-width: 1120px; width: 100%; margin: 0 auto; align-content: start; }
+.enter__pitch p { margin-top: var(--space-8); color: var(--color-text-secondary); }
+.enter__proof { display: none; }
+.guest-card { display: flex; flex-direction: column; gap: var(--space-24); }
+.guest-card__who { display: grid; grid-template-columns: 64px minmax(0, 1fr) 88px; gap: var(--space-12); align-items: end; }
+.guest-card__who .mask { border: var(--line-1) solid var(--color-line-hairline); }
+.gender-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-8); }
+.gender-grid .chip { padding: 0 var(--space-8); }
+.fine { font-size: var(--type-12); color: var(--color-text-muted); text-align: center; }
+@media (min-width: 1024px) {
+  .enter { grid-template-columns: minmax(0, 1fr) 420px; gap: var(--space-64); padding: var(--space-64) var(--space-48); align-content: center; }
+  .enter__pitch .text-hero { font-size: var(--type-64); }
+  .enter__pitch p { font-size: var(--type-20); max-width: 22em; }
+  .enter__proof { display: flex; flex-direction: column; margin-top: var(--space-32); border-top: var(--line-1) solid var(--color-line-hairline); max-width: 26em; }
+  .enter__proof li { padding: var(--space-12) 0; border-bottom: var(--line-1) solid var(--color-line-hairline); color: var(--color-text-secondary); }
+}
+</style>
+<body>
+<div class="app">
+  <header class="top-bar"><a class="brand" href="#">Drift<b>.</b></a><a class="button button--quiet" href="panels-account.html">Sign in</a></header>
+  <main class="enter">
+    <section class="enter__pitch">
+      <h1 class="text-hero">Flirt on your terms.</h1>
+      <p>You choose who can knock. Photos open only when you both say yes.</p>
+      <ul class="enter__proof">
+        <li>No email, no phone number, no real name</li>
+        <li>Your face is a mask until you choose</li>
+        <li>Leave any chat whenever you want</li>
+      </ul>
+    </section>
+    <form class="guest-card" aria-label="Your card">
+      <div class="guest-card__who">
+        {{m:silk_and_ash 64 square}}
+        <label class="field"><span class="text-label">Name</span><input class="input" value="silk_and_ash" autocomplete="off"></label>
+        <label class="field"><span class="text-label">Age</span><input class="input" value="29" inputmode="numeric"></label>
+      </div>
+      <div class="field" role="radiogroup" aria-label="I am">
+        <span class="text-label">I am</span>
+        <div class="gender-grid">
+          <button type="button" class="chip" role="radio" aria-checked="true">{{i:check 16}} Woman</button>
+          <button type="button" class="chip" role="radio" aria-checked="false">Man</button>
+          <button type="button" class="chip" role="radio" aria-checked="false">Non-binary</button>
+          <button type="button" class="chip" role="radio" aria-checked="false">Femboy</button>
+          <button type="button" class="chip" role="radio" aria-checked="false">Couple</button>
+          <button type="button" class="chip" role="radio" aria-checked="false">Other</button>
+        </div>
+      </div>
+      <button class="button button--primary button--wide" type="submit">Enter</button>
+      <p class="fine">By entering you say you are 18 or older and agree to the <a href="#">rules</a> and <a href="#">privacy</a>.</p>
+    </form>
+  </main>
+</div>
+</body>

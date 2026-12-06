@@ -340,6 +340,7 @@ function installFakeServer({ me, autoHello }) {
   window.__bench = {
     isReady: () => socket?.readyState === 1 && !!document.querySelector('#side'),
     hello: (n, doors) => deliver(helloFrame(n, doors)),
+    cardOf: (id) => online.get(id),
     deliverReplies: async () => {
       deliverReplies();
       await nextPaint();
@@ -460,6 +461,8 @@ async function busy(env, cpu) {
   const room = await openRoom(env, { cpu });
   await room.page.evaluate(() => window.__bench.hello(1000));
   await room.page.evaluate(() => window.__bench.deliverReplies());
+  // The room is the Lounge tab; Tonight shows first.
+  await room.page.evaluate(() => [...document.querySelectorAll('.main-tabs .tab')].find((b) => b.textContent.startsWith('Lounge'))?.click());
   const heapBefore = await settledHeap(room.page, room.cdp);
   const before = await metrics(room.cdp);
   const r = await room.page.evaluate((a) => window.__bench.busyRoom(...a), [BUSY_RATE, BUSY_SECONDS, BUSY_WINDOW_MS]);
@@ -476,20 +479,32 @@ async function busy(env, cpu) {
   };
 }
 
+// openBenchChat knocks on the first person Tonight lists and has the door
+// open, so the chat is ready for messages. It returns their id.
+async function openBenchChat(page) {
+  const peer = await page.evaluate(() => {
+    const knock = document.querySelector('#side [data-key^="knock-"]');
+    knock.click();
+    return Number(knock.dataset.key.slice('knock-'.length));
+  });
+  await page.evaluate((id) => window.__bench.push([
+    JSON.stringify({ type: 'dm', id: 1e9, from: 1, to: id, content: 'hi', knock: true, ts: Math.floor(Date.now() / 1000) }),
+    JSON.stringify({ type: 'door', with: window.__bench.cardOf(id) }),
+  ]), peer);
+  await page.waitForSelector(`#side .convo[data-peer="${peer}"][data-phase="open"]`);
+  await page.waitForTimeout(200);
+  return peer;
+}
+
 // dmChat opens an already-open chat with one person, then draws DM_COUNT
 // messages: once as one batch (a burst after a reconnect) and once one
 // message at a time (a lively chat).
 async function dmChat(env) {
   const room = await openRoom(env);
   const { page } = room;
-  const peer = await page.evaluate(() => {
-    const id = 2; // the first card helloFrame makes
-    return window.__bench.hello(1000, [{ with: id, open: true }]).then(() => id);
-  });
+  await page.evaluate(() => window.__bench.hello(1000));
   await page.evaluate(() => window.__bench.deliverReplies());
-  await page.evaluate((id) => document.querySelector(`[data-key="knock-${id}"]`).click(), peer);
-  await page.waitForSelector(`#side .convo[data-peer="${peer}"]`);
-  await page.waitForTimeout(200);
+  const peer = await openBenchChat(page);
   const burst = await page.evaluate(async ([id, n]) => window.__bench.push(window.__bench.dm(id, n, false)), [peer, DM_COUNT]);
   const each = await page.evaluate(async ([id, n]) => {
     const times = [];
@@ -595,17 +610,17 @@ async function profileScenario(env, name) {
   const { page, cdp } = room;
   const warm = name === 'hello5000' ? 0 : 1000;
   if (warm) {
-    await page.evaluate((n) => window.__bench.hello(n, [{ with: 2, open: true }]), warm);
+    await page.evaluate((n) => window.__bench.hello(n), warm);
     await page.evaluate(() => window.__bench.deliverReplies());
   }
-  if (name === 'dm') await page.evaluate(() => document.querySelector('[data-key="knock-2"]').click());
+  const peer = name === 'dm' ? await openBenchChat(page) : 0;
   await cdp.send('Profiler.enable');
   await cdp.send('Profiler.setSamplingInterval', { interval: 100 });
   await cdp.send('Profiler.start');
   if (name === 'hello5000') await page.evaluate(() => window.__bench.hello(5000));
   if (name === 'churn') for (let i = 0; i < CHURN_BATCHES; i++) await page.evaluate((s) => window.__bench.churn(s), CHURN_LINES);
   if (name === 'busy') await page.evaluate((a) => window.__bench.busyRoom(...a), [BUSY_RATE, BUSY_SECONDS, BUSY_WINDOW_MS]);
-  if (name === 'dm') await page.evaluate((n) => window.__bench.push(window.__bench.dm(2, n, false)), DM_COUNT);
+  if (name === 'dm') await page.evaluate(([id, n]) => window.__bench.push(window.__bench.dm(id, n, false)), [peer, DM_COUNT]);
   const { profile } = await cdp.send('Profiler.stop');
   await room.context.close();
   return profile;

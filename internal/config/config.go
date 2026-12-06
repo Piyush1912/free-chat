@@ -134,6 +134,13 @@ type Config struct {
 	BlockAnonymizers bool
 	AnonymizerDir    string
 
+	// ExtraEmailDomains adds domains to the mainstream email providers new
+	// members may use (internal/auth/email.go), for a test server.
+	ExtraEmailDomains []string
+	// CalmSignups is how many sign-ups in 10 minutes pass before the proof
+	// of work gets harder (internal/auth/surge.go).
+	CalmSignups int
+
 	// PowDifficulty is the sign-up proof of work in bits; each extra bit
 	// doubles the work. 18 takes a phone about half a second.
 	PowDifficulty int
@@ -223,13 +230,15 @@ func Load() (Config, error) {
 
 		ReportAutoHideThreshold: get(e, "REPORT_AUTOHIDE_THRESHOLD", 3, strconv.Atoi),
 
-		BlockAnonymizers: get(e, "BLOCK_ANONYMIZERS", true, strconv.ParseBool),
-		AnonymizerDir:    get(e, "ANONYMIZER_DIR", "./data/anonymizer", text),
-		PowDifficulty:    get(e, "POW_DIFFICULTY", 18, strconv.Atoi),
-		PublicURL:        strings.TrimRight(os.Getenv("PUBLIC_URL"), "/"),
-		SiteOperator:     os.Getenv("SITE_OPERATOR"),
-		SiteContact:      os.Getenv("SITE_CONTACT"),
-		SiteJurisdiction: os.Getenv("SITE_JURISDICTION"),
+		BlockAnonymizers:  get(e, "BLOCK_ANONYMIZERS", true, strconv.ParseBool),
+		AnonymizerDir:     get(e, "ANONYMIZER_DIR", "./data/anonymizer", text),
+		ExtraEmailDomains: get(e, "EXTRA_EMAIL_DOMAINS", []string(nil), commaList),
+		CalmSignups:       get(e, "CALM_SIGNUPS", 50, strconv.Atoi),
+		PowDifficulty:     get(e, "POW_DIFFICULTY", 18, strconv.Atoi),
+		PublicURL:         strings.TrimRight(os.Getenv("PUBLIC_URL"), "/"),
+		SiteOperator:      os.Getenv("SITE_OPERATOR"),
+		SiteContact:       os.Getenv("SITE_CONTACT"),
+		SiteJurisdiction:  os.Getenv("SITE_JURISDICTION"),
 
 		GIFProvider:   os.Getenv("GIF_PROVIDER"),
 		GIFAPIKey:     os.Getenv("GIF_API_KEY"),
@@ -315,6 +324,8 @@ func get[T any](e *env, key string, def T, parse func(string) (T, error)) T {
 }
 
 func text(s string) (string, error) { return s, nil }
+
+func commaList(s string) ([]string, error) { return strings.Split(s, ","), nil }
 
 func int64s(s string) (int64, error) { return strconv.ParseInt(s, 10, 64) }
 

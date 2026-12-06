@@ -1,0 +1,74 @@
+<!-- Drift Tonight / Foundations -->
+<style>
+.swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--space-16); }
+.swatch { display: flex; flex-direction: column; gap: var(--space-8); font-size: var(--type-12); }
+.swatch__chip { height: 64px; border-radius: var(--radius-12); border: var(--line-1) solid var(--color-line-hairline); }
+.swatch b { font-size: var(--type-14); }
+.typeset { display: flex; flex-direction: column; border-top: var(--line-1) solid var(--color-line-hairline); }
+.typeset > div { display: grid; grid-template-columns: 1fr; gap: var(--space-4); padding: var(--space-16) 0; border-bottom: var(--line-1) solid var(--color-line-hairline); }
+.typeset code, .tokens code { font-size: var(--type-12); color: var(--color-text-muted); font-family: ui-monospace, monospace; }
+.spaces { display: flex; flex-direction: column; gap: var(--space-8); }
+.spaces div { display: flex; align-items: center; gap: var(--space-16); font-size: var(--type-12); color: var(--color-text-muted); }
+.spaces i { display: block; height: 16px; background: var(--color-text-primary); }
+.radii { display: flex; gap: var(--space-16); flex-wrap: wrap; }
+.radii div { width: 96px; height: 64px; border: var(--line-1) solid var(--color-line-edge); display: flex; align-items: flex-end; padding: var(--space-8); font-size: var(--type-12); color: var(--color-text-muted); }
+.icons { display: flex; gap: var(--space-24); flex-wrap: wrap; }
+.icons div { display: flex; flex-direction: column; align-items: center; gap: var(--space-8); font-size: var(--type-12); color: var(--color-text-muted); }
+section.group { display: flex; flex-direction: column; gap: var(--space-16); }
+@media (min-width: 1024px) { .typeset > div { grid-template-columns: 220px 1fr; align-items: baseline; } }
+</style>
+<body>
+<main class="board">
+  <header class="board__title"><h1 class="text-heading-l">01 Foundations</h1><p class="note">Figma variables. Names match the CSS: <code>color/text/primary</code> is <code>--color-text-primary</code>. One mode (dark). Contrast is on #000.</p></header>
+
+  <section class="group"><h2 class="text-heading-m">Colour</h2>
+    <div class="swatches">
+      <div class="swatch"><span class="swatch__chip" style="background:#000"></span><b>color/bg</b><span class="text-muted">#000000 · page</span></div>
+      <div class="swatch"><span class="swatch__chip" style="background:#0A0A0A"></span><b>color/raise</b><span class="text-muted">#0A0A0A · behind masks</span></div>
+      <div class="swatch"><span class="swatch__chip" style="background:#fff"></span><b>color/text/primary</b><span class="text-muted">#FFFFFF · 21:1 · main text, primary fill</span></div>
+      <div class="swatch"><span class="swatch__chip" style="background:#B3B3B3"></span><b>color/text/secondary</b><span class="text-muted">#B3B3B3 · 10:1</span></div>
+      <div class="swatch"><span class="swatch__chip" style="background:#8F8F8F"></span><b>color/text/muted</b><span class="text-muted">#8F8F8F · 6.5:1 · meta, hints</span></div>
+      <div class="swatch"><span class="swatch__chip" style="background:#6B6B6B"></span><b>color/line/edge</b><span class="text-muted">#6B6B6B · 3.9:1 · control edges</span></div>
+      <div class="swatch"><span class="swatch__chip" style="background:rgba(255,255,255,.14)"></span><b>color/line/hairline</b><span class="text-muted">white 14% · dividers only</span></div>
+      <div class="swatch"><span class="swatch__chip" style="background:#FF453A"></span><b>color/accent</b><span class="text-muted">#FF453A · 5.6:1 · counts, brand dot, mention of you</span></div>
+      <div class="swatch"><span class="swatch__chip" style="background:rgba(255,255,255,.16)"></span><b>color/mark</b><span class="text-muted">white 16% · mention marker</span></div>
+      <div class="swatch"><span class="swatch__chip" style="background:rgba(255,69,58,.38)"></span><b>color/mark/me</b><span class="text-muted">accent 38% · mention of you</span></div>
+      <div class="swatch"><span class="swatch__chip" style="background:rgba(0,0,0,.72);border-color:#6B6B6B"></span><b>color/scrim</b><span class="text-muted">black 72% · behind sheets</span></div>
+      <div class="swatch"><span class="swatch__chip" style="background:#000;border-color:#fff"></span><b>color/ink</b><span class="text-muted">#000000 · text on white</span></div>
+    </div>
+    <p class="note">Black text on the accent is 3.8:1, so the accent only carries bold numbers of 12px and up, never body text. Masks, photos and GIFs keep their own colour.</p>
+  </section>
+
+  <section class="group"><h2 class="text-heading-m">Type</h2>
+    <div class="typeset">
+      <div><code>Display/Hero · Bricolage 700 · 40 (64 desktop) / 1.02</code><span class="text-hero">Flirt on your terms.</span></div>
+      <div><code>Display/L · Bricolage 600 · 32 / 1.1</code><span class="text-display">amara</span></div>
+      <div><code>Heading/L · Bricolage 600 · 24 / 1.15</code><span class="text-heading-l">Quiet in London right now</span></div>
+      <div><code>Heading/M · Bricolage 600 · 20 / 1.2</code><span class="text-heading-m">Tonight in London</span></div>
+      <div><code>Body/M · Instrument Sans 400 · 16 / 1.5</code><span>Night shift brain. Say something interesting.</span></div>
+      <div><code>Body/M Strong · 600</code><span class="text-strong">leo</span></div>
+      <div><code>Body/S · 400 · 14 / 1.5</code><span class="text-body-s text-secondary">Woman, 32</span></div>
+      <div><code>Label · 500 · 14, secondary</code><span class="text-label">Name</span></div>
+      <div><code>Caption · 400 · 12</code><span class="text-caption text-muted">2 min ago</span></div>
+    </div>
+  </section>
+
+  <section class="group"><h2 class="text-heading-m">Space</h2>
+    <div class="spaces">
+      <div><i style="width:4px"></i>space/4</div><div><i style="width:8px"></i>space/8</div><div><i style="width:12px"></i>space/12</div><div><i style="width:16px"></i>space/16 · phone side margin</div>
+      <div><i style="width:24px"></i>space/24 · desktop side margin, sheet padding</div><div><i style="width:32px"></i>space/32</div><div><i style="width:48px"></i>space/48</div><div><i style="width:64px"></i>space/64</div>
+    </div>
+    <p class="note">Sizes: size/touch 44 (every target), size/bar 56 (phone bars), size/bar-desk 64, size/rail 360 (chats list on desktop).</p>
+  </section>
+
+  <section class="group"><h2 class="text-heading-m">Radius and line</h2>
+    <div class="radii"><div style="border-radius:8px">radius/8</div><div style="border-radius:12px">radius/12 · input</div><div style="border-radius:16px">radius/16 · card, mask</div><div style="border-radius:20px">radius/20 · sheet</div><div style="border-radius:999px">radius/pill</div></div>
+    <p class="note">line/1: every line is 1px. Solid means real, pressable or done. Dashed means not yet or not possible. No shadows, glows, halos, gradients or blur.</p>
+  </section>
+
+  <section class="group"><h2 class="text-heading-m">Icons</h2>
+    <div class="icons"><div>{{i:back 24}}back</div><div>{{i:close 24}}close</div><div>{{i:send 24}}send</div><div>{{i:check 24}}check</div><div>{{i:lock 24}}lock</div><div>{{i:alert 24}}alert</div><div>{{i:clock 24}}clock</div><div>{{i:wifi 24}}offline</div><div>{{i:eye 24}}view once</div><div>{{i:play 24}}play</div></div>
+    <p class="note">24 grid, 1.5 stroke, round caps, currentColor. Only back, close and send stand alone as buttons; the rest sit next to words.</p>
+  </section>
+</main>
+</body>

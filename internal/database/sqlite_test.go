@@ -18,7 +18,7 @@ func TestSchemaAndSettings(t *testing.T) {
 	ctx := context.Background()
 	for pragma, want := range map[string]string{
 		"journal_mode": "wal", "synchronous": "1", "foreign_keys": "1", "temp_store": "2",
-		"mmap_size": "0", "wal_autocheckpoint": "0", "user_version": "8", "cache_size": "-65536",
+		"mmap_size": "0", "wal_autocheckpoint": "0", "user_version": "10", "cache_size": "-65536",
 	} {
 		var got string
 		if err := db.QueryRowContext(ctx, "PRAGMA "+pragma).Scan(&got); err != nil {
@@ -73,6 +73,8 @@ func TestUpgradeFromVersion1(t *testing.T) {
 		`DROP TABLE karma_events`,
 		`DROP INDEX uniq_room_place`,
 		`ALTER TABLE rooms DROP COLUMN place`,
+		`ALTER TABLE users DROP COLUMN hide_city`,
+		`DROP TABLE place_hours`,
 		`PRAGMA user_version = 1`,
 	} {
 		if _, err := db.ExecContext(ctx, q); err != nil {
@@ -87,7 +89,7 @@ func TestUpgradeFromVersion1(t *testing.T) {
 	}
 	defer db.Close()
 	var version, users, durations int
-	if err := db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil || version != 8 {
+	if err := db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil || version != 10 {
 		t.Fatalf("version = %d, %v", version, err)
 	}
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users`).Scan(&users); err != nil || users != 1 {
@@ -95,6 +97,86 @@ func TestUpgradeFromVersion1(t *testing.T) {
 	}
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(duration_ms) FROM media`).Scan(&durations); err != nil {
 		t.Fatalf("duration_ms column missing: %v", err)
+	}
+}
+
+// A version 8 database learns the women and men knock settings and the
+// city setting. One connection, so the one that ran the upgrade must see
+// the new CHECK too, not only connections opened after it.
+func TestUpgradeWidensKnocksFrom(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "drift.db")
+	db, err := database.Open(ctx, database.Config{Path: path, MaxConns: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`ALTER TABLE users DROP COLUMN hide_city`,
+		`PRAGMA writable_schema = ON`,
+		`UPDATE sqlite_schema SET sql = replace(sql, ', ''women'', ''men'')', ')') WHERE name = 'users'`,
+		`PRAGMA writable_schema = OFF`,
+		`DROP TABLE place_hours`,
+		`PRAGMA user_version = 8`,
+	} {
+		if _, err := db.ExecContext(ctx, q); err != nil {
+			t.Fatal(q, err)
+		}
+	}
+	db.Close()
+
+	db, err = database.Open(ctx, database.Config{Path: path, MaxConns: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	insert := `INSERT INTO users (kind, name, name_key, gender, age, knocks_from, hide_city) VALUES ('guest', ?, ?, 'female', 30, ?, 1)`
+	for _, p := range []string{"women", "men"} {
+		if _, err := db.ExecContext(ctx, insert, p, p, p); err != nil {
+			t.Fatalf("knocks_from %s after the upgrade: %v", p, err)
+		}
+	}
+	if _, err := db.ExecContext(ctx, insert, "x", "x", "friends"); err == nil {
+		t.Fatal("the CHECK must still refuse an unknown policy")
+	}
+	var ok string
+	if err := db.QueryRowContext(ctx, `PRAGMA integrity_check`).Scan(&ok); err != nil || ok != "ok" {
+		t.Fatalf("integrity_check = %q, %v", ok, err)
+	}
+}
+
+// A version 9 database gets the busy-hours table and keeps its rows.
+func TestUpgradeAddsPlaceHours(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "drift.db")
+	db, err := database.Open(ctx, database.Config{Path: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`INSERT INTO users (kind, name, name_key, gender, age) VALUES ('guest', 'ravi', 'ravi', 'male', 30)`,
+		`DROP TABLE place_hours`,
+		`PRAGMA user_version = 9`,
+	} {
+		if _, err := db.ExecContext(ctx, q); err != nil {
+			t.Fatal(q, err)
+		}
+	}
+	db.Close()
+
+	db, err = database.Open(ctx, database.Config{Path: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.ExecContext(ctx, `INSERT INTO place_hours (place, hour, samples, people, last_slot) VALUES ('IN', 5, 1, 3, 100)`); err != nil {
+		t.Fatalf("place_hours after the upgrade: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO place_hours (place, hour, samples, people, last_slot) VALUES ('IN', 24, 1, 3, 100)`); err == nil {
+		t.Fatal("the CHECK must refuse an hour past 23")
+	}
+	var users int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users`).Scan(&users); err != nil || users != 1 {
+		t.Fatalf("users = %d, %v: the upgrade must keep rows", users, err)
 	}
 }
 

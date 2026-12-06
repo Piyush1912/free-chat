@@ -1,0 +1,37 @@
+<!-- Chats -->
+<style>
+.list-head { padding: var(--space-16) var(--space-16) var(--space-8); font-size: var(--type-14); font-weight: 600; color: var(--color-text-secondary); }
+.peer-card { display: flex; gap: var(--space-12); align-items: center; padding: var(--space-16) var(--space-24); border-bottom: var(--line-1) solid var(--color-line-hairline); }
+.peer-card p { font-size: var(--type-14); color: var(--color-text-secondary); }
+.answer { display: flex; justify-content: center; gap: var(--space-8); padding: var(--space-8) var(--space-16) var(--space-16); }
+.thread { flex: 1; }
+</style>
+<body>
+<div class="app">
+  {{top:chats}}
+  <div class="app__body">
+    <section class="chats-list" aria-label="Chats">
+      <div class="scroll">
+        <h2 class="list-head">Knocks for you</h2>
+        {{row:leo|knock|Saw you are a night owl. Best thing to eat at 2am, go.|2 min|1|current}}
+        <h2 class="list-head">Chats</h2>
+        {{row:amara|unread|I want to get closer|now|1|}}
+        {{row:zara|read|You: ha, same|12 min||}}
+        {{row:kenji|waiting|You: Which bookshop? I need a new favourite.|20 min||}}
+        {{row:noah|ended|This chat has ended|1 h||}}
+      </div>
+    </section>
+    <main class="app__main desk-flex desk-only" style="flex-direction:column">
+      <header class="convo-head">{{m:leo 40}}<p class="convo-head__id"><b>leo</b><span>{{ga:leo}}</span></p></header>
+      <div class="peer-card">{{m:leo 64 square}}<div><p>{{about:leo}}</p><p class="meta">Into {{tags:leo}}</p></div></div>
+      <div class="thread">
+        <div class="message message--first"><span class="bubble__label">leo knocked</span><p class="bubble bubble--knock">Saw you are a night owl. Best thing to eat at 2am, go.</p><span class="stamp">2 min ago</span></div>
+        <p class="system-line">Reply to start talking. If you pass, leo only sees "not this time".</p>
+      </div>
+      <div class="answer"><button class="button button--s" type="button">Pass</button><button class="button button--s button--quiet" type="button">Block</button></div>
+      <form class="composer"><input class="input" placeholder="Reply to leo" aria-label="Reply to leo"><button class="icon-button icon-button--ring" type="button" aria-label="Send">{{i:send}}</button></form>
+    </main>
+  </div>
+  {{tabs:chats}}
+</div>
+</body>

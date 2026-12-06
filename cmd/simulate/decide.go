@@ -236,9 +236,6 @@ func initiative(w world, target string, roll int) []move {
 	if r, ok := reportable(w, roll); ok {
 		return []move{{Report: &r, Tally: "report " + r.TargetType}}
 	}
-	if roll >= roomPictureFrom && roll < 100-reportPct {
-		return []move{show(pictureOf(0, roll), 0)}
-	}
 	if peer, ok := knockable(w, target); ok && roll < 35 {
 		return []move{{Frame: map[string]any{"type": "dm", "to": peer, "content": knocks[roll%len(knocks)]}, Tally: "knock"}}
 	}
@@ -289,10 +286,11 @@ func askCloser(peer uint64, delay time.Duration) move {
 	return move{Delay: delay, Frame: map[string]any{"type": "closer", "user_id": peer}, Tally: "closer"}
 }
 
-// picture is an image a bot posts instead of words. A bad one is a file
-// the server must refuse, sent now and then to check that it does.
+// picture is an image a bot sends in a close private chat instead of
+// words; the rooms are text only. A bad one is a file the server must
+// refuse, sent now and then to check that it does.
 type picture struct {
-	To   uint64 // zero: the room
+	To   uint64
 	Once bool
 	Bad  bool
 }
@@ -304,25 +302,18 @@ func pictureOf(to uint64, roll int) picture {
 }
 
 func show(p picture, delay time.Duration) move {
-	where := "room"
-	if p.To != 0 {
-		where = "dm"
-	}
-	kind := " image"
+	kind := "dm image"
 	switch {
 	case p.Bad:
-		kind = " bad image"
+		kind = "dm bad image"
 	case p.Once:
-		kind = " view-once image"
+		kind = "dm view-once image"
 	}
-	return move{Delay: delay, Picture: &p, Tally: where + kind}
+	return move{Delay: delay, Picture: &p, Tally: kind}
 }
 
-// pictureFrame is the message that sends an uploaded image where p says.
+// pictureFrame is the message that sends an uploaded image to p.To.
 func pictureFrame(p picture, mediaID uint64) map[string]any {
-	if p.To == 0 {
-		return map[string]any{"type": "chat", "room_id": 1, "media_id": mediaID, "view_once": p.Once}
-	}
 	return map[string]any{"type": "dm", "to": p.To, "media_id": mediaID, "view_once": p.Once}
 }
 

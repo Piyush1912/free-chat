@@ -65,15 +65,27 @@ func NewIssuer(key []byte, difficulty int, ttl time.Duration) *Issuer {
 	return &Issuer{key: key, difficulty: difficulty, ttl: ttl, used: map[string]time.Time{}}
 }
 
+// MaxDifficulty caps a raised challenge at 16 times the default 18-bit
+// work, so a real person on a slow phone still gets in during a surge.
+const MaxDifficulty = 22
+
 // Issue makes a fresh challenge.
 func (s *Issuer) Issue(now time.Time) Challenge {
+	return s.IssueHarder(now, 0)
+}
+
+// IssueHarder makes a challenge extra bits harder than the configured
+// difficulty, for a sign-up surge. Each bit doubles the work; the
+// difficulty is signed into the token, so Verify needs no change.
+func (s *Issuer) IssueHarder(now time.Time, extra int) Challenge {
+	difficulty := min(s.difficulty+max(extra, 0), max(MaxDifficulty, s.difficulty))
 	b := make([]byte, tokenLen)
 	rand.Read(b[:saltLen])
 	exp := now.Add(s.ttl).Unix()
 	binary.BigEndian.PutUint64(b[saltLen:], uint64(exp))
-	b[saltLen+8] = byte(s.difficulty)
+	b[saltLen+8] = byte(difficulty)
 	copy(b[bodyLen:], s.sign(b[:bodyLen]))
-	return Challenge{Token: base64.RawURLEncoding.EncodeToString(b), Difficulty: s.difficulty, Expires: exp}
+	return Challenge{Token: base64.RawURLEncoding.EncodeToString(b), Difficulty: difficulty, Expires: exp}
 }
 
 func (s *Issuer) sign(body []byte) []byte {

@@ -8,6 +8,7 @@ import (
 
 	"github.com/v3danth/free-chat/internal/geo"
 	"github.com/v3danth/free-chat/internal/rooms"
+	"github.com/v3danth/free-chat/internal/user"
 )
 
 // memPlaces is an in-memory PlaceRooms.
@@ -163,4 +164,75 @@ func TestTagRooms(t *testing.T) {
 	}
 	ravi.send(map[string]any{"type": "chat", "room_id": store.opened["#cricket"], "content": "hi"})
 	ravi.expectError("FORBIDDEN") // not his tag
+}
+
+// cardIn is the card about uid in a presence notice or the people list.
+func cardIn(t *testing.T, p *peer, uid uint64) map[string]any {
+	t.Helper()
+	for {
+		ev := p.expect("presence")
+		if ev["user_id"] == float64(uid) && ev["user"] != nil {
+			return ev["user"].(map[string]any)
+		}
+	}
+}
+
+// The card names the city room's name, the same as the city entry in
+// hello.places, so the client can show who is in the same city.
+func TestCardShowsTheCity(t *testing.T) {
+	h, where, _ := placeHarness(t)
+	*where = mumbai
+	asha := h.join("asha")
+	ravi := h.join("ravi")
+	if got := cardIn(t, asha, ravi.id)["city"]; got != "Mumbai" {
+		t.Fatalf("ravi's card city = %v, want Mumbai", got)
+	}
+	hello := helloOf(ravi)
+	if city := hello["places"].([]any)[0].(map[string]any)["name"]; city != "Mumbai" {
+		t.Fatalf("hello's city room = %v", city)
+	}
+	if you := hello["you"].(map[string]any); you["city"] != "Mumbai" || you["hide_city"] != false {
+		t.Fatalf("Self = %v, want the city and hide_city false", you)
+	}
+}
+
+// Hiding the city leaves it off the card and places the person by country
+// only; they still see their own city in Self.
+func TestHiddenCityPlacesByCountryOnly(t *testing.T) {
+	h, where, store := placeHarness(t)
+	*where = mumbai
+	asha := h.join("asha")
+	quiet := h.joinMember("quiet", user.Settings{HideCity: true})
+	if _, has := cardIn(t, asha, quiet.id)["city"]; has {
+		t.Fatal("a hidden city is on the card")
+	}
+	hello := helloOf(quiet)
+	if places := viewIDs(hello["places"]); len(places) != 1 || places[0] != store.opened["IN"] {
+		t.Fatalf("places = %v, want the country room only", places)
+	}
+	if you := hello["you"].(map[string]any); you["city"] != "Mumbai" || you["hide_city"] != true {
+		t.Fatalf("Self = %v", you)
+	}
+	quiet.send(map[string]any{"type": "chat", "room_id": store.opened["IN/Mumbai"], "content": "hi"})
+	quiet.expectError("FORBIDDEN") // not in the city room
+}
+
+// Turning the setting on takes the city off the card at once, and it is
+// stored for the next visit.
+func TestHidingTheCityUpdatesTheCard(t *testing.T) {
+	h, where, _ := placeHarness(t)
+	*where = mumbai
+	asha := h.join("asha")
+	ravi := h.join("ravi")
+	cardIn(t, asha, ravi.id)
+	if self := patchMe(t, h, ravi, `{"hide_city":true}`); self["hide_city"] != true || self["city"] != "Mumbai" {
+		t.Fatalf("PATCH /me answered %v", self)
+	}
+	if _, has := cardIn(t, asha, ravi.id)["city"]; has {
+		t.Fatal("the city stayed on the card after hiding it")
+	}
+	u, err := h.users.GetByID(context.Background(), ravi.id)
+	if err != nil || !u.Settings.HideCity {
+		t.Fatalf("stored settings %+v, %v", u.Settings, err)
+	}
 }

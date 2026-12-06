@@ -3,8 +3,8 @@
 
 import { assert, clearToasts, never, seen, toastSeen, unseen, until } from '../lib/check.mjs';
 import {
-  cardOf, deliverFrame, dialogOpen, dropSocket, fakeSocketDown, helloCount, said, sayInRoom, sendRaw, showSide, signUpGuest,
-  waitLive,
+  cardOf, deliverFrame, dialogOpen, dropSocket, fakeSocketDown, helloCount, leaveDrift, said, sayInRoom, sendRaw, showSide,
+  signUpGuest, waitLive,
 } from '../lib/drift.mjs';
 import { test } from '../lib/suite.mjs';
 
@@ -18,7 +18,7 @@ const tag = (i) => String.fromCharCode(97 + (i % 26)) + String.fromCharCode(97 +
 export default [
   test('room: send a line, mention someone, both see it', [
     'COMPOSER-1', 'COMPOSER-2', 'FEED-1', 'MENTION-1', 'MENTION-2', 'MENTION-3', 'MENTION-4', 'MENTION-5', 'MENTION-6',
-    'MENTION-7', 'MENTION-8', 'PEOPLE-2', 'PEOPLE-7', 'PERSON-1', 'PERSON-5', 'PERSON-7', 'SCREEN-7',
+    'MENTION-7', 'MENTION-8', 'PEOPLE-7', 'PERSON-1', 'PERSON-7', 'SCREEN-7', 'ROOM-1', 'ROOM-12',
   ], async (t) => {
     const a = await t.person({ label: 'Ada' });
     const b = await t.person({ label: 'Bo' });
@@ -54,16 +54,15 @@ export default [
     await a.page.press('#room-input', 'Enter');
     t.step('the mention is marked for the one mentioned');
     await seen(b.page, '#feed .line.at-me .mention.me', { text: `@${b.name}` });
-    t.step('Mention on a card');
+    t.step('the Lounge is the main room, words only');
+    await seen(a.page, '#room-head', { text: 'Lounge' });
+    for (const sel of ['.pane.main .share-btn', '.pane.main input[type=file]', '.pane.main .voice-btn']) {
+      assert(!(await a.page.locator(sel).count()), `the Lounge composer has ${sel}`);
+    }
+    t.step('a person sheet opens from their card and closes on Escape');
     await cardOf(b.page, a.user.id);
     await b.page.click(`[data-key="card-${a.user.id}"]`);
     await dialogOpen(b.page, a.name);
-    await b.page.locator('dialog[open] button', { hasText: 'Mention' }).click();
-    await unseen(b.page, 'dialog[open]');
-    assert((await b.page.inputValue('#room-input')).includes(`@${a.name} `), 'Mention did not fill the room box');
-    t.step('a person sheet closes on Close');
-    await b.page.click(`[data-key="card-${a.user.id}"]`);
-    await dialogOpen(b.page);
     await b.page.keyboard.press('Escape');
     await unseen(b.page, 'dialog[open]');
   }),
@@ -223,7 +222,7 @@ export default [
     await a.ctx.setOffline(true);
     await dropSocket(a.page);
     await seen(a.page, bar);
-    await a.page.locator('.topbar button', { hasText: 'Leave' }).click();
+    await leaveDrift(a.page);
     await seen(a.page, 'form.make-card .error-text', { text: 'You left the room.' });
     await unseen(a.page, bar);
   }),
@@ -234,7 +233,7 @@ export default [
     for (const path of ['/me', '/auth/logout', '/auth/challenge', '/avatar/']) a.expectHttpError(path);
     await a.ctx.setOffline(true);
     await dropSocket(a.page);
-    await a.page.locator('.topbar button', { hasText: 'Leave' }).click();
+    await leaveDrift(a.page);
     await seen(a.page, 'form.make-card .error-text', { text: 'You left the room.' });
     const sockets = await a.page.evaluate(() => window.__e2e.sockets.length);
     await never(async () => (await a.page.evaluate(() => window.__e2e.sockets.length)) > sockets, 'a retry after Leave', 1500);
@@ -290,34 +289,36 @@ export default [
     await seen(tab2, '.enter-main .hero p', { text: 'Drift is open in another tab.' });
     await sayInRoom(a.page, said('back in the first tab'));
     t.step('Leave in the live tab ends the other one too');
-    await a.page.locator('.topbar button', { hasText: 'Leave' }).click();
+    await leaveDrift(a.page);
     await seen(a.page, 'form.make-card .error-text', { text: 'You left the room.' });
     await seen(tab2, 'form.make-card .error-text', { text: 'You left the room.' });
   }),
 
-  test('room: the people pane fills and empties; a person who left', [
-    'PEOPLE-1', 'PEOPLE-3', 'PEOPLE-4', 'PEOPLE-6', 'PERSON-2', 'PERSON-6',
+  test('room: Tonight fills and empties; a person who left', [
+    'PEOPLE-1', 'PEOPLE-3', 'PEOPLE-4', 'PEOPLE-6', 'PEOPLE-18', 'PERSON-2', 'PERSON-6',
   ], async (t) => {
-    const a = await t.person({ label: 'Mel' });
+    const a = await t.person({ label: 'Mel', tab: 'Tonight' });
     const others = () => a.page.locator('#side .pcard').count();
     await until(async () => (await others()) === 0, 'an empty room', 15000);
-    await seen(a.page, '#side .people .empty', { text: 'Nobody matches right now.' });
-    t.step('someone joins while the pane is hidden');
+    await seen(a.page, '.people.tonight .empty', { text: 'Nobody else is up right now.' });
+    await seen(a.page, '#here-count', { text: '1 here now' });
+    t.step('someone joins while Tonight is hidden');
     await showSide(a.page, 'Chats');
     const b = await t.person({ label: 'Nat' });
     await sayInRoom(b.page, said('nat was here'));
-    await seen(a.page, '#feed .line .text', { text: said('nat was here') });
-    await showSide(a.page, 'Here now');
+    await showSide(a.page, 'Tonight');
     await seen(a.page, `[data-key="knock-${b.user.id}"]`);
+    await seen(a.page, '#here-count', { text: '2 here now' });
     t.step('Knock from their card sheet');
     await a.page.click(`[data-key="card-${b.user.id}"]`);
-    await a.page.locator('dialog[open] .actions button', { hasText: 'Knock' }).click();
+    await a.page.locator('dialog[open] .btn.primary', { hasText: 'Knock' }).click();
     await seen(a.page, `.convo[data-peer="${b.user.id}"][data-phase="none"]`);
-    await showSide(a.page, 'Here now');
-    t.step('they leave: the card goes, the pane is empty, their name says they left');
+    await showSide(a.page, 'Tonight');
+    t.step('they leave: the card goes, Tonight is empty, their name says they left');
     await b.page.close();
     await unseen(a.page, `[data-key="knock-${b.user.id}"]`);
-    await seen(a.page, '#side .people .empty');
+    await seen(a.page, '.people.tonight .empty');
+    await showSide(a.page, 'Lounge');
     const line = a.page.locator('#feed .line', { hasText: said('nat was here') });
     await line.locator('.meta button.who-name').click();
     await toastSeen(a.page, `${b.name} left.`);
@@ -345,43 +346,32 @@ export default [
     await toastSeen(a.page, 'your message contains words that are not allowed');
   }),
 
-  test('people: halo by gender, Men and Women chips, A-Z order', [
-    'PEOPLE-13', 'PEOPLE-14', 'PEOPLE-15', 'PEOPLE-16', 'CARD-2',
+  test('people: newest first; women only; "Nobody right now" leaves Tonight', [
+    'PEOPLE-2', 'PEOPLE-5', 'PEOPLE-10', 'PEOPLE-13', 'REACH-7', 'PERSON-9',
   ], async (t) => {
-    const a = await t.person({ label: 'Una' });
-    const man = await t.person({ label: 'Max', card: { gender: 'male' } });
-    const woman = await t.person({ label: 'Wil', card: { gender: 'female' } });
+    const a = await t.person({ label: 'Una', card: { gender: 'male' }, tab: 'Tonight' });
+    const w1 = await t.person({ label: 'Wil', card: { gender: 'female' }, tab: 'Tonight' });
+    const w2 = await t.person({ label: 'Wyn', card: { gender: 'female' } });
     const pcard = (p) => `.pcard[data-person="${p.user.id}"]`;
-    const chip = (group, label) => a.page.locator(`.people-controls .chips[aria-label="${group}"] .chip`, { hasText: new RegExp(`^${label}$`) });
-    await cardOf(a.page, man.user.id);
-    await cardOf(a.page, woman.user.id);
-    t.step('the halo follows gender');
-    await seen(a.page, `${pcard(man)}[data-halo="blue"]`);
-    await seen(a.page, `${pcard(woman)}[data-halo="pink"]`);
-    t.step('Men and Women narrow the list');
-    await chip('Show', 'Men').click();
-    await seen(a.page, pcard(man));
-    await unseen(a.page, pcard(woman));
-    await chip('Show', 'Women').click();
-    await seen(a.page, pcard(woman));
-    await unseen(a.page, pcard(man));
-    t.step('a hidden gender leaves Women, shows under Everyone without a halo');
-    await woman.api('PATCH', '/me', { hide_gender: true });
-    await unseen(a.page, pcard(woman));
-    await chip('Show', 'Everyone').click();
-    await seen(a.page, pcard(woman));
-    await until(async () => (await a.page.locator(pcard(woman)).getAttribute('data-halo')) === null, 'the halo to go with the gender');
-    t.step('A-Z orders by name, and a join takes its place');
-    await chip('Order', 'A-Z').click();
-    const late = await t.person({ label: 'Mid' });
-    await seen(a.page, pcard(late));
-    const ours = [man, woman, late];
+    await seen(a.page, pcard(w2));
+    t.step('the newest is first');
     const order = async () => (await a.page.locator('.pcard').evaluateAll((els) => els.map((el) => el.dataset.person)))
-      .filter((id) => ours.some((p) => String(p.user.id) === id));
-    const want = [...ours].sort((x, y) => x.name.localeCompare(y.name, undefined, { sensitivity: 'base' })).map((p) => String(p.user.id));
-    await until(async () => (await order()).join() === want.join(), 'the cards to be in A-Z order');
-    t.step('Longest here goes back to arrival');
-    await chip('Order', 'Longest here').click();
-    await until(async () => (await order()).join() === ours.map((p) => String(p.user.id)).join(), 'the cards to be in arrival order');
+      .filter((id) => id === String(w1.user.id) || id === String(w2.user.id));
+    await until(async () => (await order()).join() === [w2.user.id, w1.user.id].join(), 'the newest card first');
+    t.step('only women: off for a man with the reason, on for a woman');
+    await w2.api('PATCH', '/me', { knocks_from: 'women' });
+    await seen(a.page, `[data-key="knock-${w2.user.id}"][disabled]`, { text: 'Takes knocks from women' });
+    await seen(w1.page, `[data-key="knock-${w2.user.id}"]:not([disabled])`, { text: 'Knock' });
+    await a.page.click(`[data-key="card-${w2.user.id}"]`);
+    await seen(a.page, 'dialog[open] button[disabled]', { text: 'Takes knocks from women' });
+    await a.page.keyboard.press('Escape');
+    t.step('the server refuses a man\'s knock anyway');
+    await sendRaw(a.page, { type: 'dm', to: w2.user.id, content: 'hello there' });
+    await toastSeen(a.page, 'they only take knocks from women');
+    t.step('"Nobody right now" takes her off Tonight');
+    await w1.api('PATCH', '/me', { knocks_from: 'nobody' });
+    await unseen(a.page, pcard(w1));
+    await w1.api('PATCH', '/me', { knocks_from: 'anyone' });
+    await seen(a.page, pcard(w1));
   }),
 ];

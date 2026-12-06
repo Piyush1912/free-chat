@@ -1,0 +1,76 @@
+<!-- Drift mono: room feed -->
+<style>
+.picker { position: absolute; top: 56px; left: var(--s4); width: 340px; background: var(--bg); border: 1px solid var(--edge); border-radius: var(--r-lg); padding: var(--s2) 0; z-index: 3; }
+.picker .row-item { min-height: 52px; border-bottom: 0; }
+.picker .sect { padding: var(--s3) var(--s4) var(--s1); font-size: var(--t-xs); color: var(--muted); }
+.picker .row-item .t b { font-weight: 500; }
+.picker .row-item.unread .t b { font-weight: 700; }
+.jump { position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%); min-height: 40px; padding: 0 var(--s4); border-radius: var(--r-pill); border: 1px solid var(--text); background: var(--bg); font-size: var(--t-sm); font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
+.chats-pane .row-item { padding-left: var(--s5); padding-right: var(--s5); }
+</style>
+<body>
+<div class="app">
+  <header class="top">
+    <span class="brand">Drift.</span>
+    <div class="right">
+      <span class="small muted desk-only">142 here now</span>
+      <button class="icon-btn ring" aria-label="Your card"><img class="face" src="{{f:silk_and_ash}}" alt="" width="32" height="32"></button>
+    </div>
+  </header>
+  <div class="stage">
+    <section class="pane">
+      <div class="pane-head">
+        <button class="room-btn" aria-haspopup="listbox" aria-expanded="true">London {{i:chevron sm}}</button>
+        <span class="small muted">38 here</span>
+      </div>
+      <div class="picker desk-only" role="listbox" aria-label="Rooms">
+        <div class="sect">Places</div>
+        <div class="row-item" role="option"><div class="t"><b>Main room</b><small class="muted">142 here</small></div></div>
+        <div class="row-item unread" role="option"><div class="t"><b>United Kingdom</b><small>61 here, 9 new</small></div><span class="count">9</span></div>
+        <div class="row-item" role="option" aria-selected="true" aria-current="true"><div class="t"><b>London</b><small class="muted">38 here</small></div>{{i:check}}</div>
+        <div class="sect">Your tags</div>
+        <div class="row-item unread" role="option"><div class="t"><b>Night owls</b><small>12 here, you were mentioned</small></div><span class="count">@</span></div>
+        <div class="row-item" role="option"><div class="t"><b>Flirt</b><small class="muted">40 here</small></div></div>
+      </div>
+      <div class="scroll">
+        <div class="feed" role="log" aria-label="London room">
+          <p class="notice">Only the last 20 lines are kept</p>
+          <div class="line"><img class="face" src="{{f:leo}}" alt=""><div class="body"><div class="head"><span class="who">leo</span><span class="meta">Man, 31 · 4 min</span></div><p class="txt">Anyone else up because the rain is loud?</p></div></div>
+          <div class="line"><img class="face" src="{{f:maya}}" alt=""><div class="body"><div class="head"><span class="who">maya</span><span class="meta">Woman, 29 · 3 min</span></div><p class="txt">Up because I chose chaos and an espresso at 9pm.</p></div></div>
+          <div class="line cont"><img class="face" src="{{f:maya}}" alt=""><div class="body"><p class="txt">Talk me down or talk me up.</p></div></div>
+          <div class="line"><img class="face" src="{{f:quiet_dom}}" alt=""><div class="body"><div class="head"><span class="who">quiet_dom</span><span class="badge-staff">{{i:shield sm}} Moderator</span><span class="meta">2 min</span></div><p class="txt">Evening, London. Be kind, knock before you message.</p></div></div>
+          <div class="line"><img class="face" src="{{f:zara}}" alt=""><div class="body"><div class="head"><span class="who">zara</span><span class="meta">Non-binary, 26 · 1 min</span></div><p class="txt"><span class="mention">@silk_and_ash</span> your tags say night owls, so tell us: what kept you up?</p></div></div>
+          <div class="line"><img class="face" src="{{f:yuki}}" alt=""><div class="body"><div class="head"><span class="who">yuki</span><span class="meta">27 · now</span></div><p class="txt">Tea, coffee or something stronger tonight?</p></div></div>
+          <div class="line me-line"><img class="face" src="{{f:silk_and_ash}}" alt=""><div class="body"><div class="head"><span class="who">silk_and_ash</span><span class="meta">you · now</span></div><p class="txt">Something stronger. And a good opening line.</p></div></div>
+        </div>
+      </div>
+      <button class="jump phone-only">{{i:arrowdown sm}} 3 new messages</button>
+      <form class="composer">
+        <button type="button" class="icon-btn" aria-label="Send a photo or GIF">{{i:image}}</button>
+        <input class="input" placeholder="Message the room" aria-label="Message the room">
+        <button type="submit" class="send" aria-label="Send">{{i:send}}</button>
+      </form>
+    </section>
+
+    <section class="pane chats-pane desk-only">
+      <div class="tabs" role="tablist">
+        <button role="tab" aria-selected="false">Here now <span class="muted small">38</span></button>
+        <button role="tab" aria-selected="true">Chats <span class="count">2</span></button>
+      </div>
+      <ul class="list">
+        <li class="row-item unread"><img class="face" src="{{f:maya}}" alt=""><div class="t"><b>maya</b><small>Talk me up, then. What is your line?</small></div><span class="count">2</span></li>
+        <li class="row-item unread"><img class="face" src="{{f:leo}}" alt=""><div class="t"><b>leo <span class="meta">knocked</span></b><small>Rain, wine and a terrible film. You?</small></div><span class="count">1</span></li>
+        <li class="row-item"><img class="face" src="{{f:amara}}" alt=""><div class="t"><b>amara</b><small class="muted">You: Same time tomorrow?</small></div><span class="xs muted">22:14</span></li>
+        <li class="row-item"><img class="face" src="{{f:kenji}}" alt=""><div class="t"><b>kenji <span class="meta">waiting for reply</span></b><small class="muted">You knocked: Is the rain loud where you are too?</small></div></li>
+        <li class="row-item gone"><img class="face gone" src="{{f:noah}}" alt=""><div class="t"><b>noah <span class="meta">left</span></b><small>This chat has ended.</small></div></li>
+      </ul>
+      <div class="empty"><p>Pick a chat to open it.</p></div>
+    </section>
+  </div>
+  <nav class="tabbar phone-only" role="tablist">
+    <button role="tab" aria-selected="true">{{i:room}}Room</button>
+    <button role="tab" aria-selected="false">{{i:people}}Here now</button>
+    <button role="tab" aria-selected="false">{{i:chat}}<span>Chats <span class="count">2</span></span></button>
+  </nav>
+</div>
+</body>

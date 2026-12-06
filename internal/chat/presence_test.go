@@ -28,7 +28,7 @@ func TestPresenceMerge(t *testing.T) {
 
 // bareClient is a socketless client of uid who has blocked no one.
 func bareClient(uid uint64) *Client {
-	return newClient(user.User{ID: uid}, map[uint64]struct{}{}, nil, nil)
+	return newClient(user.User{ID: uid}, map[uint64]struct{}{}, nil, nil, "")
 }
 
 // batchHub is a hub with listeners online and batching on, without sockets.
@@ -110,7 +110,7 @@ func TestFlushPresenceSendsOneFramePerListener(t *testing.T) {
 
 func TestFlushPresenceHidesBlockedPeople(t *testing.T) {
 	h, cs := batchHub(t, 1, 2, 3)
-	x := newClient(user.User{ID: 10}, map[uint64]struct{}{2: {}}, nil, nil) // x blocked 2
+	x := newClient(user.User{ID: 10}, map[uint64]struct{}{2: {}}, nil, nil, "") // x blocked 2
 	y := bareClient(11)
 	cs[3].blocked[11] = struct{}{} // 3 blocked y
 	h.announce(x, "join", json.RawMessage(`{}`))

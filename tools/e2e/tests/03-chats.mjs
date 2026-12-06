@@ -1,4 +1,4 @@
-// Private chats: knocking, the knock tray, declining, the chats list,
+// Private chats: knocking, the knock toast, passing, the chats list,
 // reloads, and someone leaving. Two browsers (or a browser and a bot) walk
 // the CHAT machine from both sides.
 
@@ -8,37 +8,39 @@ import {
 } from '../lib/drift.mjs';
 import { test } from '../lib/suite.mjs';
 
-const tray = '#knocks .knock-card';
-const trayButton = (page, label) => page.locator(`${tray} button`, { hasText: label });
+const knockToast = (page, name) => toastSeen(page, `${name} knocked`);
+const seeKnock = (page, name) => page.locator('#toasts .toast', { hasText: name }).locator('.toast-act', { hasText: 'See' }).click();
+const chatsCount = '.main-tabs .tab:visible .badge';
 
 export default [
-  test('chats: a knock, the tray, Answer, and the door opens on both sides', [
+  test('chats: a knock, the toast, See, and the door opens on both sides', [
     'CHATS-1', 'CHATS-2', 'CHATS-5', 'CHATS-6', 'CHATS-8', 'CHATS-9', 'CHATS-11', 'CHAT-1', 'CHAT-2', 'CHAT-5', 'CHAT-9', 'CHAT-12',
-    'CHAT-13', 'TRAY-1', 'TRAY-3', 'PEOPLE-8',
+    'CHAT-13', 'KNOCK-1', 'KNOCK-2', 'KNOCK-3', 'PEOPLE-8',
   ], async (t) => {
     const a = await t.person({ label: 'Amy' });
     const b = await t.person({ label: 'Ben', card: { gender: 'male' } });
-    t.step('no chats yet');
+    t.step('no chats yet, with the way to Tonight');
     await showSide(b.page, 'Chats');
     await seen(b.page, '#side .empty', { text: 'No chats yet' });
-    await showSide(b.page, 'Here now');
+    await b.page.locator('#side .empty button', { hasText: 'Go to Tonight' }).click();
+    await seen(b.page, '.tonight-head');
+    await showSide(b.page, 'Lounge');
     t.step('A knocks; one knock until they reply');
     await knock(a.page, b.user.id, 'knock knock from amy');
     assert(await a.page.locator('#dm-input').isDisabled(), 'the box is open after a knock');
     await seen(a.page, '.knock-panel', { text: `You can write more once ${b.name} replies.` });
     await sendRaw(a.page, { type: 'dm', to: b.user.id, content: 'a second message' });
     await toastSeen(a.page, 'wait for them to reply before sending more');
-    t.step('B sees the tray and answers');
-    await seen(b.page, tray, { text: `${a.name} knocked` });
-    await seen(b.page, tray, { text: 'knock knock from amy' });
-    await trayButton(b.page, 'Answer').click();
+    t.step('B gets one toast and a count on Chats, and opens the knock with See');
+    await knockToast(b.page, a.name);
+    await seen(b.page, chatsCount, { text: '1' });
+    await seeKnock(b.page, a.name);
     await waitPhase(b.page, a.user.id, 'incoming');
-    await unseen(b.page, tray);
     await seen(b.page, '.knock-msg', { text: 'knock knock from amy' });
     await writeInChat(b.page, 'come in, amy');
     await waitPhase(b.page, a.user.id, 'open');
     await waitPhase(a.page, b.user.id, 'open');
-    await seen(a.page, '.door-banner', { text: 'The door is open.' });
+    await seen(a.page, '.door-banner', { text: 'You are talking now.' });
     t.step('gender colour only inside an open chat');
     await seen(a.page, `.convo[data-peer="${b.user.id}"] .convo-head .who-name[data-gender="male"]`);
     t.step('messages flow; unread counts while the chat is not on screen');
@@ -46,98 +48,61 @@ export default [
     await seen(b.page, '.bubbles .msg .bubble', { text: 'thanks ben' });
     await b.page.locator('.convo-head button[aria-label="Back"]').click();
     await seen(b.page, '#side .convo .empty', { text: 'Pick a chat on the left.' });
-    await showSide(b.page, 'Here now');
+    await showSide(b.page, 'Tonight');
     await writeInChat(a.page, 'are you there');
-    await seen(b.page, '#side .tabs .tab .badge', { text: '1' });
+    await seen(b.page, chatsCount, { text: '1' });
     await openChatFromList(b.page, a.user.id);
     await seen(b.page, '.bubbles .msg .bubble', { text: 'are you there' });
-    await unseen(b.page, '#side .tabs .tab .badge');
+    await unseen(b.page, chatsCount);
   }),
 
-  test('chats: decline from the tray and from the chat; a second knock is refused', [
-    'TRAY-4', 'CHAT-6', 'CHAT-10', 'CHAT-15', 'CHAT-16', 'CHATS-7',
+  test('chats: Pass on a knock; a second knock is refused', [
+    'KNOCK-4', 'CHAT-6', 'CHAT-10', 'CHAT-15', 'CHAT-16', 'CHATS-7',
   ], async (t) => {
     const a = await t.person({ label: 'Cal' });
     const b = await t.person({ label: 'Dot' });
     await knock(a.page, b.user.id, 'hi dot, from cal');
-    await seen(b.page, tray, { text: a.name });
-    await trayButton(b.page, 'Decline').click();
-    await unseen(b.page, tray);
-    t.step('the knocker sees it was declined and cannot knock again');
+    await knockToast(b.page, a.name);
+    await seeKnock(b.page, a.name);
+    await b.page.locator('.knock-panel button', { hasText: 'Pass' }).click();
+    t.step('the knocker sees it was passed and cannot knock again');
     await waitPhase(a.page, b.user.id, 'declined');
     await seen(a.page, '.composer.ended', { text: `${b.name} passed on this chat.` });
     await sendRaw(a.page, { type: 'dm', to: b.user.id, content: 'please?' });
     await toastSeen(a.page, 'they passed on this chat');
-    t.step('the one who declined may knock; declined moves to incoming');
+    t.step('the one who passed may knock; declined moves to incoming');
     await showSide(b.page, 'Chats');
-    await never(() => b.page.locator(`.convo-item[data-peer="${a.user.id}"]`).count(), 'the declined chat stayed in the decliner\'s list', 500);
+    await never(() => b.page.locator(`.convo-item[data-peer="${a.user.id}"]`).count(), 'the passed chat stayed in the list', 500);
     await knock(b.page, a.user.id, 'sorry cal, hi again');
     await waitPhase(a.page, b.user.id, 'incoming');
-    t.step('decline from inside the chat');
-    await a.page.locator('.knock-panel button', { hasText: 'Decline' }).click();
+    t.step('Pass from inside the chat');
+    await a.page.locator('.knock-panel button', { hasText: 'Pass' }).click();
     await waitPhase(b.page, a.user.id, 'declined');
-    await until(async () => !(await a.page.locator(`.convo[data-peer="${b.user.id}"]`).count()), 'the declined chat to close');
-    t.step('the one who declined leaves');
+    await until(async () => !(await a.page.locator(`.convo[data-peer="${b.user.id}"]`).count()), 'the passed chat to close');
+    t.step('the one who passed leaves');
     await a.page.close();
     await waitPhase(b.page, a.user.id, 'gone');
   }),
 
-  test('chats: several knocks, Later, See all and Answer newest', [
-    'TRAY-2', 'TRAY-5', 'TRAY-6', 'TRAY-7', 'TRAY-8', 'TRAY-9', 'TRAY-10', 'CHAT-11', 'CHATS-10',
-  ], async (t) => {
+  test('chats: two knocks head the list; a knocker who leaves', ['KNOCK-3', 'KNOCK-5', 'CHAT-11', 'CHATS-10'], async (t) => {
     const a = await t.person({ label: 'Eli' });
     const knocker = async (label, text) => {
       const bot = await t.bot(label);
       bot.send({ type: 'dm', to: a.user.id, content: text });
       return bot;
     };
-    await knocker('fin', 'hello from fin');
-    await seen(a.page, tray, { text: 'knocked' });
-    await knocker('gil', 'hello from gil');
-    await seen(a.page, tray, { text: '2 knocks waiting' });
-    await seen(a.page, tray, { text: ': hello from' });
-    t.step('Later puts them all away until a new knock');
-    await a.page.locator(`${tray} button[aria-label="Later"]`).click();
-    await unseen(a.page, tray);
-    const hal = await knocker('hal', 'hello from hal');
-    await seen(a.page, tray, { text: `${hal.name} knocked` });
-    t.step('the knocker leaves: the tray goes, the chat says they left');
-    hal.close();
-    await unseen(a.page, tray);
+    const fin = await knocker('fin', 'hello from fin');
+    await knockToast(a.page, fin.name);
+    const gil = await knocker('gil', 'hello from gil');
+    await knockToast(a.page, gil.name);
+    await seen(a.page, chatsCount, { text: '2' });
+    t.step('knocks come first in the list');
     await showSide(a.page, 'Chats');
-    await seen(a.page, `.convo-item.gone[data-peer="${hal.user.id}"]`, { text: `${hal.name} left` });
-    await showSide(a.page, 'Here now');
-    t.step('See all');
-    await knocker('ida', 'hello from ida');
-    await new Promise((r) => setTimeout(r, 1100)); // knock times are whole seconds
-    const jon = await knocker('jon', 'hello from jon');
-    await seen(a.page, tray, { text: '2 knocks waiting' });
-    await trayButton(a.page, 'See all').click();
-    await unseen(a.page, tray);
-    await seen(a.page, `.convo-item.knock-in[data-peer="${jon.user.id}"]`);
-    t.step('Answer newest');
-    await showSide(a.page, 'Here now');
-    await seen(a.page, tray, { text: '2 knocks waiting' });
-    await trayButton(a.page, 'Answer newest').click();
-    await waitPhase(a.page, jon.user.id, 'incoming');
-  }),
-
-  test('chats: two knocks in the same second: Answer newest opens the later one', ['TRAY-11'], async (t) => {
-    const a = await t.person({ label: 'Pat' });
-    const ida = await t.bot('ida');
-    const jon = await t.bot('jon');
-    // Knock times are whole seconds: start both knocks early in a second,
-    // so they share it and only the message id tells which came last.
-    await until(() => Date.now() % 1000 < 300, 'the start of a second', 2000);
-    ida.send({ type: 'dm', to: a.user.id, content: 'hello from ida' });
-    const idaKnock = await ida.waitFrame('dm', (f) => f.knock);
-    jon.send({ type: 'dm', to: a.user.id, content: 'hello from jon' });
-    const jonKnock = await jon.waitFrame('dm', (f) => f.knock);
-    assert(idaKnock.ts === jonKnock.ts && idaKnock.id < jonKnock.id, `the knocks did not share a second (${idaKnock.ts}, ${jonKnock.ts})`);
-    await seen(a.page, tray, { text: '2 knocks waiting' });
-    await seen(a.page, tray, { text: `${jon.name}: hello from jon` });
-    await trayButton(a.page, 'Answer newest').click();
-    await waitPhase(a.page, jon.user.id, 'incoming');
+    await seen(a.page, `.convo-item.knock-in[data-peer="${fin.user.id}"]`);
+    await seen(a.page, `.convo-item.knock-in[data-peer="${gil.user.id}"]`);
+    t.step('the knocker leaves: the row says they left');
+    gil.close();
+    await seen(a.page, `.convo-item.gone[data-peer="${gil.user.id}"]`, { text: `${gil.name} left` });
   }),
 
   test('chats: knocks refused by the other person\'s settings and by the knock limit', ['CHATS-3', 'CHATS-4', 'CHAT-3', 'CHAT-7'], async (t) => {
@@ -181,31 +146,25 @@ export default [
     await seen(a.page, `.convo-item.gone[data-peer="${targets[0].user.id}"]`);
   }, { timeout: 90000 }),
 
-  test('chats: Knock is off, with the reason, on the cards of people who take no knocks', [
-    'PEOPLE-10', 'PEOPLE-11', 'PEOPLE-12', 'PERSON-9',
+  test('chats: Knock is off, with the reason, on the cards of members-only people', [
+    'PEOPLE-11', 'PEOPLE-12', 'PERSON-9',
   ], async (t) => {
-    const a = await t.person({ label: 'Ola' });
-    const m = await t.person({ label: 'Pia', kind: 'member' });
-    const shy = await t.bot('shy');
+    const a = await t.person({ label: 'Ola', tab: 'Tonight' });
+    const m = await t.person({ label: 'Pia', kind: 'member', tab: 'Tonight' });
     const picky = await t.bot('picky');
-    await setKnocks(t, shy, 'nobody');
     await setKnocks(t, picky, 'members');
-    await showSide(a.page, 'Here now');
-    const shyKnock = `[data-key="knock-${shy.user.id}"]`;
-    await seen(a.page, `${shyKnock}[disabled][aria-disabled="true"]`, { text: 'Not taking knocks' });
-    await seen(a.page, `[data-key="knock-${picky.user.id}"][disabled]`, { text: 'Takes knocks from members' });
+    const pickyKnock = `[data-key="knock-${picky.user.id}"]`;
+    await seen(a.page, `${pickyKnock}[disabled][aria-disabled="true"]`, { text: 'Takes knocks from members' });
     t.step('a member may knock on members-only people');
-    await showSide(m.page, 'Here now');
-    await seen(m.page, `[data-key="knock-${picky.user.id}"]:not([disabled])`, { text: 'Knock' });
-    await seen(m.page, `${shyKnock}[disabled]`, { text: 'Not taking knocks' });
+    await seen(m.page, `${pickyKnock}:not([disabled])`, { text: 'Knock' });
     t.step('the sheet says the same');
-    await a.page.click(`[data-key="card-${shy.user.id}"]`);
-    await seen(a.page, 'dialog[open] .actions button[disabled]', { text: 'Not taking knocks' });
+    await a.page.click(`[data-key="card-${picky.user.id}"]`);
+    await seen(a.page, 'dialog[open] button[disabled]', { text: 'Takes knocks from members' });
     await a.page.keyboard.press('Escape');
     await unseen(a.page, 'dialog[open]');
     t.step('they change their mind: the card changes with them');
-    await setKnocks(t, shy, 'anyone');
-    await seen(a.page, `${shyKnock}:not([disabled])`, { text: 'Knock' });
+    await setKnocks(t, picky, 'anyone');
+    await seen(a.page, `${pickyKnock}:not([disabled])`, { text: 'Knock' });
   }),
 
   test('chats: a reload keeps the open chat and the waiting knock', ['SESSION-10', 'CHAT-19'], async (t) => {
@@ -216,12 +175,12 @@ export default [
     await seen(b.page, '.bubbles .msg .bubble', { text: 'remember this line' });
     const nia = await t.bot('nia');
     nia.send({ type: 'dm', to: a.user.id, content: 'knock from nia' });
-    await showSide(a.page, 'Here now');
-    await seen(a.page, tray, { text: nia.name });
+    await knockToast(a.page, nia.name);
     t.step('reload');
     await a.page.reload();
     await waitLive(a.page);
-    await seen(a.page, tray, { text: 'knock from nia' });
+    await showSide(a.page, 'Chats');
+    await seen(a.page, `.convo-item.knock-in[data-peer="${nia.user.id}"]`, { text: 'knock from nia' });
     await openChatFromList(a.page, b.user.id);
     await waitPhase(a.page, b.user.id, 'open');
     await seen(a.page, '.bubbles .msg .bubble', { text: 'remember this line' });

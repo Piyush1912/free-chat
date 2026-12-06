@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/v3danth/free-chat/internal/apperr"
+	"github.com/v3danth/free-chat/internal/busy"
 	"github.com/v3danth/free-chat/internal/fanout"
 	"github.com/v3danth/free-chat/internal/filter"
 	"github.com/v3danth/free-chat/internal/geo"
@@ -37,6 +38,8 @@ var (
 	errPhotoLater   = apperr.New(apperr.Forbidden, "photos and voice notes open up once you both choose to get closer")
 	errNoKnocks     = apperr.New(apperr.Forbidden, "they are not taking knocks right now")
 	errMembersOnly  = apperr.New(apperr.Forbidden, "they only take knocks from members")
+	errWomenOnly    = apperr.New(apperr.Forbidden, "they only take knocks from women")
+	errMenOnly      = apperr.New(apperr.Forbidden, "they only take knocks from men")
 	errTooManyKnock = apperr.New(apperr.RateLimited, "you have knocked on a lot of people; give them time to answer")
 	errNotOpen      = apperr.New(apperr.Forbidden, "you need an open chat with them first")
 	errNoKnock      = apperr.New(apperr.NotFound, "there is no knock from them to decline")
@@ -182,6 +185,12 @@ type Hub struct {
 	// spamMuted counts each person's spam mutes in a row, keyed by user
 	// id, so a reconnect does not reset it and the next mute is longer.
 	spamMuted map[uint64]spamStrikes
+	// ended holds, per member, the chats with other members that ended
+	// less than letterWindow ago, oldest first (ended.go).
+	ended map[uint64][]endedChat
+	// busyHours is each place's busiest hours, keyed like placeRooms, for
+	// hello (SetBusy). It is replaced whole, never changed in place.
+	busyHours map[string]busy.Window
 	// closed is set by Close: sockets that end during shutdown start no grace
 	// period, or they would outlive the hub as timers.
 	closed bool
@@ -213,6 +222,7 @@ func NewHub(d Deps, live []rooms.Room, recent map[uint64][]message.Entry) *Hub {
 		declined:   make(map[pair]uint64),
 		absent:     make(map[uint64]*absence),
 		spamMuted:  make(map[uint64]spamStrikes),
+		ended:      make(map[uint64][]endedChat),
 	}
 	if h.RejoinGrace <= 0 {
 		h.RejoinGrace = defaultRejoinGrace

@@ -1,0 +1,87 @@
+<!-- Drift mono: enter -->
+<style>
+.enter { max-width: 1120px; margin: 0 auto; padding: var(--s6) var(--s4) var(--s7); display: grid; gap: var(--s7); }
+.hero h1 { font-size: 40px; line-height: 1.04; letter-spacing: -0.03em; font-weight: 700; }
+.hero p { margin-top: var(--s4); font-size: 18px; color: var(--text-2); max-width: 30em; }
+.proof { list-style: none; margin: var(--s6) 0 0; padding: 0; border-top: 1px solid var(--hairline); }
+.proof li { display: flex; gap: var(--s3); align-items: center; padding: var(--s4) 0; border-bottom: 1px solid var(--hairline); color: var(--text-2); }
+.proof li svg { color: var(--text); }
+.live { margin-top: var(--s5); font-size: var(--t-sm); color: var(--muted); }
+.card-form { display: flex; flex-direction: column; gap: var(--s5); }
+.card-form h2 { font-size: var(--t-xl); }
+.preview { display: flex; gap: var(--s4); align-items: center; }
+.preview .face { width: 88px; height: 88px; border: 1px solid var(--hairline); }
+.preview p { font-size: var(--t-sm); color: var(--muted); }
+.pair { display: grid; grid-template-columns: 1fr 96px; gap: var(--s3); }
+.fine { font-size: var(--t-xs); color: var(--muted); line-height: 1.6; }
+.seg { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--hairline); border-radius: var(--r-pill); padding: 3px; }
+.seg button { min-height: 40px; border: 1px solid transparent; border-radius: var(--r-pill); background: transparent; color: var(--muted); font-size: var(--t-sm); display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+.seg button[aria-checked="true"] { border-color: var(--text); color: var(--text); font-weight: 600; }
+@media (min-width: 960px) {
+  .enter { grid-template-columns: minmax(0, 1fr) 420px; gap: var(--s8); padding-top: var(--s8); align-items: start; }
+  .hero { position: sticky; top: var(--s8); }
+  .hero h1 { font-size: 72px; }
+}
+</style>
+<body>
+<header class="top">
+  <span class="brand">Drift.</span>
+  <div class="right"><span class="xs muted">Adults 18+</span><a class="btn quiet" href="#">Sign in</a></div>
+</header>
+<main class="enter">
+  <section class="hero">
+    <h1>Flirt on<br>your terms.</h1>
+    <p>Nobody can message you until you answer their knock. Photos open only when you both say yes.</p>
+    <ul class="proof">
+      <li>{{i:knock}} You choose who can knock</li>
+      <li>{{i:lock}} Photos only when you both get closer</li>
+      <li>{{i:user}} No real name, no email, no phone number</li>
+      <li>{{i:door}} Leave and block in one tap, free, always</li>
+    </ul>
+    <p class="live">142 people here now</p>
+  </section>
+
+  <form class="card-form" aria-labelledby="mk">
+    <h2 id="mk">Make your card</h2>
+    <div class="preview">
+      <img class="face sq" src="{{f:silk_and_ash}}" alt="Your face, drawn from the name silk_and_ash">
+      <p>Your face is a mask drawn from your name. Change the name, change the face.</p>
+    </div>
+    <div class="pair">
+      <label class="field"><span class="label">Name</span><input class="input" value="silk_and_ash"></label>
+      <label class="field"><span class="label">Age</span><input class="input" value="29" inputmode="numeric"></label>
+    </div>
+    <div class="field" role="radiogroup" aria-label="I am">
+      <span class="label">I am</span>
+      <div class="chips">
+        <button type="button" class="chip" role="radio" aria-checked="true">{{i:check sm}} Woman</button>
+        <button type="button" class="chip" role="radio" aria-checked="false">Man</button>
+        <button type="button" class="chip" role="radio" aria-checked="false">Non-binary</button>
+        <button type="button" class="chip" role="radio" aria-checked="false">Couple</button>
+        <button type="button" class="chip" role="radio" aria-checked="false">Other</button>
+      </div>
+      <label class="switch-row"><span class="small t2">Hide my gender from strangers</span><span class="switch on"><span class="track"></span>On</span></label>
+    </div>
+    <div class="field" role="radiogroup" aria-label="Who can knock">
+      <span class="label">Who can knock</span>
+      <div class="seg">
+        <button type="button" role="radio" aria-checked="true">{{i:check sm}} Anyone</button>
+        <button type="button" role="radio" aria-checked="false">Members</button>
+        <button type="button" role="radio" aria-checked="false">Nobody</button>
+      </div>
+    </div>
+    <div class="field">
+      <span class="label">Here to <span class="muted">(up to 3)</span></span>
+      <div class="chips">
+        <button type="button" class="chip small" aria-pressed="true">{{i:check sm}} flirt</button>
+        <button type="button" class="chip small" aria-pressed="true">{{i:check sm}} night owls</button>
+        <button type="button" class="chip small" aria-pressed="false">dates</button>
+        <button type="button" class="chip small" aria-pressed="false">sexting</button>
+        <button type="button" class="chip small" aria-pressed="false">fwb</button>
+      </div>
+    </div>
+    <button class="btn primary wide" type="submit">Enter the room</button>
+    <p class="fine">Adults 18+ only. Consent first: block or report anyone, any time. Reports are read by real people. Your card and chats disappear when you leave.</p>
+  </form>
+</main>
+</body>

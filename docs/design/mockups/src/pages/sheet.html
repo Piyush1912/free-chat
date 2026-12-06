@@ -1,0 +1,43 @@
+<!-- Drift mono: person card -->
+<style>
+.behind { opacity: 1; }
+.sheet { gap: var(--s4); }
+.card-face { width: 152px; aspect-ratio: 1; height: auto; align-self: center; border: 1px solid var(--hairline); }
+.title { display: flex; flex-direction: column; gap: 4px; text-align: center; }
+.title h2 { font-size: 28px; }
+.about { text-align: center; color: var(--text-2); }
+.tagrow { justify-content: center; }
+.tagrow .chip { cursor: default; }
+.sheet-foot { display: flex; justify-content: center; gap: var(--s2); }
+.memory { text-align: center; font-size: var(--t-sm); color: var(--text-2); border-top: 1px solid var(--hairline); border-bottom: 1px solid var(--hairline); padding: var(--s3) 0; }
+@media (min-width: 768px) {
+  .sheet { left: 50%; right: auto; bottom: auto; top: 50%; transform: translate(-50%, -50%); width: 440px; border: 1px solid var(--edge); border-radius: 20px; padding: var(--s6); }
+  .card-face { width: 176px; }
+  .grab { display: none; }
+}
+</style>
+<body>
+<div class="app behind" aria-hidden="true">
+  <header class="top"><span class="brand">Drift.</span></header>
+  <div class="feed">
+    <div class="line"><img class="face" src="{{f:leo}}" alt=""><div class="body"><div class="head"><span class="who">leo</span><span class="meta">Man, 31 · 4 min</span></div><p class="txt">Anyone else up because the rain is loud?</p></div></div>
+    <div class="line"><img class="face" src="{{f:maya}}" alt=""><div class="body"><div class="head"><span class="who">maya</span><span class="meta">Woman, 29 · 3 min</span></div><p class="txt">Up because I chose chaos and an espresso at 9pm.</p></div></div>
+    <div class="line"><img class="face" src="{{f:zara}}" alt=""><div class="body"><div class="head"><span class="who">zara</span><span class="meta">Non-binary, 26 · 1 min</span></div><p class="txt">Tea, coffee or something stronger tonight?</p></div></div>
+  </div>
+</div>
+<div class="scrim"></div>
+<section class="sheet" role="dialog" aria-modal="true" aria-labelledby="pn">
+  <span class="grab" aria-hidden="true"></span>
+  <img class="face sq card-face" src="{{f:maya}}" alt="maya's face, a masked fox">
+  <div class="title"><h2 id="pn">maya</h2><span class="meta">Woman, 29 · London · member</span></div>
+  <p class="about">Night owl, bad influence, good listener.</p>
+  <div class="chips tagrow"><span class="chip small">flirt</span><span class="chip small">night owls</span><span class="chip small">dates</span></div>
+  <p class="memory">You talked yesterday, 14 messages.<br>You are both into night owls.</p>
+  <ul class="facts">
+    <li>{{i:knock sm}} Takes knocks from anyone</li>
+    <li>{{i:lock sm}} Has a photo you will see once you both get closer</li>
+  </ul>
+  <button class="btn primary wide">{{i:knock sm}} Knock on maya</button>
+  <div class="sheet-foot"><button class="btn quiet">{{i:block sm}} Block</button><button class="btn quiet">{{i:flag sm}} Report</button><button class="btn quiet">{{i:x sm}} Close</button></div>
+</section>
+</body>

@@ -48,22 +48,22 @@ func TestLogoutRevokesEveryToken(t *testing.T) {
 }
 
 // Register says when an email is taken (there is no email check to send a
-// neutral answer to), so it must be rate limited per network: 30 new
-// profiles in 10 minutes, shared with guest sign-up.
+// neutral answer to), and an account is kept, so a network may make only
+// three a day: a bot farm on one clean address gets no further.
 func TestRegisterIsLimitedPerNetwork(t *testing.T) {
 	svc, _, _ := newService()
 	ctx := context.Background()
 	var err error
-	for i := range 31 {
+	for i := range 4 {
 		_, err = svc.Register(ctx, auth.Registration{
 			Profile: profile(fmt.Sprintf("member%d", i)), Email: fmt.Sprintf("m%d@example.com", i),
 			Password: "hunter22!", Origin: home, Entry: agreed,
 		})
-		if i < 30 && err != nil {
+		if i < 3 && err != nil {
 			t.Fatalf("sign-up %d: %v", i, err)
 		}
 	}
-	if !errors.Is(err, auth.ErrTooManySignups) {
-		t.Fatalf("31st sign-up: %v, want too many", err)
+	if !errors.Is(err, auth.ErrTooManyAccounts) {
+		t.Fatalf("4th account: %v, want too many accounts", err)
 	}
 }

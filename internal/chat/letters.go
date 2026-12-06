@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/v3danth/free-chat/internal/letters"
@@ -9,18 +10,15 @@ import (
 )
 
 // sendLetter stores a letter that arrives LetterDelay later. Letters need
-// an open chat, so nobody can be written to by a stranger, and both sides
-// must be members, whose ids outlive a visit.
+// an open chat, or one that ended less than letterWindow ago, so nobody
+// can be written to by a stranger, and both sides must be members, whose
+// ids outlive a visit.
 func (h *Hub) sendLetter(c *Client, cmd letterCmd) error {
 	h.mu.RLock()
-	peer, _, err := h.openPeerLocked(c, cmd.to)
-	members := err == nil && c.user.Kind == user.KindMember && peer.user.Kind == user.KindMember
+	err := h.letterRefusalLocked(c, cmd.to, time.Now())
 	h.mu.RUnlock()
-	switch {
-	case err != nil:
+	if err != nil {
 		return err
-	case !members:
-		return errLetterKinds
 	}
 
 	out, err := h.prepare(c, cmd.content, 0, cmd.confirm, destination{user: cmd.to})
@@ -34,6 +32,23 @@ func (h *Hub) sendLetter(c *Client, cmd letterCmd) error {
 	}
 	c.deliver(encode(letterSentEvent{Type: "letter_sent", To: cmd.to, DeliverAt: l.DeliverAt.Unix()}))
 	return nil
+}
+
+// letterRefusalLocked is why c may not write a letter to target now, or
+// nil when it may. The caller holds h.mu.
+func (h *Hub) letterRefusalLocked(c *Client, target uint64, now time.Time) error {
+	peer, _, err := h.openPeerLocked(c, target)
+	switch {
+	case err == nil && !canExchangeLetters(c.user, peer.user):
+		return errLetterKinds
+	case err == nil:
+		return nil
+	case errors.Is(err, errNotOpen) && c.user.Kind != user.KindMember:
+		return errLetterKinds
+	case errors.Is(err, errNotOpen) && h.mayLetterAfterLocked(c, target, now):
+		return nil // the note exists only between members (recordEndedLocked)
+	}
+	return err
 }
 
 // DeliverLetter hands a due letter to its recipient if they are online. A

@@ -52,6 +52,11 @@ type Client struct {
 	// places are this person's place rooms, city first (places.go). Set
 	// before the client is registered and never changed.
 	places []uint64
+	// city is the name of the city this socket connects from, the same
+	// as its city room's (cityRoomName). It is kept even when the person
+	// hides it, so turning the setting off shows it again at once. Never
+	// changed.
+	city string
 	// tagRooms are the rooms for the tags on this person's card, as they
 	// were when the socket connected.
 	tagRooms []uint64
@@ -73,9 +78,10 @@ type Client struct {
 	spam    spamRecord
 }
 
-func newClient(u user.User, blocked map[uint64]struct{}, conn *websocket.Conn, stats *hubStats) *Client {
+func newClient(u user.User, blocked map[uint64]struct{}, conn *websocket.Conn, stats *hubStats, city string) *Client {
 	c := &Client{
 		uid:     u.ID,
+		city:    city,
 		stats:   stats,
 		conn:    conn,
 		send:    make(chan []byte, sendBuffer),
@@ -93,6 +99,9 @@ func newClient(u user.User, blocked map[uint64]struct{}, conn *websocket.Conn, s
 // holds Hub.mu, or owns c before it is registered.
 func (c *Client) refreshCardLocked() {
 	card := user.ToCard(c.user, c.since)
+	if !c.user.Settings.HideCity {
+		card.City = c.city
+	}
 	c.card, c.compact = encode(card), compactCard(card)
 }
 

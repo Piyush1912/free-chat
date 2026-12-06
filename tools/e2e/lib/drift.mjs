@@ -84,7 +84,7 @@ export const helloCount = (page) => page.evaluate(() => window.__e2e?.hellos || 
 
 export async function waitLive(page, after = 0) {
   await until(async () => (await helloCount(page)) > after, 'the server\'s hello');
-  await seen(page, '#room-input');
+  await seen(page, '#stage');
 }
 
 // enterWithToken resumes a saved login, the way a returning visitor does:
@@ -118,8 +118,10 @@ export const fakeSocketDown = (page) => page.evaluate(() => {
   Object.defineProperty(ws, 'readyState', { get: () => WebSocket.CLOSING });
 });
 
-// sayInRoom sends a room line and waits for the server to echo it.
+// sayInRoom sends a room line from the Lounge and waits for the server to
+// echo it.
 export async function sayInRoom(page, text) {
+  await showSide(page, 'Lounge');
   await page.fill('#room-input', text);
   await page.press('#room-input', 'Enter');
   return seen(page, '#feed .line .text', { text });
@@ -128,17 +130,15 @@ export async function sayInRoom(page, text) {
 // lineId is the server id of the room line with this text.
 export const lineId = (page, text) => page.locator('#feed .line', { hasText: text }).last().getAttribute('data-id');
 
-// showSide shows the Here now or Chats pane: a side tab on a wide screen,
-// a bottom tab on a phone.
+// showSide shows the Tonight, Lounge or Chats tab: in the top bar on a
+// wide screen, along the bottom on a phone.
 export async function showSide(page, label) {
-  const side = page.locator('#side .tabs .tab', { hasText: label });
-  if (await side.isVisible()) await side.click();
-  else await page.locator('#mobile-tabs .tab', { hasText: label }).click();
+  await page.locator('.main-tabs .tab:visible', { hasText: label }).click();
 }
 
-// cardOf is someone's card in the Here now pane.
+// cardOf is someone's card on Tonight.
 export async function cardOf(page, userId) {
-  await showSide(page, 'Here now');
+  await showSide(page, 'Tonight');
   return seen(page, `.pcard:has([data-key="knock-${userId}"])`);
 }
 
@@ -177,8 +177,8 @@ export async function openChatFromList(page, userId) {
 // openDoor has a knock on b and b reply, so both sides end with an open chat.
 export async function openDoor(a, b, aUser, bUser) {
   await knock(a.page, bUser.id, `hello from ${aUser.name}`);
-  await seen(b.page, '#knocks .knock-card', { text: aUser.name });
-  await b.page.locator('#knocks .knock-card button', { hasText: 'Answer' }).click();
+  await seen(b.page, '#toasts .toast', { text: `${aUser.name} knocked` });
+  await b.page.locator('#toasts .toast', { hasText: aUser.name }).locator('.toast-act', { hasText: 'See' }).click();
   await waitPhase(b.page, aUser.id, 'incoming');
   await writeInChat(b.page, `hi ${aUser.name}`);
   await waitPhase(b.page, aUser.id, 'open');
@@ -187,10 +187,10 @@ export async function openDoor(a, b, aUser, bUser) {
 
 // getCloser presses Get closer on both sides of an open chat.
 export async function getCloser(a, b, aUser, bUser) {
-  await a.page.locator(`.convo[data-peer="${bUser.id}"] .ladder button`, { hasText: 'Get closer' }).click();
-  await seen(a.page, '.ladder .ladder-note', { text: `Waiting for ${bUser.name}` });
-  await b.page.locator(`.convo[data-peer="${aUser.id}"] .ladder button`, { hasText: 'Get closer too' }).click();
-  for (const page of [a.page, b.page]) await seen(page, '.ladder .ladder-note', { text: 'Photos are open' });
+  await a.page.locator(`.convo[data-peer="${bUser.id}"] .closer-bar button`, { hasText: 'Get closer' }).click();
+  await seen(a.page, '.closer-bar', { text: `Waiting for ${bUser.name}` });
+  await b.page.locator(`.convo[data-peer="${aUser.id}"] .closer-bar button`, { hasText: 'Get closer' }).click();
+  for (const page of [a.page, b.page]) await seen(page, '.closer-bar', { text: 'You are close' });
 }
 
 // dialogOpen is the open dialog (sheets are dialogs too).
@@ -289,4 +289,47 @@ export async function uploadAs(base, p, file) {
   const res = await fetch(`${base}/media/upload`, { method: 'POST', headers: { Authorization: `Bearer ${p.token}`, 'X-Forwarded-For': p.ip }, body: form });
   assert(res.status === 201, `upload got ${res.status}`);
   return res.json();
+}
+
+// openMe opens Me and, when row is given, that row's panel.
+export async function openMe(page, row) {
+  await page.click('.me-pill');
+  const list = await seen(page, 'dialog[open] .sheet-list');
+  // Whole text: "My card" is also inside "Save my card".
+  if (row) await list.locator('.sheet-item', { hasText: new RegExp(`^${row}$`) }).click();
+}
+
+// leaveDrift leaves through Me, confirming once.
+export async function leaveDrift(page) {
+  await openMe(page, 'Leave Drift');
+  await page.locator('dialog[open] button.danger', { hasText: 'Leave Drift' }).click();
+}
+
+// meName is the name on the open Me list, read without opening anything else.
+export async function meName(page) {
+  await page.click('.me-pill');
+  const name = await (await seen(page, 'dialog[open] .sheet-head b')).innerText();
+  await page.keyboard.press('Escape');
+  return name;
+}
+
+// openShare opens the Share sheet of the open, close chat.
+export async function openShare(page) {
+  await page.locator('.convo .composer .share-btn').click();
+  return seen(page, 'dialog[open] .sheet-list', { text: 'Photo' });
+}
+
+// pickSharePhoto chooses a photo through the chat's Share sheet. After a
+// failed upload the sheet stays open, so its file input is used again.
+export async function pickSharePhoto(page, file) {
+  if (!(await page.locator('#share-photo').count())) await openShare(page);
+  await page.setInputFiles('#share-photo', file);
+}
+
+// sendPlainPhoto sends a private photo that is not view once. The app
+// always sends view once now, so only a raw frame does this.
+export async function sendPlainPhoto(base, p, to, file) {
+  const up = await uploadAs(base, p, file);
+  await sendRaw(p.page, { type: 'dm', to, media_id: up.id });
+  return up;
 }

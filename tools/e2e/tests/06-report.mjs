@@ -149,22 +149,11 @@ export default [
     await toastSeen(b.page, 'Thanks. A moderator will look at it.');
   }),
 
-  test('report: a room photo and a profile photo seen after getting closer are reported as photos', [
+  test('report: a chat photo and a profile photo seen after getting closer are reported as photos', [
     'REPORT-16', 'REPORT-17', 'PERSON-10',
   ], async (t) => {
     const a = await t.person({ label: 'Ida', kind: 'member' });
     const b = await t.person({ label: 'Jon', kind: 'member' });
-    t.step('a room photo, from the viewer');
-    const up = await uploadAs(t.base, a, photoFile(61));
-    await sendRaw(a.page, { type: 'chat', room_id: 1, media_id: up.id });
-    await seen(a.page, '#feed .line.mine .shot-btn');
-    const shot = `#feed .line[data-id="${await a.page.locator('#feed .line.mine').last().getAttribute('data-id')}"] .shot-btn`;
-    await (await seen(b.page, `${shot}.veiled`)).click();
-    await (await seen(b.page, `${shot}:not(.veiled)`)).click();
-    await b.page.locator('dialog.lightbox[open] .viewer-foot button', { hasText: 'Report photo' }).click();
-    await dialogOpen(b.page, 'What is wrong?');
-    const room = await reportSent(b.page);
-    assert(room.target_type === 'media' && room.target_id === up.id, `the room photo was reported as ${JSON.stringify(room)}`);
     t.step('no Report photo before getting closer');
     const photoId = await givePhoto(t.base, b, 62);
     await cardOf(a.page, b.user.id);
@@ -173,10 +162,18 @@ export default [
     assert(!(await a.page.locator(`[data-key="report-photo-${b.user.id}"]`).count()), 'Report photo showed before the photo did');
     await a.page.keyboard.press('Escape');
     await unseen(a.page, 'dialog[open]');
-    t.step('their profile photo, from their sheet');
     await openDoor(a, b, a.user, b.user);
     await getCloser(a, b, a.user, b.user);
-    await showSide(a.page, 'Here now');
+    t.step('a photo in the chat, from the viewer');
+    const up = await uploadAs(t.base, a, photoFile(61));
+    await sendRaw(a.page, { type: 'dm', to: b.user.id, media_id: up.id });
+    await (await seen(b.page, '.bubbles .msg:not(.mine) .shot-btn')).click();
+    await b.page.locator('dialog.lightbox[open] .viewer-foot button', { hasText: 'Report photo' }).click();
+    await dialogOpen(b.page, 'What is wrong?');
+    const chat = await reportSent(b.page);
+    assert(chat.target_type === 'media' && chat.target_id === up.id, `the chat photo was reported as ${JSON.stringify(chat)}`);
+    t.step('their profile photo, from their sheet');
+    await showSide(a.page, 'Tonight');
     await a.page.click(`[data-key="card-${b.user.id}"]`);
     await a.page.click(`[data-key="report-photo-${b.user.id}"]`);
     await dialogOpen(a.page, 'What is wrong?');

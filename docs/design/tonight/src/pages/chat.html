@@ -1,0 +1,32 @@
+<!-- Chat / Get closer -->
+<style>
+.list-head { padding: var(--space-16) var(--space-16) var(--space-8); font-size: var(--type-14); font-weight: 600; color: var(--color-text-secondary); }
+</style>
+<body>
+<div class="app">
+  <div class="desk-only desk-flex" style="flex-direction:column">{{top:chats}}</div>
+  <div class="app__body">
+    <section class="chats-list desk-only desk-flex" aria-label="Chats">
+      <div class="scroll">
+        <h2 class="list-head">Knocks for you</h2>
+        {{row:leo|knock|Saw you are a night owl. Best thing to eat at 2am, go.|2 min|1|}}
+        <h2 class="list-head">Chats</h2>
+        {{row:amara|read|I want to get closer|now||current}}
+        {{row:zara|read|You: ha, same|12 min||}}
+        {{row:kenji|waiting|You: Which bookshop? I need a new favourite.|20 min||}}
+      </div>
+    </section>
+    <main class="app__main">
+      <header class="convo-head"><a class="icon-button phone-only" href="chats.html" aria-label="Back to chats">{{i:back}}</a>{{m:amara 40}}<p class="convo-head__id"><b>amara</b><span>{{ga:amara}} <span class="dot-sep"></span>here</span></p><button class="button button--s" type="button">Leave</button></header>
+      <div class="closer-bar closer-bar--asked"><p><span><b>amara wants to get closer.</b> Yes opens photos and voice notes for you both.</span></p><button class="button button--s button--primary" type="button">Get closer</button></div>
+      <div class="scroll"><div class="thread">
+        <div class="message message--mine message--first"><span class="bubble__label">Your knock</span><p class="bubble bubble--knock">Night shift too? What keeps you awake, the job or the people?</p></div>
+        <div class="message message--first"><p class="bubble">The people. Mostly the one who microwaves fish at 3am.</p></div>
+                <div class="message message--mine message--first"><p class="bubble">Honestly? Hoping someone like you would knock back.</p></div>
+        <div class="message message--first"><p class="bubble">Smooth. I like it.</p><span class="stamp">1 min</span></div>
+      </div></div>
+      <form class="composer"><input class="input" placeholder="Message amara" aria-label="Message amara"><button class="icon-button icon-button--ring" type="button" aria-label="Send">{{i:send}}</button></form>
+    </main>
+  </div>
+</div>
+</body>

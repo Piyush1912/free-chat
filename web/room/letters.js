@@ -21,7 +21,7 @@ export function keepLetter(letter) {
 // composeLetter opens the sheet to write to peerId; draft refills it after
 // a RECONSIDER asked the writer to look again.
 export function composeLetter(peerId, draft = '') {
-  const peer = state.convos.get(peerId)?.peer;
+  const peer = state.convos.get(peerId)?.peer ?? state.letterTo.get(peerId) ?? state.archive.get(peerId)?.peer;
   if (!peer) return;
   const body = h('textarea', { class: 'input', rows: 8, maxlength: 1000, value: draft, placeholder: t('letterPh', { name: peer.name }) });
   formSheet({
@@ -33,6 +33,11 @@ export function composeLetter(peerId, draft = '') {
     },
   });
 }
+
+// canLetterAfter: I may still write one letter to peerId, whose chat with
+// me ended within the last day (the server's hello.letter_to and
+// door_closed.letter_until say until when).
+export const canLetterAfter = (peerId) => state.me?.kind === 'member' && (state.letterTo.get(peerId)?.until || 0) * 1000 > Date.now();
 
 const isLetterAnswer = (f) => f.type === 'letter_sent' || f.type === 'error';
 

@@ -19,14 +19,13 @@ export function forgetProfile() {
 
 export const savedProfile = () => readJSON(PROFILE_KEY);
 
-// draftFromProfile prefills the enter form from the last visit on this
+// draftFromProfile prefills the enter card from the last visit on this
 // device; a ?name= link still wins, since it names a new visitor.
 export function draftFromProfile(profile, linkName) {
   return {
-    mode: profile?.kind === 'member' ? 'signin' : 'guest', // guest | join | signin
-    name: linkName || profile?.name || '',
-    age: profile?.age ? String(profile.age) : '', gender: profile?.gender || '', tags: [...(profile?.tags || [])], terms: false,
-    location: profile?.location || '', about: profile?.about || '', email: profile?.email || '', photo: null,
+    mode: profile?.kind === 'member' && !linkName ? 'signin' : 'guest',
+    name: linkName || profile?.name || '', tags: [...(profile?.tags || [])], agreed: false,
+    age: profile?.age ? String(profile.age) : '', gender: profile?.gender || '', email: profile?.email || '',
   };
 }
 

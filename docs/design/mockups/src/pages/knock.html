@@ -1,0 +1,73 @@
+<!-- Drift mono: knocks -->
+<style>
+.board { display: grid; gap: var(--s6); padding: var(--s5) var(--s4) var(--s7); }
+.frame { border: 1px solid var(--hairline); border-radius: var(--r-lg); display: flex; flex-direction: column; min-height: 560px; overflow: hidden; }
+.frame .grow { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; }
+.pad { padding: var(--s5); display: flex; flex-direction: column; gap: var(--s4); }
+.who-big { display: flex; align-items: center; gap: var(--s3); }
+.who-big .face { width: 56px; height: 56px; }
+.knock-msg { align-self: flex-start; padding: var(--s3) var(--s4); border: 1px solid var(--hairline); border-radius: 20px 20px 20px 6px; font-size: 17px; }
+.knock-msg.mine { align-self: flex-end; border-color: var(--edge); border-radius: 20px 20px 6px 20px; }
+.row-btns { display: flex; gap: var(--s2); }
+.open-banner { display: flex; gap: var(--s3); align-items: center; padding: var(--s3) var(--s4); border-top: 1px solid var(--hairline); border-bottom: 1px solid var(--hairline); }
+.open-banner .face { width: 44px; height: 44px; }
+@media (min-width: 1024px) { .board { grid-template-columns: repeat(4, 1fr); padding: var(--s6) var(--s5); } }
+</style>
+<body>
+<header class="top"><span class="brand">Drift.</span><span class="small muted">Knock states</span></header>
+<main class="board">
+  <div>
+    <p class="mock-label">1. Write a knock</p>
+    <section class="frame" aria-labelledby="k1">
+      <div class="pad">
+        <div class="who-big"><img class="face" src="{{f:maya}}" alt=""><div><h3 id="k1">Knock on maya</h3><span class="meta">Woman, 29 · takes knocks from anyone</span></div></div>
+        <p class="small t2">Your first message is a knock. Make it count: you get one until they reply.</p>
+        <textarea class="input" rows="4" aria-label="Your knock">Up because you chose chaos? Same. What is the espresso's excuse?</textarea>
+        <div class="field"><span class="label">Need an opener?</span>
+          <div class="chips"><button class="chip small">What kept you up tonight?</button><button class="chip small">What song is stuck in your head?</button></div>
+        </div>
+      </div>
+      <div class="grow"><div class="pad"><button class="btn primary wide">Send knock</button><button class="btn quiet">Cancel</button></div></div>
+    </section>
+  </div>
+
+  <div>
+    <p class="mock-label">2. Knock sent, waiting</p>
+    <section class="frame">
+      <div class="convo-head"><img class="face" src="{{f:maya}}" alt="" width="40" height="40"><div class="id"><b>maya</b><span class="meta">Woman, 29 · here</span></div><button class="icon-btn" aria-label="More">{{i:more}}</button></div>
+      <div class="grow"><div class="pad">
+        <div class="knock-msg mine">Up because you chose chaos? Same. What is the espresso's excuse?</div>
+        <p class="small muted" style="align-self:flex-end;display:flex;gap:6px;align-items:center">{{i:clock sm}} Knock sent. You can write more once maya replies.</p>
+      </div></div>
+      <div class="composer"><input class="input" disabled placeholder="Waiting for maya" aria-label="Message, locked until maya replies"><button class="send" disabled aria-label="Send">{{i:lock sm}}</button></div>
+    </section>
+  </div>
+
+  <div>
+    <p class="mock-label">3. Someone knocked on you</p>
+    <section class="frame">
+      <div class="convo-head"><img class="face" src="{{f:leo}}" alt="" width="40" height="40"><div class="id"><b>leo knocked</b><span class="meta">Man, 31 · London · member</span></div><button class="icon-btn" aria-label="Report leo">{{i:flag}}</button></div>
+      <div class="grow"><div class="pad">
+        <div class="knock-msg">Rain, wine and a terrible film. You?</div>
+        <p class="small muted">Nobody can write to you twice before you answer. Reply to open the chat, or decline and they are not told why.</p>
+        <div class="row-btns"><button class="btn quiet">Decline</button><button class="btn quiet">{{i:block sm}} Block</button></div>
+      </div></div>
+      <div class="composer"><input class="input" placeholder="Reply to open the door..." value="Terrible films are the best films."><button class="send ready" aria-label="Send reply">{{i:send}}</button></div>
+    </section>
+  </div>
+
+  <div>
+    <p class="mock-label">4. The door is open</p>
+    <section class="frame">
+      <div class="convo-head"><img class="face" src="{{f:leo}}" alt="" width="40" height="40"><div class="id"><b>leo</b><span class="meta">Man, 31 · here</span></div><button class="btn panic small" style="padding:0 var(--s3)">{{i:door sm}} Leave</button></div>
+      <div class="ladder"><ol class="steps"><li class="step done"><span class="dot">{{i:check sm}}</span>Face</li><li class="join"></li><li class="step now"><span class="dot"></span>Talk</li><li class="join"></li><li class="step"><span class="dot">{{i:lock sm}}</span>Photos</li></ol><button class="btn">Get closer</button></div>
+      <div class="grow"><div class="bubbles">
+        <div class="msg first"><div class="bubble">Rain, wine and a terrible film. You?</div></div>
+        <div class="msg mine first"><div class="bubble">Terrible films are the best films.</div></div>
+        <div class="open-banner" style="margin-top:var(--s4);padding-left:0;padding-right:0"><img class="face" src="{{f:leo}}" alt=""><p class="small t2">The door is open. Get closer when you both want to.</p></div>
+      </div></div>
+      <div class="composer"><input class="input" placeholder="Message..."><button class="send" aria-label="Send">{{i:send}}</button></div>
+    </section>
+  </div>
+</main>
+</body>

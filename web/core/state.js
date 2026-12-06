@@ -4,7 +4,7 @@
 // every other module keeps its own state private behind functions.
 
 import { createMachine } from './machine.js';
-import { PLAIN_KEY, TOKEN_KEY } from './keys.js';
+import { TOKEN_KEY } from './keys.js';
 import { createPhotoCache, fetchImage } from '../media/private-image.js';
 import { draftFromProfile, savedProfile } from '../session/profile.js';
 import { readStore } from './store.js';
@@ -17,34 +17,31 @@ export const state = {
   me: null,
   online: new Map(), // id -> Card
   rooms: [],         // { id, name }: the open rooms, as the server lists them
+  places: [],        // { id, name }: my city then my country, from hello
+  busy: null,        // { place_id, from_utc, to_utc }: the busiest hours, when the server has a week of data
+  letterTo: new Map(), // peer id -> { name, until }: ended chats a member may still write one letter to
   roomId: MAIN_ROOM, // the room this device is in
   feed: [],          // room chat events, oldest first
   convos: new Map(), // peer id -> { peer, msgs, phase, unread, ladder, knockSeen }
   archive: new Map(), // peer id -> { peer, msgs, ts }: ended chats kept on this device
   active: null,      // peer id of the open chat
-  view: 'room',      // mobile: room | people | chats
-  side: 'people',    // desktop right pane: people | chats
+  view: 'people',    // the tab showing: people (Tonight) | room (Lounge) | chats
+  side: 'people',    // the pane Tonight and Chats share: people | chats
   ws: null,
   retry: 0,
   pace: null,        // { lines, seconds }: the server's burst limit, from hello
   mentions: 0,       // mentions of me not yet seen in the room
   unseenFeed: 0,     // room lines that arrived while scrolled up
-  gifSearchOff: false, // the server has no GIF library configured
   unveiled: new Set(), // room image ids someone tapped to see
   spent: new Set(),  // view-once message ids I opened (or that the server says are gone)
   openedByThem: new Set(), // my view-once message ids someone opened
   lastText: null,    // the last text frame sent, to resend after RECONSIDER
-  metBefore: new Map(), // peer id -> { ts, count }: chats from earlier visits
-  promises: [],      // { id, name, ts }: people to pick it up with tomorrow
-  greeted: new Set(), // promised people already announced this visit
   letters: [],       // { id, from, name, content, sent_at, read }
-  notes: {},         // peer id -> my note about them, kept on this device
   blocked: [],       // { id, name }: people I blocked, kept on this device so I can unblock them
-  plain: readStore(PLAIN_KEY) === '1', // the closeness glow is switched off
 };
 
-// enterDraft keeps what was typed while switching between the three ways
-// in. It outlives a session, so Leave on a shared computer resets it.
+// enterDraft keeps what was typed on the enter card and the sign-in
+// sheet. It outlives a session, so Leave on a shared computer resets it.
 export const enterDraft = draftFromProfile(savedProfile(), new URLSearchParams(window.location.search).get('name'));
 
 // photos holds profile photos as object URLs for CSS backgrounds.

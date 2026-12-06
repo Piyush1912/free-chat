@@ -21,7 +21,7 @@ import (
 var schema string
 
 // schemaVersion is stored in PRAGMA user_version once schema.sql is loaded.
-const schemaVersion = 8
+const schemaVersion = 10
 
 // upgrades bring a database from the version it is keyed by to the next,
 // so a dev database keeps its accounts across a small schema change.
@@ -64,6 +64,25 @@ var upgrades = map[int]string{
 	CREATE INDEX idx_messages_media ON messages (media_id) WHERE media_id IS NOT NULL;`,
 	7: `ALTER TABLE rooms ADD COLUMN place TEXT NULL;
 	CREATE UNIQUE INDEX uniq_room_place ON rooms (place) WHERE place IS NOT NULL;`,
+	// SQLite cannot alter a CHECK, and rebuilding users would cascade
+	// deletes through every table that points at it. Widening the list of
+	// allowed values leaves every stored row valid, so the table's own SQL
+	// is edited in place, the way the SQLite docs describe for such
+	// changes (sqlite.org/lang_altertable.html, section 7); upgrade then
+	// bumps schema_version so every connection reads the new SQL.
+	8: `ALTER TABLE users ADD COLUMN hide_city INTEGER NOT NULL DEFAULT 0;
+	PRAGMA writable_schema = ON;
+	UPDATE sqlite_schema SET sql = replace(sql, '''members'', ''nobody'')', '''members'', ''nobody'', ''women'', ''men'')')
+	WHERE type = 'table' AND name = 'users';
+	PRAGMA writable_schema = OFF;`,
+	9: `CREATE TABLE place_hours (
+		place     TEXT NOT NULL,
+		hour      INTEGER NOT NULL CHECK (hour BETWEEN 0 AND 23),
+		samples   INTEGER NOT NULL,
+		people    INTEGER NOT NULL,
+		last_slot INTEGER NOT NULL,
+		PRIMARY KEY (place, hour)
+	) WITHOUT ROWID;`,
 }
 
 // DefaultMaxConns sizes the pool. WAL lets readers run beside the one
@@ -182,6 +201,9 @@ func upgrade(ctx context.Context, db *sql.DB, version int) error {
 			return fmt.Errorf("upgrade schema from %d: %w", v, err)
 		}
 	}
+	if err := bumpSchemaCookie(ctx, tx); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, fmt.Sprintf(`PRAGMA user_version = %d`, schemaVersion)); err != nil {
 		return fmt.Errorf("set schema version: %w", err)
 	}
@@ -189,6 +211,20 @@ func upgrade(ctx context.Context, db *sql.DB, version int) error {
 		return fmt.Errorf("commit upgrade: %w", err)
 	}
 	slog.Info("database upgraded", "from", version, "to", schemaVersion)
+	return nil
+}
+
+// bumpSchemaCookie raises PRAGMA schema_version by one. An upgrade that
+// edits sqlite_schema directly is otherwise invisible to the connection
+// that ran it, which keeps its parsed copy of the old schema.
+func bumpSchemaCookie(ctx context.Context, tx *sql.Tx) error {
+	var cookie int
+	if err := tx.QueryRowContext(ctx, `PRAGMA schema_version`).Scan(&cookie); err != nil {
+		return fmt.Errorf("read schema cookie: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, fmt.Sprintf(`PRAGMA schema_version = %d`, cookie+1)); err != nil {
+		return fmt.Errorf("bump schema cookie: %w", err)
+	}
 	return nil
 }
 

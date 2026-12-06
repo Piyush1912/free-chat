@@ -28,6 +28,27 @@ func (h *Hub) OnlineUser(uid uint64) (user.User, bool) {
 	return c.user, true
 }
 
+// selfWithCity is what u sees about themselves: their own city too, even
+// when they hide it from others, so the settings screen can name what is
+// hidden.
+func selfWithCity(u user.User, city string) user.Self {
+	self := user.ToSelf(u)
+	self.City = city
+	return self
+}
+
+// selfOf is u's Self with the city of their live socket. The city is
+// never stored, so only the hub knows it; offline, there is none.
+func (h *Hub) selfOf(u user.User) user.Self {
+	h.mu.RLock()
+	var city string
+	if c, ok := h.clients[u.ID]; ok {
+		city = c.city
+	}
+	h.mu.RUnlock()
+	return selfWithCity(u, city)
+}
+
 // IsNameOnline reports whether someone connected answers to name. Sign-up
 // asks before handing out a name, and then takes the name over in the
 // users table, so both must agree on when two names are the same: case

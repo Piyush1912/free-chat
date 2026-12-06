@@ -121,11 +121,19 @@ func (r RegisterRequest) Parse() (Registration, error) {
 	if err != nil {
 		return Registration{}, err
 	}
-	// bcrypt only uses the first 72 bytes and rejects longer input.
-	if len(r.Password) < 8 || len(r.Password) > 72 {
-		return Registration{}, errPassword
+	if err := checkPassword(r.Password); err != nil {
+		return Registration{}, err
 	}
 	return Registration{Profile: profile, Email: email, Password: r.Password}, nil
+}
+
+// checkPassword is the one password rule, for sign-up, upgrade and change.
+// bcrypt only uses the first 72 bytes and rejects longer input.
+func checkPassword(password string) error {
+	if len(password) < 8 || len(password) > 72 {
+		return errPassword
+	}
+	return nil
 }
 
 type loginRequest struct {
