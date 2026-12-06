@@ -301,3 +301,58 @@ func BenchmarkServeAppJS(b *testing.B) {
 		})
 	}
 }
+
+// A module only loaded with import() (the staff desk) must stay out of
+// app.js and be served as its own content-hashed chunk, kept forever.
+func TestLazyImportIsSplitIntoACachedChunk(t *testing.T) {
+	root := newModuleSite(t)
+	writeFiles(t, root, map[string]string{
+		"app.js":       "import { greeting } from './state.js';\ndocument.body.append(greeting);\nexport const openDesk = () => import('./desk/desk.js');\n",
+		"desk/desk.js": "export const deskText = 'only for staff desk';\n",
+	})
+	s, err := NewBundled(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := get(s, "/app.js", nil).Body.String()
+	if strings.Contains(app, "only for staff desk") {
+		t.Fatalf("the lazy module was put in app.js: %q", app)
+	}
+	chunk := regexp.MustCompile(`chunk-[A-Z0-9]+\.js`).FindString(app)
+	if chunk == "" {
+		t.Fatalf("app.js names no chunk: %q", app)
+	}
+	rec := get(s, "/"+chunk, nil)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "only for staff desk") {
+		t.Fatalf("chunk %s: %d %q", chunk, rec.Code, rec.Body.String())
+	}
+	if cc := rec.Header().Get("Cache-Control"); !strings.Contains(cc, "immutable") {
+		t.Fatalf("chunk Cache-Control = %q, want cached forever", cc)
+	}
+	if page := get(s, "/", nil).Body.String(); strings.Contains(page, chunk) {
+		t.Fatalf("the page preloads the lazy chunk %s: %q", chunk, page)
+	}
+}
+
+// Code shared by app.js and a lazy module lands in a chunk app.js needs at
+// startup; the page preloads it so it does not wait for app.js first.
+func TestPagePreloadsSharedStartupChunk(t *testing.T) {
+	root := newModuleSite(t)
+	writeFiles(t, root, map[string]string{
+		"app.js":       "import { greeting } from './state.js';\ndocument.body.append(greeting);\nexport const openDesk = () => import('./desk/desk.js');\n",
+		"desk/desk.js": "import { greeting } from '../state.js';\nexport const deskText = greeting + ' desk';\n",
+	})
+	s, err := NewBundled(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := get(s, "/app.js", nil).Body.String()
+	shared := regexp.MustCompile(`from\s*"\./(chunk-[A-Z0-9]+\.js)"`).FindStringSubmatch(app)
+	if shared == nil {
+		t.Fatalf("app.js imports no shared chunk: %q", app)
+	}
+	page := get(s, "/", nil).Body.String()
+	if !strings.Contains(page, `<link rel="modulepreload" href="/`+shared[1]+`">`) {
+		t.Fatalf("page does not preload %s: %q", shared[1], page)
+	}
+}

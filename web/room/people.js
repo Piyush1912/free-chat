@@ -89,7 +89,7 @@ export function peoplePane() {
     quiet: sections[0].people.length < QUIET, strips: new Map(),
   };
   const count = hereNowCount();
-  const wrap = h('div', { class: 'people tonight' },
+  const wrap = h('div', { class: 'people tonight', onclick: onTonightClick },
     reachBar(() => renderSide()),
     h('div', { class: 'tonight-head' },
       h('h2', {}, place ? t('tonightIn', { place }) : t('tonight')),
@@ -250,12 +250,25 @@ function knockRefusal(card, c) {
 
 // knockButton leads to a chat with someone. When their setting turns me
 // away it stays in place, off, and its label says why.
+// onclick may be null when a listener further up handles the press (the
+// Tonight list, see onTonightClick); data-act says what the press does.
 function knockButton(card, c, cls, onclick, key = null) {
   const refusal = knockRefusal(card, c);
   if (refusal) {
     return h('button', { class: `${cls} knock-off`, type: 'button', 'data-key': key, disabled: true, 'aria-disabled': 'true', title: refusal }, refusal);
   }
-  return h('button', { class: cls, type: 'button', 'data-key': key, onclick }, knockLabel(c));
+  return h('button', { class: cls, type: 'button', 'data-key': key, 'data-act': 'knock', onclick }, knockLabel(c));
+}
+
+// onTonightClick is the one click listener for every card on Tonight. With
+// thousands online, one listener on the list instead of two per card makes
+// building the list cheaper; each button says what it does in data-act.
+function onTonightClick(e) {
+  const button = e.target.closest('button[data-act]');
+  const id = Number(button?.closest('.pcard')?.dataset.person);
+  if (!id || button.disabled) return;
+  if (button.dataset.act === 'open') openPerson(id);
+  else openChat(id);
 }
 
 // personCard is one person on Tonight: the mask, the name, "Woman, 29",
@@ -266,14 +279,14 @@ function personCard(card) {
   const role = staffRole(card);
   return h('div', { class: 'pcard', 'data-person': card.id },
     h('button', {
-      type: 'button', class: 'photo', 'aria-label': role ? `${card.name}, ${STAFF_ROLES[role]}` : card.name, 'data-key': `card-${card.id}`, onclick: () => openPerson(card.id),
+      type: 'button', class: 'photo', 'aria-label': role ? `${card.name}, ${STAFF_ROLES[role]}` : card.name, 'data-key': `card-${card.id}`, 'data-act': 'open',
       style: cardPicture(card, c),
     }, role ? staffBadge(role, 'pill staff') : null),
     h('div', { class: 'info' },
       h('span', { class: 'name' }, whoName(card, 'span', {}, { badge: false })),
       h('span', { class: 'sub' }, genderAge(card)),
       card.about ? h('span', { class: 'about' }, card.about) : null,
-      knockButton(card, c, 'btn sm', () => openChat(card.id), `knock-${card.id}`)));
+      knockButton(card, c, 'btn sm', null, `knock-${card.id}`)));
 }
 
 // openPerson shows someone's card in a sheet: one white Knock, and Block

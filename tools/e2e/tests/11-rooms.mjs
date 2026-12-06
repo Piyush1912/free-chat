@@ -1,5 +1,5 @@
-// Rooms admins open and close, and which room the Lounge shows (one room,
-// no picker). Opening, renaming and closing need an admin,
+// Rooms admins open and close, which room the Lounge shows, and the Rooms
+// sheet behind the Lounge's title, where people switch, join and leave. Opening, renaming and closing need an admin,
 // and there is no staff account to test with, so these run against the
 // fake desk (lib/fake-desk.mjs). It answers /admin/rooms and, like the hub,
 // pushes the new room list to the page; the page itself is the real one.
@@ -121,5 +121,39 @@ export default [
     t.step('a mention in a room not on screen still reaches them');
     await line(9, 'hey @staffer who is batting?');
     await toastSeen(p.page, 'ravi mentioned you');
+  }),
+  test('rooms: the Rooms sheet switches, leaves and joins a room', [
+    'ROOM-13', 'ROOM-14', 'ROOM-15', 'ROOM-16', 'ROOM-17', 'ROOM-18',
+  ], async (t) => {
+    const p = await t.person({ label: 'Rua', card: { tags: ['night owl'] } });
+    const other = await t.person({ label: 'Sid', card: { tags: ['night owl'] } });
+    const sheetRow = (name) => p.page.locator('dialog[open] .room-row', { hasText: name }).first();
+    t.step('the title opens the sheet: the Lounge and the tag room are yours, the Lounge shows');
+    await p.page.click('#room-head .room-switch');
+    await seen(p.page, 'dialog[open] .rooms-sheet');
+    await seen(p.page, 'dialog[open] .room-row.here', { text: 'Lounge' });
+    await seen(p.page, 'dialog[open] .room-row', { text: 'night owl' });
+    assert(!(await sheetRow('Lounge').locator('button.btn').count()), 'the main room offers Leave');
+    await p.page.keyboard.press('Escape');
+    t.step('a line in the tag room stays quiet and is counted');
+    await other.page.click('#room-head .room-switch');
+    await other.page.locator('dialog[open] .room-open', { hasText: 'night owl' }).click();
+    await seen(other.page, '#room-head', { text: 'night owl' });
+    await other.page.fill('#room-input', 'owls only here');
+    await other.page.press('#room-input', 'Enter');
+    await p.page.click('#room-head .room-switch');
+    await seen(p.page, 'dialog[open] .room-row .room-new', { text: '1 new' });
+    t.step('tapping it shows that room and its lines');
+    await sheetRow('night owl').locator('.room-open').click();
+    await seen(p.page, '#room-head', { text: 'night owl' });
+    await seen(p.page, '#feed .line', { text: 'owls only here' });
+    t.step('Leave the room on screen: back in the Lounge, the room moves to More rooms');
+    await p.page.click('#room-head .room-switch');
+    await sheetRow('night owl').locator('button.btn', { hasText: 'Leave' }).click();
+    await seen(p.page, 'dialog[open] .rooms-title', { text: 'More rooms' });
+    await seen(p.page, '#room-head', { text: 'Lounge' });
+    t.step('Join it again from More rooms');
+    await sheetRow('night owl').locator('button.btn', { hasText: 'Join' }).click();
+    await seen(p.page, 'dialog[open] .room-row button.btn', { text: 'Leave' });
   }),
 ];

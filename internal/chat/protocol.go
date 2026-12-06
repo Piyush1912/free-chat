@@ -21,6 +21,7 @@ import (
 
 type inbound struct {
 	Type    string `json:"type"`
+	Hidden  bool   `json:"hidden"`
 	RoomID  uint64 `json:"room_id"`
 	To      uint64 `json:"to"`
 	UserID  uint64 `json:"user_id"`
@@ -51,8 +52,11 @@ type (
 		once    bool
 		confirm bool
 	}
-	blockCmd    struct{ user uint64 }
-	unblockCmd  struct{ user uint64 }
+	blockCmd   struct{ user uint64 }
+	unblockCmd struct{ user uint64 }
+	// hiddenCmd says the tab is hidden (or back): nobody is reading, so
+	// its frames can wait and leave together (fanout BackgroundEvery).
+	hiddenCmd   struct{ hidden bool }
 	closerCmd   struct{ user uint64 }
 	tomorrowCmd struct{ user uint64 }
 	declineCmd  struct{ user uint64 }
@@ -70,6 +74,7 @@ func (roomSendCmd) isCommand() {}
 func (dmCmd) isCommand()       {}
 func (blockCmd) isCommand()    {}
 func (unblockCmd) isCommand()  {}
+func (hiddenCmd) isCommand()   {}
 func (closerCmd) isCommand()   {}
 func (tomorrowCmd) isCommand() {}
 func (letterCmd) isCommand()   {}
@@ -99,6 +104,8 @@ func parseCommand(raw []byte) (command, error) {
 	}
 
 	switch in.Type {
+	case "hidden":
+		return hiddenCmd{hidden: in.Hidden}, nil
 	case "join", "leave":
 		if in.RoomID == 0 {
 			return nil, errRoom

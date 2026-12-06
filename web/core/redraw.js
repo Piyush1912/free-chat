@@ -19,3 +19,6 @@ export const renderSide = () => drawers.renderSide();
 export const redrawChatsSoon = () => drawers.redrawChatsSoon();
 export const refreshPerson = (id) => drawers.refreshPerson(id);
 export const refreshHereCount = () => drawers.refreshHereCount();
+// The desk loads only when staff open it, and registers itself then; until
+// that, there is no desk to refresh.
+export const refreshDeskPeople = () => drawers.refreshDeskPeople?.();

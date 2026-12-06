@@ -63,6 +63,12 @@ type Options struct {
 	// CloseWait is how long a closing connection may take to accept its
 	// last bytes and close frame. Zero means 10 s.
 	CloseWait time.Duration
+	// BackgroundEvery is the shortest gap between two sends to a
+	// connection marked background (SetBackground): a hidden tab or a
+	// phone with the app in the background. Nobody is looking, so its
+	// messages wait and leave together, one write instead of one per
+	// Window. Zero turns this off.
+	BackgroundEvery time.Duration
 	// OnDrop, if set, is told why a connection was dropped (ErrTooSlow or
 	// a send error). It runs on the sender goroutine; keep it short.
 	OnDrop func(c *Conn, reason error)
@@ -110,9 +116,15 @@ const ringEntries = 4096
 // Lock order: Conn.mu, then Sender.mu. The sender goroutine never holds
 // Sender.mu while taking a Conn's.
 type Sender struct {
-	opts Options
-	ring backend
-	fw   *frameWriter
+	// resting are background connections a pass skipped; restTimer wakes
+	// them. Owned by the sender goroutine.
+	resting   []*Conn
+	restTimer *time.Timer
+	restArmed bool
+	passAt    time.Time // when the pass now running began
+	opts      Options
+	ring      backend
+	fw        *frameWriter
 
 	mu     sync.Mutex
 	dirty  []*Conn
@@ -174,6 +186,9 @@ type Conn struct {
 	closeBy time.Time
 	passNo  uint64  // the last pass that listed c
 	reader  *Reader // reads c from an epoll loop (Reader.Add), or nil; guarded by mu
+
+	background atomic.Bool // see SetBackground
+	lastSend   time.Time   // owned by the sender goroutine
 }
 
 type job struct {
@@ -299,6 +314,25 @@ func (p *Prepared) frame(fw *frameWriter, deflate bool, compressFrom int) []byte
 // having MaxQueue messages waiting.
 func (c *Conn) Send(msg []byte) bool { return c.queue(item{msg: msg}) }
 
+// SetBackground says whether nobody is looking at this connection (a
+// hidden tab). While it is, the sender writes to it at most once every
+// Options.BackgroundEvery. Coming back to the foreground sends what waited
+// at once.
+func (c *Conn) SetBackground(on bool) {
+	if c.background.Swap(on) == on || on {
+		return
+	}
+	c.mu.Lock()
+	lagging := c.s.lagging(c)
+	if !c.closed {
+		c.markDirtyLocked()
+	}
+	c.mu.Unlock()
+	for _, t := range lagging {
+		t.requeue()
+	}
+}
+
 // SendPrepared queues p like Send, sharing its encoded frames with every
 // other connection it goes to. It is never joined with other messages.
 func (c *Conn) SendPrepared(p *Prepared) bool { return c.queue(item{prep: p}) }
@@ -375,6 +409,9 @@ func (s *Sender) run() {
 	}
 	wait := time.NewTimer(0)
 	<-wait.C
+	s.restTimer = time.NewTimer(time.Hour)
+	s.restTimer.Stop()
+	defer s.restTimer.Stop()
 	var last time.Time
 	for {
 		select {
@@ -383,6 +420,9 @@ func (s *Sender) run() {
 			return
 		case <-pings:
 			s.duePings()
+		case <-s.restTimer.C:
+			s.restArmed = false
+			s.wakeResting()
 		case <-s.wake:
 		}
 		if d := s.opts.Window() - time.Since(last); d > 0 {
@@ -399,6 +439,49 @@ func (s *Sender) run() {
 		}
 		last = time.Now()
 		s.pass()
+		if len(s.resting) > 0 && !s.restArmed {
+			s.restArmed = true
+			s.restTimer.Reset(s.opts.BackgroundEvery)
+		}
+	}
+}
+
+// isResting reports whether a pass should skip c: a background connection
+// written to less than BackgroundEvery ago, with nothing urgent. A
+// closing connection, a pong, or room logs half way to MaxQueue go now,
+// so resting never makes a connection too slow. The caller holds c.mu
+// and has filled s.reads.
+func (s *Sender) isResting(c *Conn) bool {
+	if s.opts.BackgroundEvery <= 0 || !c.background.Load() || c.closed || c.pong != nil || len(c.pending) > 0 {
+		return false
+	}
+	if s.passAt.Sub(c.lastSend) >= s.opts.BackgroundEvery || len(c.out) >= s.opts.MaxQueue/2 {
+		return false
+	}
+	for _, r := range s.reads {
+		if r.t.head.Load()-r.cursor >= uint64(s.opts.MaxQueue/2) {
+			return false
+		}
+	}
+	return true
+}
+
+// wakeResting puts every resting connection back on the next pass, with
+// the room logs it has not read yet. One that is still resting is
+// skipped again and the timer re-armed.
+func (s *Sender) wakeResting() {
+	resting := s.resting
+	s.resting = nil
+	for _, c := range resting {
+		c.mu.Lock()
+		lagging := s.lagging(c)
+		if !c.closed {
+			c.markDirtyLocked()
+		}
+		c.mu.Unlock()
+		for _, t := range lagging {
+			t.requeue()
+		}
 	}
 }
 
@@ -459,6 +542,7 @@ func (s *Sender) pass() {
 		s.passStart.Store(0)
 	}()
 	s.passes.Add(1)
+	s.passAt = time.Unix(0, start)
 	s.encodePass(dirty, topics)
 	for i := 0; i < len(s.jobs); {
 		n := min(len(s.jobs)-i, ringEntries)
@@ -522,6 +606,15 @@ func (s *Sender) encode(c *Conn) (job, bool) {
 			s.reads = append(s.reads, r)
 		}
 	}
+	if s.isResting(c) {
+		c.queued = false // its queue stays; wakeResting lists it again
+		c.mu.Unlock()
+		for _, r := range s.reads {
+			r.t.passMin = min(r.t.passMin, r.cursor) // its log waits too
+		}
+		s.resting = append(s.resting, c)
+		return job{}, false
+	}
 	if len(c.pending) > 0 {
 		c.queued = false
 		c.mu.Unlock()
@@ -535,6 +628,7 @@ func (s *Sender) encode(c *Conn) (job, bool) {
 	c.mu.Unlock()
 
 	if j, ok := s.sharedJob(c, items, ping, pong, closing); ok {
+		c.lastSend = s.passAt
 		return j, true
 	}
 	start := len(s.arena)
@@ -573,6 +667,7 @@ func (s *Sender) encode(c *Conn) (job, bool) {
 	if len(s.arena) == start {
 		return job{}, false // a subscriber with nothing new to read
 	}
+	c.lastSend = s.passAt
 	return job{c: c, start: start, end: len(s.arena), closing: closing}, true
 }
 

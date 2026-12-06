@@ -38,7 +38,7 @@ export function connect(onFrame, onRefused) {
   state.ws = ws;
   let opened = false;
 
-  ws.onopen = () => { opened = true; state.retry = 0; };
+  ws.onopen = () => { opened = true; state.retry = 0; tellVisibility(); };
   // Frames that queued up for us arrive together, one per line.
   ws.onmessage = (e) => {
     for (const line of e.data.split('\n')) {
@@ -68,6 +68,34 @@ export function connect(onFrame, onRefused) {
     retryTimer = setTimeout(() => { if (conn.is('retrying', 'offline')) connect(onFrame, onRefused); }, delay);
   };
 }
+
+// tellVisibility says whether this tab is hidden. The server then writes
+// to a hidden tab once a second instead of every few dozen milliseconds:
+// nobody is reading it, and it costs a write per window per listener
+// (internal/fanout BackgroundEvery). It is sent on every connect, since a
+// new socket starts in the foreground.
+function tellVisibility() {
+  if (state.ws?.readyState === WebSocket.OPEN) state.ws.send(JSON.stringify({ type: 'hidden', hidden: document.hidden }));
+}
+document.addEventListener('visibilitychange', tellVisibility);
+
+// An open WebSocket keeps the browser from saving the page in its
+// back/forward cache, so Back would reload Drift from scratch. The socket
+// closes when the page is saved (persisted) and reopens at once when it
+// comes back; a real close of the tab is left alone.
+addEventListener('pagehide', (e) => {
+  if (e.persisted && state.ws) state.ws.close();
+});
+addEventListener('pageshow', (e) => {
+  if (!e.persisted || !handlers) return;
+  // The close may be handled just after the page is restored, so wait a
+  // tick for the CONN machine to reach retrying.
+  setTimeout(() => {
+    if (!conn.is('retrying', 'offline')) return;
+    clearTimeout(retryTimer);
+    connect(handlers.onFrame, handlers.onRefused);
+  });
+});
 
 // reconnectNow skips the rest of the backoff, for Try now on the offline bar.
 export function reconnectNow() {

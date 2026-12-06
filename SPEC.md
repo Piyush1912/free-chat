@@ -520,6 +520,7 @@ sends that `join` first.
 | `decline` | `user_id` | Say no to their knock. Only the person who was knocked on can do this, and only before the door opens (`NOT_FOUND`) |
 | `letter` | `to`, `content`, `confirm?` | Members only, to a member you have an open chat with, or had one with (the door opened) that ended less than 24 hours ago, even if they are offline now (they are in your `letter_to`). It arrives `LETTER_DELAY` later (default 6 hours). One waiting letter per person (`CONFLICT`). Otherwise `FORBIDDEN`: no open or recent chat, a guest on either side, a block between you (a block also ends the 24 hours), or they stepped away from an open chat for a moment |
 | `block` / `unblock` | `user_id` | Works both ways. The other person is not told |
+| `hidden` | `hidden` (bool) | The tab is hidden (true) or back (false). Send it on every connect. While hidden, the server writes to this socket at most once a second, so frames wait and arrive together; coming back sends what waited at once. Nobody is reading a hidden tab, and it would otherwise cost one write per write window |
 
 If a message has a masked word, the server refuses it once with
 `RECONSIDER`. This gives the sender a chance to change it. If they send it

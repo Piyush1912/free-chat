@@ -12,6 +12,7 @@ import (
 	"net/http/pprof"
 	"os"
 	"os/signal"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -457,9 +458,23 @@ func serveMetrics(addr string, monitor *capacity.Monitor, sample func() capacity
 	}
 }
 
+// mutexProfileFraction samples one contended lock in this many, and
+// blockProfileRateNs one blocking event per this many nanoseconds spent
+// blocked: enough to see a hot lock without slowing the server.
+const (
+	mutexProfileFraction = 100
+	blockProfileRateNs   = 10_000
+)
+
 // serveProfiler exposes Go's profiler on its own loopback listener, apart
 // from the public mux, so profiling can never be reached from outside.
+// It also turns on the lock profiles (/debug/pprof/mutex and /block),
+// which are off by default: they show whether goroutines wait on the
+// hub's lock. They cost a little on every contended lock, so they run
+// only on a server started with PPROF_ADDR.
 func serveProfiler(addr string) {
+	runtime.SetMutexProfileFraction(mutexProfileFraction)
+	runtime.SetBlockProfileRate(blockProfileRateNs)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/debug/pprof/", pprof.Index)
 	mux.HandleFunc("/debug/pprof/profile", pprof.Profile)

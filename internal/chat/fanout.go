@@ -25,6 +25,11 @@ const fanoutQueue = 2048
 // the crowd, deflate from compressFrom, pings and writeWait. It returns
 // nil, after saying why, when it cannot start (Ring mode without io_uring);
 // sockets then get a writer goroutine each.
+// hiddenTabEvery is how often a hidden tab is written to. A second keeps
+// knocks and unread counts on time for the title and sounds, and cuts a
+// hidden tab's writes about 25 times at the 40 ms window.
+const hiddenTabEvery = time.Second
+
 func newFanout(stats *hubStats, mode fanout.Mode) *fanout.Sender {
 	s, err := fanout.New(fanout.Options{
 		Mode:         mode,
@@ -35,6 +40,9 @@ func newFanout(stats *hubStats, mode fanout.Mode) *fanout.Sender {
 		CompressFrom: compressFrom,
 		PingEvery:    pingPeriod,
 		CloseWait:    writeWait,
+		// A hidden tab is written to once a second, not every window:
+		// nobody sees it until it comes back, and then it flushes at once.
+		BackgroundEvery: hiddenTabEvery,
 	})
 	if err != nil {
 		slog.Warn("shared sender off, using a writer per socket", "err", err)

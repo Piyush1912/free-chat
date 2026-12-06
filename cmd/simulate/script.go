@@ -62,7 +62,7 @@ var personas = []persona{
 	card("Theo", "male", 31, []string{"dom", "roleplay"}, "Ask me about trains", "Leeds"),
 	card("Juno", "non-binary", 24, []string{"switch"}, "Here for the banter", ""),
 	card("Kai", "femboy", 22, []string{"sub", "kink curious"}, "", "Osaka"),
-	card("Sam and Alex", "couple", 34, []string{"just talk"}, "Two of us, one card", "Austin"),
+	card("Sam_and_Alex", "couple", 34, []string{"just talk"}, "Two of us, one card", "Austin"),
 	card("Rowan", "other", 29, []string{"roleplay"}, "Writer, mostly", "Dublin"),
 	card("Lena", "female", 38, []string{"switch", "just talk"}, "Cooking something", "Berlin"),
 	card("Ravi", "male", 26, []string{"kink curious"}, "First time here", "Pune"),

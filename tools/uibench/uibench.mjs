@@ -294,6 +294,13 @@ function installFakeServer({ me, autoHello }) {
     new PerformanceObserver((list) => { for (const e of list.getEntries()) longTasks.push(e.duration); })
       .observe({ type: 'longtask', buffered: true });
   } catch { /* longtask not supported */ }
+  // Long animation frames (Chromium) cover the whole slow frame, rendering
+  // included, and say how long scripts spent forcing style and layout.
+  const loafs = [];
+  try {
+    new PerformanceObserver((list) => { for (const e of list.getEntries()) loafs.push(e); })
+      .observe({ type: 'long-animation-frame', buffered: true });
+  } catch { /* long-animation-frame not supported */ }
   const paints = {};
   new PerformanceObserver((list) => { for (const e of list.getEntries()) paints[e.name] = e.startTime; })
     .observe({ type: 'paint', buffered: true });
@@ -351,6 +358,15 @@ function installFakeServer({ me, autoHello }) {
     firstPeer: () => online.keys().next().value,
     busyRoom,
     nodes: () => document.getElementsByTagName('*').length,
+    // MDN counts a task over 50 ms as long: it blocks taps and typing.
+    resetLongTasks: () => { longTasks.length = 0; loafs.length = 0; },
+    longestTask: () => Math.max(0, ...longTasks),
+    // The worst blocking time of a slow frame, and the total time scripts
+    // forced style and layout in slow frames (layout thrashing).
+    loafStats: () => ({
+      blocking: Math.max(0, ...loafs.map((e) => e.blockingDuration)),
+      forced: loafs.reduce((sum, e) => sum + e.scripts.reduce((s2, x) => s2 + (x.forcedStyleAndLayoutDuration || 0), 0), 0),
+    }),
     paints: () => ({ ...paints }),
     loadTimes: () => {
       const nav = performance.getEntriesByType('navigation')[0];
@@ -436,11 +452,14 @@ async function coldLoad(env) {
 
 async function enterRoom(env, n, cpu) {
   const room = await openRoom(env, { cpu });
+  await room.page.evaluate(() => window.__bench.resetLongTasks());
   const { result, mainMs } = await timedOnMain(room.cdp, () => room.page.evaluate((count) => window.__bench.hello(count), n));
   await room.page.evaluate(() => window.__bench.deliverReplies());
   const heap = await settledHeap(room.page, room.cdp);
   const nodes = await room.page.evaluate(() => window.__bench.nodes());
-  return { room, sample: { paint: result.paint, script: result.script, main: mainMs, nodes, heapMB: heap / 1e6 } };
+  const longest = await room.page.evaluate(() => window.__bench.longestTask());
+  const loaf = await room.page.evaluate(() => window.__bench.loafStats());
+  return { room, sample: { paint: result.paint, script: result.script, main: mainMs, longest, loafBlocking: loaf.blocking, forcedLayout: loaf.forced, nodes, heapMB: heap / 1e6 } };
 }
 
 async function churn(env, cpu) {
@@ -578,7 +597,7 @@ const METRICS = {
     ['dcl', 'DOMContentLoaded', 'ms'], ['jsRaw', 'JS bytes', 'KB'], ['jsGzip', 'JS bytes gzip -9', 'KB'],
     ['cssRaw', 'CSS bytes', 'KB'], ['cssGzip', 'CSS bytes gzip -9', 'KB']],
   enter: [['paint', 'hello to painted frame', 'ms'], ['script', 'hello handler (script only)', 'ms'],
-    ['main', 'main thread busy', 'ms'], ['nodes', 'DOM nodes after', 'count'], ['heapMB', 'JS heap after (GC)', 'MB']],
+    ['main', 'main thread busy', 'ms'], ['longest', 'longest task (0 = none over 50 ms)', 'ms'], ['loafBlocking', 'slow frame blocking time (LoAF)', 'ms'], ['forcedLayout', 'forced style and layout in slow frames', 'ms'], ['nodes', 'DOM nodes after', 'count'], ['heapMB', 'JS heap after (GC)', 'MB']],
   churn: [['mainAvg', 'main thread per batch (avg)', 'ms'], ['mainMax', 'main thread per batch (max)', 'ms'],
     ['paintAvg', 'batch to painted frame (avg)', 'ms'], ['paintMax', 'batch to painted frame (max)', 'ms']],
   busy: [['longTasks', 'long tasks > 50 ms', 'count'], ['longest', 'longest task', 'ms'],

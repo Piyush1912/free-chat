@@ -2,8 +2,7 @@
 // (or the desk, for staff at #desk), and aside when another tab takes the
 // connection. The enter screen is enter.js; ending a session is session.js.
 
-import { $, h } from '../core/dom.js';
-import { renderDesk } from '../desk/desk.js';
+import { $, h, toast } from '../core/dom.js';
 import { handleFrame } from './frames.js';
 import { blockedKey, lettersKey } from '../core/keys.js';
 import { endSession, tabChannel } from './session.js';
@@ -29,10 +28,23 @@ export function startRoom() {
 // renderSignedIn shows the room, or the desk when staff asked for #desk.
 export function renderSignedIn() {
   if (location.hash === '#desk' && isStaff()) {
-    renderDesk();
+    openDesk();
     return;
   }
   renderRoom();
+}
+
+// openDesk loads the staff desk on first use: it is a separate file, so
+// the people who are not staff (nearly everyone) never download it. If it
+// cannot load, the room shows instead with the reason.
+async function openDesk() {
+  try {
+    const { renderDesk } = await import('../desk/desk.js');
+    if (location.hash === '#desk') renderDesk();
+  } catch {
+    toast(t('deskLoadFailed'), true);
+    renderRoom();
+  }
 }
 
 // stepAside hands the connection to the tab that just took it.

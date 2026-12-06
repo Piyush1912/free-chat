@@ -2,14 +2,13 @@
 // Handlers change state, then ask the panes that show it to catch up;
 // chat phases and the reveal ladder move only through their tables.
 
-import { refreshDeskPeople } from '../desk/desk.js';
 import { cardFromCompact } from '../core/cards.js';
 import { toast } from '../core/dom.js';
 import { spentKey } from '../core/keys.js';
 import { nextState, refuse } from '../core/machine.js';
 import { forgetMentionNames, isAtMe } from '../ui/mentions.js';
 import { rememberProfile } from './profile.js';
-import { renderSignedIn } from '../core/redraw.js';
+import { refreshDeskPeople, renderSignedIn } from '../core/redraw.js';
 import { endSession } from './session.js';
 import { markSpent, redrawOnce } from '../media/shots.js';
 import { notify } from '../ui/sounds.js';

@@ -40,6 +40,7 @@ func main() {
 	levels := flag.String("levels", "16,64,256,1024", "hammer: API concurrency steps")
 	rooms := flag.String("rooms", "100,500,1000", "hammer: room sizes")
 	talkers := flag.Int("talkers", 0, "hammer: how many in the room talk, the rest listen (0: everyone)")
+	hiddenShare := flag.Float64("hidden", 0, "hammer: share of listeners whose tab is hidden (0 to 1); the server writes to them once a second")
 	soakMode := flag.Bool("soak", false, "find the largest crowd the server holds for -hold with under 1% of requests failing (needs BEHIND_PROXY=true)")
 	from := flag.Int("from", 1000, "soak: first crowd size")
 	to := flag.Int("to", 16000, "soak: largest crowd size")
@@ -62,7 +63,7 @@ func main() {
 		return
 	}
 	if *hammerMode {
-		hammer(ctx, *server, token, ints(*levels), ints(*rooms), *talkers, *each, *chatFor)
+		hammer(ctx, *server, token, ints(*levels), ints(*rooms), *talkers, *hiddenShare, *each, *chatFor)
 		return
 	}
 
@@ -190,7 +191,7 @@ func chatRoundTrips(ctx context.Context, server string, users int, d time.Durati
 }
 
 func chatter(ctx context.Context, server string, n int, d time.Duration) (time.Duration, []time.Duration, error) {
-	token, err := botclient.SignUp(ctx, server, guest("load "+strconv.Itoa(n)))
+	token, err := botclient.SignUp(ctx, server, guest("load_"+strconv.Itoa(n)))
 	if err != nil {
 		return 0, nil, err
 	}

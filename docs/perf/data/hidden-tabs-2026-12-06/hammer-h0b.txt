@@ -1,0 +1,11 @@
+
+Signed-in API under rising concurrency (each GET /me is auth plus a user read)
+target                               n errors    req/s      p50      p90      p95      p99      max
+GET /me x64                      46698      0  15545.2    4.0ms    4.7ms    5.4ms    6.5ms  119.1ms
+time=2026-12-06T12:21:06.915+05:30 level=INFO msg="crowd signed up" people=3000
+time=2026-12-06T12:22:22.444+05:30 level=INFO msg="room run" people=3000 connected=3000 dropped_by_server=0 frames_delivered_per_s=433173
+
+A room where 300 talk and the rest listen (one line per talker per 2.5s; every line reaches everyone)
+target                               n errors    req/s      p50      p90      p95      p99      max
+3000 people: connect              3000      0      0.0   41.2ms   59.8ms  116.1ms  250.5ms  379.3ms
+3000 people: message trip         8400      0    115.1   41.6ms   66.6ms   71.4ms   77.2ms  132.1ms

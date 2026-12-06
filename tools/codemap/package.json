@@ -1,0 +1,10 @@
+{
+  "name": "codemap",
+  "private": true,
+  "description": "JS side of the code map generator (see main.go).",
+  "type": "module",
+  "dependencies": {
+    "acorn": "8.19.0",
+    "acorn-walk": "8.3.5"
+  }
+}

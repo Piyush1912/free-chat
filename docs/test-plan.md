@@ -1033,6 +1033,12 @@ close rooms on the desk. The Lounge is text only.
 | ROOM-10 | any | hello from a place or with tags | lounge | in the main, country, city and tag rooms at once; lines from rooms not shown stay quiet |
 | ROOM-11 | lounge | a photo sent anyway (raw frame) | refused | UNSUPPORTED "rooms are text only; send photos in a private chat" |
 | ROOM-12 | lounge | look at the composer | lounge | no Share, file input or microphone |
+| ROOM-13 | lounge | tap the room title | rooms sheet | your rooms first (Lounge, places, tags), then rooms you could join; the room on screen says Showing |
+| ROOM-14 | rooms sheet | tap another room | lounge | that room is on screen, titled with its name; its lines show |
+| ROOM-15 | rooms sheet | Leave a room | rooms sheet | it moves to More rooms; its lines stop; leaving the room on screen goes back to the main room |
+| ROOM-16 | rooms sheet | Join a room | rooms sheet | it moves to Your rooms; its history arrives |
+| ROOM-17 | rooms sheet | look at the main room | rooms sheet | no Leave: the main room is always there |
+| ROOM-18 | lounge | lines in a room not on screen | lounge | quiet; the sheet shows "N new" on that room |
 
 ```mermaid
 stateDiagram-v2

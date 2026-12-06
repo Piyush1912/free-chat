@@ -318,6 +318,35 @@ The server encodes each room message once. It puts the same bytes in every
 listener's queue. The cost is one `write` system call per listener per
 40 ms window.
 
+## Hidden tabs are written to once a second (2026-12-06)
+
+The profile at 3,000 people showed 88% of CPU in the kernel's `write`,
+so fewer writes was the lever, not faster Go code. Writes were already
+coalesced per window (40-200 ms, `coalesceWindow`), which keeps writes a
+second level as the crowd grows. What was left: a tab nobody is looking at
+(a phone in a pocket, a background tab) still got a write every window.
+
+Now the page sends `{"type":"hidden","hidden":true}` when the tab is
+hidden, and the shared sender (`internal/fanout`, `BackgroundEvery`)
+writes to it at most once a second; coming back flushes at once. It never
+waits so long that a socket could be dropped as too slow.
+
+Same build, 3,000 in a room, 300 talking, `GOMAXPROCS=1`, macOS, runs in
+turns after a warm-up (`cmd/loadtest -hidden 0.5` hides half the
+listeners; the talkers stay visible, so the message trip is measured on
+screens someone is looking at):
+
+| Hidden listeners | Server CPU | Message p50 | Message p99 | Frames delivered/s | Dropped |
+|---|---|---|---|---|---|
+| none | 27.6%, 30.6% | 41.2-41.6 ms | 77.2-77.3 ms | 430-433k | 0 |
+| half | 17.8%, 16.9% | 40.2-40.5 ms | 75.1-83.6 ms | 430-433k | 0 |
+
+About 40% less CPU when half the room is hidden, with the same frames
+delivered. Real crowds on phones are mostly hidden at any moment, so the
+gain in production should be at least this. Data:
+`data/hidden-tabs-2026-12-06/`. Tests:
+`internal/fanout/background_test.go`.
+
 ## Ideas examined and rejected
 
 - **SIMD for broadcast.** SIMD lets the CPU work on many bytes at once. But
@@ -353,6 +382,29 @@ listener's queue. The cost is one `write` system call per listener per
   microseconds, but we would risk two copies of the photo key. Admin counts
   are a cold path (rarely run).
 - **`checkConnLiveness=false`.** +2%, which is within noise. We reverted it.
+- **PGO (profile-guided optimization), 2026-12-06.** We took a 40 s CPU
+  profile with 3,000 people in one room and 300 of them talking
+  (`GOMAXPROCS=1`, macOS), built with `-pgo` and ran the same load in
+  turns: plain, PGO, plain, PGO, plain, PGO, plain.
+
+  | Build | Server CPU | Message p50 | Message p99 |
+  |---|---|---|---|
+  | Plain (runs 2-4; run 1, 44%, was a warm-up) | 35%, 29%, 30% | 42-44 ms | 78-89 ms |
+  | PGO (runs 1-3) | 27%, 30%, 29% | 41-42 ms | 76-78 ms |
+
+  There is no difference beyond noise. The profile says why: 88% of CPU is
+  the kernel's `write` call (`syscall.rawsyscalln`), 6% is `kevent`, and
+  Drift's own Go code is about 3%. PGO only speeds up Go code. We did not
+  add a `default.pgo`: it would slow every build and need refreshing, for
+  nothing. Try again if a profile ever shows Go code above about 30% of
+  CPU. Data: `data/pgo-2026-12-06/`, profile:
+  `profiles/cpu-3000-talk300-2026-12-06.pb.gz`.
+- **Splitting the hub's lock, 2026-12-06.** The mutex profile (now on
+  whenever `PPROF_ADDR` is set) showed 38 ms of lock waiting in 30 s with
+  1,000 people and 100 talking, all in the shared sender's queue hand-off.
+  The block profile showed only background loops idling between ticks.
+  The hub's single lock is not a bottleneck, so it stays simple. Profile:
+  `profiles/mutex-1000-2026-12-06.pb.gz`.
 
 ## Levers applied after this baseline
 

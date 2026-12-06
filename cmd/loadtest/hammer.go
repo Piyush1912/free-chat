@@ -21,7 +21,7 @@ import (
 // concurrency, then a room growing to thousands of people who all talk.
 // It needs a server started with BEHIND_PROXY=true so each person can sign
 // up from their own address.
-func hammer(ctx context.Context, server, token string, levels, rooms []int, talkers int, each, chatFor time.Duration) {
+func hammer(ctx context.Context, server, token string, levels, rooms []int, talkers int, hiddenShare float64, each, chatFor time.Duration) {
 	api := make([]summary, 0, len(levels))
 	for _, c := range levels {
 		t := target{name: fmt.Sprintf("GET /me x%d", c), path: func(int) string { return "/me" }, token: token}
@@ -37,7 +37,7 @@ func hammer(ctx context.Context, server, token string, levels, rooms []int, talk
 	}
 	room := make([]summary, 0, len(rooms))
 	for _, n := range rooms {
-		room = append(room, crowdTalks(ctx, server, people[:n], talkers, chatFor)...)
+		room = append(room, crowdTalks(ctx, server, people[:n], talkers, hiddenShare, chatFor)...)
 	}
 	who := "everyone talks"
 	if talkers > 0 {
@@ -58,7 +58,7 @@ func signUpCrowd(ctx context.Context, server string, n int) ([]string, error) {
 			sem <- struct{}{}
 			defer func() { <-sem }()
 			ip := fmt.Sprintf("10.%d.%d.%d", (i>>16)&255, (i>>8)&255, i&255)
-			tok, err := botclient.SignUpFrom(ctx, server, ip, guest("h"+run+" "+strconv.Itoa(i)))
+			tok, err := botclient.SignUpFrom(ctx, server, ip, guest("h"+run+"_"+strconv.Itoa(i)))
 			if err != nil {
 				errs <- err
 				return
@@ -82,7 +82,7 @@ func signUpCrowd(ctx context.Context, server string, n int) ([]string, error) {
 // reading is dropped by the server, and unread data piling up in thousands
 // of sockets exhausts the kernel's network memory and breaks unrelated
 // connections, the database's included.
-func crowdTalks(ctx context.Context, server string, tokens []string, talkers int, d time.Duration) []summary {
+func crowdTalks(ctx context.Context, server string, tokens []string, talkers int, hiddenShare float64, d time.Duration) []summary {
 	if talkers <= 0 || talkers > len(tokens) {
 		talkers = len(tokens)
 	}
@@ -93,6 +93,9 @@ func crowdTalks(ctx context.Context, server string, tokens []string, talkers int
 		delivered atomic.Int64
 	)
 	members := make([]*member, len(tokens))
+	// The first hiddenShare of the listeners say their tab is hidden, as
+	// phones in a pocket and background tabs do; talkers stay in front.
+	hidden := int(float64(len(tokens)-talkers) * hiddenShare)
 	// Connect in waves: the OS accept backlog is small (128 on macOS).
 	sem := make(chan struct{}, 64)
 	var wg sync.WaitGroup
@@ -106,6 +109,12 @@ func crowdTalks(ctx context.Context, server string, tokens []string, talkers int
 					slog.Warn("first failed connect", "err", err)
 				}
 				return
+			}
+			if i >= talkers && i < talkers+hidden {
+				if err := conn.WriteJSON(map[string]any{"type": "hidden", "hidden": true}); err != nil {
+					failed.Add(1)
+					return
+				}
 			}
 			members[i] = listen(conn, "x"+strconv.Itoa(i)+" ", &delivered)
 			mu.Lock()

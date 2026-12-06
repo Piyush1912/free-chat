@@ -1,12 +1,13 @@
-// Drift: the public rooms this device is in. Everyone is in the main room,
-// their country's and city's rooms and a room for each tag on their card
-// at once; the server puts them there on arrival and says which to show
-// first (internal/chat/places.go). The Lounge tab shows that one room and
-// offers no picker: small cities split into empty rooms, and one public
-// room is one less choice (docs/design/tonight/README.md). The room on
-// screen is state.feed; the others keep their lines here.
+// Drift: the public rooms. Everyone starts in the main room, their
+// country's and city's rooms and a room for each tag on their card; the
+// server puts them there on arrival and says which to show first
+// (internal/chat/places.go). The Lounge shows one room at a time; its
+// title opens the Rooms sheet, where people switch, join the rooms admins
+// opened, and leave the ones they do not want. The room on screen is
+// state.feed; the others keep their lines here and count what was missed.
 
-import { $, h, toast } from '../core/dom.js';
+import { $, h, icon, toast } from '../core/dom.js';
+import { sheet } from '../ui/controls.js';
 import { send } from '../core/socket.js';
 import { FEED_KEEP, MAIN_ROOM, state } from '../core/state.js';
 import { t } from '../core/words.js';
@@ -18,6 +19,8 @@ import { redrawFeed } from './feed.js';
 let own = [];
 const joined = new Set();
 const feeds = new Map();
+// unseen counts lines that came to a joined room while another was shown.
+const unseen = new Map();
 
 // allRooms is every room this person can pick: their own first (city,
 // country, tags), then the main room and admins' rooms.
@@ -33,6 +36,7 @@ export function enterRooms(f) {
   own = [...state.places, ...(f.tag_rooms || [])];
   joined.clear();
   feeds.clear();
+  unseen.clear();
   for (const id of [MAIN_ROOM, ...own.map((r) => r.id)]) joined.add(id);
   state.roomId = isOpen(f.first_room) ? f.first_room : MAIN_ROOM;
   state.feed = [];
@@ -54,6 +58,7 @@ function showRoom(id) {
   state.roomId = id;
   state.feed = feeds.get(id) || [];
   feeds.delete(id);
+  unseen.delete(id);
   state.unseenFeed = 0;
   if (!joined.has(id)) join(id);
   redrawFeed();
@@ -76,6 +81,7 @@ export function keepLine(ev) {
   lines.push(ev);
   if (lines.length > FEED_KEEP) lines.shift();
   feeds.set(ev.room_id, lines);
+  unseen.set(ev.room_id, (unseen.get(ev.room_id) || 0) + 1);
 }
 
 // forgetLine drops a removed message from the rooms not on screen.
@@ -100,10 +106,69 @@ export function followRooms(rooms) {
   redrawRoomHead();
 }
 
-// roomHead is the Lounge's title: which public room this is.
+// roomHead is the Lounge's title: which public room this is. It is also
+// the way to the other rooms.
 export function roomHead() {
-  return h('h2', { id: 'room-head' }, loungeName());
+  return h('h2', { id: 'room-head' },
+    h('button', { class: 'room-switch', type: 'button', 'aria-haspopup': 'dialog', onclick: openRooms },
+      h('span', { class: 'room-name' }, loungeName()), icon('down', 16)));
 }
+
+// leaveRoom stops the lines of one room. The main room is where everyone
+// can always talk, so it cannot be left; leaving the room on screen goes
+// back to the main room.
+function leaveRoom(id) {
+  if (id === MAIN_ROOM || !joined.has(id)) return;
+  if (!send({ type: 'leave', room_id: id })) return;
+  joined.delete(id);
+  feeds.delete(id);
+  unseen.delete(id);
+  if (id === state.roomId) showRoom(MAIN_ROOM);
+}
+
+// openRooms is the Rooms sheet: the rooms you are in first, then the
+// rooms you could join. Each row opens its room; Leave and Join sit apart
+// at the end of the row.
+function openRooms() {
+  const draw = () => {
+    // The main room first: it is the one everyone shares.
+    const rooms = [...state.rooms.filter((r) => r.id === MAIN_ROOM), ...own, ...state.rooms.filter((r) => r.id !== MAIN_ROOM)];
+    const mine = rooms.filter((r) => joined.has(r.id));
+    const others = rooms.filter((r) => !joined.has(r.id));
+    list.replaceChildren(
+      h('h4', { class: 'rooms-title' }, t('roomsIn')),
+      ...mine.map((r) => roomRow(r, true)),
+      ...(others.length ? [h('h4', { class: 'rooms-title' }, t('roomsMore')), ...others.map((r) => roomRow(r, false))] : []));
+  };
+  const roomRow = (room, isIn) => {
+    const n = unseen.get(room.id) || 0;
+    const here = room.id === state.roomId;
+    return h('div', { class: `room-row${here ? ' here' : ''}`, 'data-room': room.id },
+      h('button', {
+        class: 'room-open', type: 'button', 'aria-current': here ? 'true' : null,
+        onclick: () => { d.close(); showRoom(room.id); },
+      },
+      h('span', { class: 'room-label' }, roomLabel(room)),
+      here ? h('small', {}, t('roomHere')) : n ? h('small', { class: 'room-new' }, t('roomNew', { n })) : null),
+      room.id === MAIN_ROOM ? null : h('button', {
+        class: 'btn sm', type: 'button', 'data-key': `${isIn ? 'leave' : 'join'}-room-${room.id}`,
+        onclick: () => {
+          if (isIn) leaveRoom(room.id);
+          else join(room.id);
+          draw();
+          redrawRoomHead();
+        },
+      }, isIn ? t('leaveRoom') : t('joinRoom')));
+  };
+  const list = h('div', { class: 'rooms-list' });
+  const d = sheet(h('div', { class: 'dlg rooms-sheet' }, h('h3', {}, t('rooms')), h('p', { class: 'fine' }, t('roomsHelp')), list));
+  draw();
+}
+
+// roomLabel is a room's name as the sheet shows it: the main room by its
+// Lounge name, places as "London lounge", tags and admin rooms as named.
+const roomLabel = (room) => (room.id === MAIN_ROOM ? t('lounge')
+  : state.places.some((p) => p.id === room.id) ? t('placeLounge', { place: room.name }) : room.name);
 
 // loungeName names the room the Lounge shows: "London lounge" for a place,
 // plain "Lounge" for the main room.
@@ -114,5 +179,5 @@ export const loungeName = () => (state.roomId === MAIN_ROOM || !nameOf(state.roo
 function redrawRoomHead() {
   const head = $('#room-head');
   if (!head) return;
-  head.replaceChildren(loungeName());
+  head.querySelector('.room-name')?.replaceChildren(loungeName());
 }

@@ -3,6 +3,7 @@
 // The overview page is desk-overview.js.
 
 import { api } from '../core/api.js';
+import { registerDrawers } from '../core/redraw.js';
 import { chipGroup, closeButton, confirmDialog, dialog, errorState, formSheet, withBusyButton, withBusyForm } from '../ui/controls.js';
 import { $, debounce, focusedKey, h, icon, refocus, toast } from '../core/dom.js';
 import { deskOverview } from './overview.js';
@@ -207,6 +208,10 @@ const withMutesReload = (action) => withBusyButton(async () => { if (await actio
 export const refreshDeskPeople = debounce(() => {
   if (screen.is('desk') && deskTab === 'people') drawPeopleList();
 }, PEOPLE_REDRAW_MS);
+
+// The desk is loaded with import() only when staff open it, so it tells
+// the frames that keep the room current how to reach it.
+registerDrawers({ refreshDeskPeople });
 
 const namesMatch = (person, query) => person.name.toLowerCase().includes(query);
 

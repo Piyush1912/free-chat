@@ -59,6 +59,10 @@ var modulePreload = regexp.MustCompile(`(?m)^[ \t]*<link\s+rel="modulepreload"[^
 type release struct {
 	path, mapPath  string // "/app.<hash>.js" and its ".map"; empty for none
 	app, sourceMap httpx.Payload
+	// chunks are the files code splitting puts apart, such as the staff
+	// desk, which only staff load with import(). esbuild names each by its
+	// content hash ("/chunk-<hash>.js"), so they too are cached forever.
+	chunks map[string]httpx.Payload
 }
 
 // build is one bundled version of the client, served whole. It also keeps
@@ -158,8 +162,13 @@ func (b *bundler) build() (*build, error) {
 		Outdir:        b.root, // nothing is written; this only names the map
 		Write:         false,
 		Bundle:        true,
-		Format:        api.FormatESModule,
-		Platform:      api.PlatformBrowser,
+		// Splitting keeps an import() target out of app.js, so the desk
+		// (staff only) is not in every visitor's download.
+		Splitting:  true,
+		EntryNames: "[name]",
+		ChunkNames: "chunk-[hash]",
+		Format:     api.FormatESModule,
+		Platform:   api.PlatformBrowser,
 		// The modules already use ES2021 syntax (??=, ||=). ES2022 leaves
 		// that as written, and stops the minifier emitting anything newer
 		// than the browsers that run the unbundled modules support.
@@ -183,23 +192,33 @@ func (b *bundler) build() (*build, error) {
 	}
 	inputs = append(inputs, filepath.Join(b.root, pageName))
 	var code, sourceMap []byte
+	chunks := map[string]httpx.Payload{}
 	for _, out := range result.OutputFiles {
-		switch filepath.Base(out.Path) {
-		case bundleEntry:
+		switch name := filepath.Base(out.Path); {
+		case name == bundleEntry:
 			code = out.Contents
-		case bundleMap:
+		case name == bundleMap:
 			sourceMap = out.Contents
+		case strings.HasPrefix(name, "chunk-") && strings.HasSuffix(name, ".js"):
+			// Chunk maps are left out: they are rare to need and the
+			// chunk carries no comment pointing at one.
+			chunks["/"+name] = httpx.NewBrotliPayload("text/javascript; charset=utf-8", out.Contents, httpx.BrotliBest)
 		}
 	}
 	if code == nil {
 		return nil, fmt.Errorf("bundle %s: esbuild wrote no %s", bundleEntry, bundleEntry)
 	}
 	rel := newRelease(code, sourceMap)
+	rel.chunks = chunks
 	page, err := os.ReadFile(filepath.Join(b.root, pageName))
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", pageName, err)
 	}
-	page, err = withHashedScript(withoutModulePreloads(page), rel.path)
+	startup, err := startupChunks(result.Metafile)
+	if err != nil {
+		return nil, err
+	}
+	page, err = withHashedScript(withChunkPreloads(withoutModulePreloads(page), startup), rel.path)
 	if err != nil {
 		return nil, fmt.Errorf("prepare %s: %w", pageName, err)
 	}
@@ -257,6 +276,56 @@ func withHashedScript(page []byte, path string) ([]byte, error) {
 
 // metafileInputs lists the files esbuild read, so a rebuild is checked
 // against exactly the modules in the bundle and nothing else in web/.
+// startupChunks lists the chunks app.js imports statically, as page paths
+// ("/chunk-X.js"). The page preloads them, so the browser fetches them
+// next to app.js instead of after it. Chunks loaded with import() (the
+// desk) are left out: most visitors never need them.
+func startupChunks(metafile string) ([]string, error) {
+	var meta struct {
+		Outputs map[string]struct {
+			EntryPoint string `json:"entryPoint"`
+			Imports    []struct {
+				Path string `json:"path"`
+				Kind string `json:"kind"`
+			} `json:"imports"`
+		} `json:"outputs"`
+	}
+	if err := json.Unmarshal([]byte(metafile), &meta); err != nil {
+		return nil, fmt.Errorf("read esbuild metafile: %w", err)
+	}
+	var chunks []string
+	for _, out := range meta.Outputs {
+		if out.EntryPoint != bundleEntry {
+			continue
+		}
+		for _, imp := range out.Imports {
+			if imp.Kind == "import-statement" {
+				chunks = append(chunks, "/"+filepath.Base(imp.Path))
+			}
+		}
+	}
+	slices.Sort(chunks)
+	return chunks, nil
+}
+
+// withChunkPreloads adds a modulepreload link for each startup chunk just
+// before the app's script tag.
+func withChunkPreloads(page []byte, chunks []string) []byte {
+	if len(chunks) == 0 {
+		return page
+	}
+	var links bytes.Buffer
+	for _, c := range chunks {
+		links.WriteString(`<link rel="modulepreload" href="` + c + `">` + "\n")
+	}
+	for _, tag := range appScriptTags {
+		if i := bytes.Index(page, tag); i >= 0 {
+			return slices.Concat(page[:i], links.Bytes(), page[i:])
+		}
+	}
+	return page
+}
+
 func metafileInputs(root, metafile string) ([]string, error) {
 	var meta struct {
 		Inputs map[string]json.RawMessage `json:"inputs"`

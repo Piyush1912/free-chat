@@ -278,6 +278,11 @@ func (h *Hub) run(c *Client, cmd command) error {
 		h.leaveLocked(c, cmd.room)
 		h.mu.Unlock()
 		return nil
+	case hiddenCmd:
+		if c.fan != nil {
+			c.fan.SetBackground(cmd.hidden)
+		}
+		return nil
 	case roomSendCmd:
 		return h.sendRoom(c, cmd)
 	case dmCmd:

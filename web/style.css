@@ -885,3 +885,15 @@ body[data-away] .bubbles-wrap::after { content: attr(data-curtain); position: ab
 .composer .share-btn { flex: none; }
 .karma-tag, .evasion-tag { white-space: nowrap; }
 .busy-line { margin: -8px 0 0; font-size: 13px; color: var(--muted); }
+
+/* ---------- Rooms sheet ---------- */
+.room-switch { display: inline-flex; align-items: center; gap: 6px; border: none; background: none; color: inherit; font: inherit; padding: 4px 0; cursor: pointer; }
+.room-switch:focus-visible { outline: 2px solid var(--text); outline-offset: 4px; border-radius: 6px; }
+.rooms-list { display: flex; flex-direction: column; gap: 6px; max-height: 60vh; overflow-y: auto; }
+.rooms-title { margin: 10px 0 2px; font-size: 13px; color: var(--muted); font-weight: 500; }
+.room-row { display: flex; align-items: center; gap: 8px; }
+.room-open { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; background: transparent; color: var(--text); font-size: 15px; text-align: left; }
+.room-row.here .room-open { border-color: var(--text); }
+.room-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-open small { color: var(--muted); font-size: 13px; flex: none; }
+.room-open .room-new { color: var(--text); font-weight: 600; }

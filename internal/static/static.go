@@ -207,6 +207,9 @@ func (s *Server) bundled(name string) (httpx.Payload, string, bool) {
 		case name == rel.mapPath:
 			return rel.sourceMap, cacheForever, true
 		}
+		if chunk, ok := rel.chunks[name]; ok {
+			return chunk, cacheForever, true
+		}
 	}
 	return httpx.Payload{}, "", false
 }
